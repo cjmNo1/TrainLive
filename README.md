@@ -4,7 +4,7 @@
 > 精确闹钟唤醒 + 三源融合（日历 · 识屏 · 通知），自动生成带状态变色的实况胶囊。
 > 零 API Key、零 root、无广告，没有行程时完全不运行。
 
-![version](https://img.shields.io/badge/version-1.12.1-2E7BF6)
+![version](https://img.shields.io/badge/version-1.13.0-2E7BF6)
 ![platform](https://img.shields.io/badge/Android-8.0%2B-3DDC84)
 ![license](https://img.shields.io/badge/license-MIT-blue)
 
@@ -16,42 +16,78 @@
 
 ## 效果
 
+### 负一屏 / 桌面小组件
+
 <p align="center">
-  <img src="docs/shots/02-lockscreen-light.png" width="46%">
-  &nbsp;&nbsp;
-  <img src="docs/shots/03-lockscreen-dark.png" width="46%">
+  <img src="docs/shots/11-widget-wide.png" width="58%" alt="负一屏小组件 · 四态">
   <br>
-  <sub>锁屏实况胶囊 · 浅色 / 深色自动适配</sub>
+  <sub>同一趟车走完全程：待发车 → 运行中 → 即将到站 → 已到站。<b>底色不动，状态只靠文字</b> —— 摆桌面上的东西不该随阶段换色</sub>
+</p>
+
+<table align="center">
+  <tr>
+    <td align="center" width="50%"><img src="docs/shots/12-widget-small.png" width="96%"></td>
+    <td align="center" width="50%"><img src="docs/shots/13-widget-flight.png" width="96%"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>2×2 方形版 · 只留座位与剩余</sub></td>
+    <td align="center"><sub>航班 · 红票头、三字码、登机口，飞机图标自动切换</sub></td>
+  </tr>
+</table>
+
+### App 首页
+
+<p align="center">
+  <img src="docs/shots/14-app-ticket.png" width="96%" alt="App 首页 · 火车蓝票面与航班红票面">
+  <br>
+  <sub>首页大卡与负一屏同一套票面：票头（车次 + 状态）→ 站名与航线 → 三格字段（座位 / 检票口 / 剩余）→ 轨道。<b>左火车蓝、右航班红</b>，连座位标签都会从「车厢 · 座位」改成「座位」</sub>
 </p>
 
 <p align="center">
-  <img src="docs/shots/04-notif-train.png" width="46%">
-  &nbsp;&nbsp;
-  <img src="docs/shots/05-notif-flight.png" width="46%">
+  <img src="docs/shots/15-app-list.png" width="82%" alt="行程列表 · 票根条">
   <br>
-  <sub>通知栏展开卡片 · 实心状态胶囊 + 行程轨道，火车 / 航班图标自动切换</sub>
+  <sub>下面的行程列表也是票根条：左边一道彩色票根（火车蓝 / 航班红），右边「车次 · 车次类型 · 站名 · 时刻座位」；图为演示行程，一屏能列五趟</sub>
 </p>
 
-<p align="center">
-  <img src="docs/shots/06-states.png" width="46%">
-  &nbsp;&nbsp;
-  <img src="docs/shots/08-how.png" width="46%">
-  <br>
-  <sub>状态自动流转：胶囊底色 = 当前状态，轨道长度 = 走了多远 · 三路取数融合成一个状态</sub>
-</p>
+### 锁屏与通知栏
+
+<table align="center">
+  <tr>
+    <td align="center" width="50%"><img src="docs/shots/02-lockscreen-light.png" width="96%"></td>
+    <td align="center" width="50%"><img src="docs/shots/03-lockscreen-dark.png" width="96%"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>锁屏实况 · 浅色</sub></td>
+    <td align="center"><sub>锁屏实况 · 深色</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/shots/04-notif-train.png" width="96%"></td>
+    <td align="center"><img src="docs/shots/05-notif-flight.png" width="96%"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>通知栏卡片 · 火车</sub></td>
+    <td align="center"><sub>通知栏卡片 · 航班</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/shots/06-states.png" width="96%"></td>
+    <td align="center"><img src="docs/shots/08-how.png" width="96%"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>状态流转：胶囊底色 = 当前状态，轨道 = 走了多远</sub></td>
+    <td align="center"><sub>三路取数融合成一个状态</sub></td>
+  </tr>
+</table>
 
 <p align="center">
-  <img src="docs/shots/10-blessing.png" width="78%">
+  <img src="docs/shots/10-blessing.png" width="76%">
   <br>
   <sub>锁屏正文：几点到达 + 一句旅途寄语，每推进一段换一句</sub>
 </p>
 
 <p align="center">
-  <img src="docs/shots/07-app.png" width="46%">
-  &nbsp;&nbsp;
   <img src="docs/shots/09-privacy.png" width="46%">
   <br>
-  <sub>App 主界面（场景可单独开关） · 权限与隐私</sub>
+  <sub>权限与隐私：全部走系统公开能力，没有一次网络请求</sub>
 </p>
 
 ---
@@ -67,7 +103,10 @@ TrainLive 用系统公开能力把这套体验补回来：读你的行程 → �
 - **火车 + 航班**：车次 `G/D/C/Z/T/S/K` 与航班号自动识别，卡片图标自动切换
 - **三源融合**：系统日历 / 无障碍识屏 / 通知监听，不用手动录入行程
 - **信息完整**：车次、座位号、检票口（登机口）、起终站、发到时刻、当前状态
-- **状态一眼可见**：实心状态胶囊（候车蓝 / 检票绿 / 途中墨灰 / 晚点红）+ 行程轨道，不用读文字也知道到哪一步了
+- **状态一眼可见**：实心状态胶囊（候车湖青 / 检票绿 / 途中蓝 / 晚点琥珀 / 到站绿松石）+ 行程轨道，不用读文字也知道到哪一步了
+- **票面版式**：负一屏小组件与 App 首页大卡都是登机牌结构 —— 票头（车次 + 状态）→ 站名与航线 → 字段行（座位 / 检票口 / 剩余），车厢与座位拆成两段显示
+- **两种票两种颜色**：火车蓝票头 `#1B4C8F→#3E8AF8`、航班红票头 `#8C1D1D→#E0564F`，票根、轨道、剩余时长全套跟着走，扫一眼就知道是车还是飞机
+- **装完就能看效果**：还没有真实行程时，首页有「还没有行程？预览一下效果」入口，一键注入火车 / 航班各四档状态的演示行程（走完全真实链路，不是假界面）
 - **状态自动流转**：候车 → 检票 → 发车 → 到站；晚点、停运、登机、落地都有对应状态色
 - **不依赖打开 App**：发车前 20 分钟按时间自动推进到「正在检票」，不靠你切到 12306
 - **只在关键节点提醒**：内容不变就不重复推送，不做周期性打扰
@@ -100,6 +139,27 @@ TrainLive 用系统公开能力把这套体验补回来：读你的行程 → �
 4. 智行 / 12306 / 航旅纵横 里「添加到日历」，或直接打开订单页让它抓拍一次
 5. 点「启用行程提醒（设置闹钟）」
 6. 发车前 2 小时进入窗口，锁屏出现实况胶囊；到站后自动消失
+
+### 还没有票？先看效果
+
+装着试玩的人多半还没买票，日历是空的，打开只看到一行「未识别到行程」—— 没法判断这 App 长什么样。首页大按钮下面有个浅色的「还没有行程？预览一下效果」，点进去可以一键注入演示行程：
+
+<p align="center">
+  <img src="docs/shots/16-demo.png" width="52%" alt="预览效果 · 演示行程入口">
+  <br>
+  <sub>火车 / 航班各四档，点一下就把整条链路点亮 —— 不用等真的出门</sub>
+</p>
+
+| 火车 `G2561` | 航班 `MU5108` |
+|---|---|
+| 待发车（90 / 180 分钟后） | 候机（50 / 150 分钟后） |
+| 正在检票（12 / 130 分钟后） | 登机（25 / 130 分钟后） |
+| 运行中（已发 60 分钟） | 飞行中（已飞 40 分钟） |
+| 已到站 | 已落地 |
+
+选一档，首页大卡、负一屏小组件、锁屏实况、通知卡片会立刻切过去，就是真实行程跑起来的样子。
+
+演示不是「假界面」：注入的是一条时间刚刚好的真 `Trip`，之后走的是同一条链路 —— 同样的状态推断、同样的轨道进度、同样的通知渲染。到站 / 落地这两档还会补一条 `TripLiveState`，所以连「已到站」的样式也能看到。点「结束演示」即清空，与真实日历行程互不干扰（演示行程 `eventId < 0`，不参与同车次合并，也不会拿车次去 12306 核时刻）。火车演示用的是 `G2561` 而不是常见的 `G2483` —— 撞上你日历里真有的那趟车，合并逻辑会把两边时刻互相覆盖。
 
 ## 工作原理
 
@@ -206,7 +266,7 @@ TrainLive 用系统公开能力把这套体验补回来：读你的行程 → �
 
 实况不是独立 API，而是往**普通通知**里塞一组 `notification.live.*` 的 extras，
 由系统识别后渲染成胶囊 / 锁屏卡片。同一个 `notificationId` 反复 `notify()` 即刷新，
-`cancel()` 即消失。
+`cancel()` 即消失。（键名与取值见 [参考来源](#9-参考来源)：官方文档给的是行为，具体键名来自几个开源项目的交叉核对。）
 
 | 键 | 类型 | 取值 | 说明 |
 |---|---|---|---|
@@ -351,6 +411,24 @@ curl 'https://kyfw.12306.cn/otn/czxx/queryByTrainNo?train_no=24000G248306&from_s
 - 航班没有稳定的公开时刻源（FR24、飞常准都要 AppKey），到达时刻只能靠日历或手动补
 - 实况胶囊只有 Flyme 11+ 有；其它 ROM 走普通常驻通知（低优先级，不响不弹）
 
+### 9. 参考来源
+
+Flyme 的实况通知没有公开 SDK，能用的只有「往通知里塞私有 extras」这一条路。这些键名、取值和边界，
+是拿官方文档 + 几个开源项目交叉核对出来的 —— 单看任何一个都会踩坑（不同项目对同一个枚举给的值并不一致）。
+
+| 来源 | 用在哪 | 许可 |
+|---|---|---|
+| [魅族开放平台 · 实况通知](https://open.flyme.cn/docs?id=317) | 实况的定义与系统行为：状态栏只展示最新一条、点击胶囊呼出全部、锁屏横幅形态。这是唯一的一手依据 | 官方文档 |
+| [BryceWG/Pinme](https://github.com/BryceWG/Pinme) | 把 `notification.live.*` 完整用起来的自研实况 App（磁贴截屏 → 实况通知 + 桌面插件）。本项目的胶囊键名、`capsuleStatus` 语义、小组件刷新时机都拿它交叉核对过 | Apache-2.0 |
+| [Ruyue-Kinsenka/Flyme-Live-Notification-Demo](https://github.com/Ruyue-Kinsenka/Flyme-Live-Notification-Demo) | 最小可运行 demo，用来确认「少一个 put 就完全不出胶囊」的必需字段 | 仓库未声明 |
+| [lingion/sleepy · 实况卡片复用清单](https://github.com/lingion/sleepy/blob/main/docs/vendors/live-cards/meizu/REUSE.md) | 一份把各家实况实现按「能不能直接复用」分档的索引，判断哪些片段可用时很省事 | 文档 |
+| [12306 车次检索 / 时刻表](https://search.12306.cn/) | 到达时刻：`search.12306.cn` 查车次、`kyfw.12306.cn` 取沿途到发 | 公开接口 |
+| [Android RemoteViews](https://developer.android.com/reference/android/widget/RemoteViews) | 自绘卡片的可用控件白名单，以及 `setInt` / `setFloat` 能调到哪些方法 | 官方文档 |
+
+说明：本项目**没有复制上述项目的代码** —— 抄的是协议事实（哪些键、什么类型、什么语义），
+实现全部自己写（卡片布局、位图渲染、状态机、闹钟调度都是本项目的）。Pinme 是 Apache-2.0，
+真要搬代码也只需保留声明，但实况这类东西的坑在「真机行为」而不在代码本身，读一遍再自己踩一遍更靠谱。
+
 ## 自行构建
 
 ```bash
@@ -372,6 +450,7 @@ curl 'https://kyfw.12306.cn/otn/czxx/queryByTrainNo?train_no=24000G248306&from_s
 
 | 版本 | 内容 |
 |---|---|
+| 1.13.0 | **小组件与 App 首页改成票面版式**：负一屏 4×2 从「五行信息卡」改成登机牌三段（蓝色票头 + 站名与航线 + 三格字段），底色固定品牌蓝、不再跟状态换色；方形 2×2 同步改版，站名收进票头。App 首页大卡改成同一套竖版票面（整张卡即票面，白色文字 + 三格玻璃字段），车厢与座位拆成「03 车 06B」两段；行程列表同步改成票根条（左侧彩色票根 + 三行正文）。**航班独立配色**：票头 `#8C1D1D→#E0564F` 红、票根红、轨道红、座位标签改「座位」（火车仍是「车厢 · 座位」）。**新增演示模式**：首页「预览一下效果」可注入火车 / 航班各四档演示行程，走完全真实链路；顺手修掉四处「点了没反应」——服务已在跑时不刷新、被提醒场景开关挡掉、无日历权限直接 return、演示车次与真实车次同名被合并覆盖，以及到站判定拿演示车次去 12306 核时刻把发车时间改掉。**顺手收了几处票面语病**：小组件到站后第三格「剩余 21:34 到站」改成「到达 21:34」，App 大卡过了预计到达却没等到到站确认时不再显示一个「—」，改说「到达 · 已过点」。附带一个 debug 离屏渲染入口：小组件由桌面进程渲染、adb 截不到，改成把 RemoteViews `apply()` 到 Bitmap 上验收 |
 | 1.12.1 | **主色靛紫 → 智行蓝**：卡片图标块、行程轨道、圆点、App 主按钮、小组件轨道统一 `#2E7BF6`；主色变蓝后「候车 / 值机」的亮蓝与它撞色，这两档让位湖青 `#0096B4`、值机天蓝 `#38BDF8`、安检深青 `#0891B2`。**App 内不再跟状态换色** —— 首页大卡的图标块 / 状态胶囊 / 轨道固定主色，列表圆点改成「进行中实心、已结束变淡」，颜色只做品牌、状态交给文字；仍按状态变色的只有状态栏实况胶囊和卡片上那枚状态胶囊 |
 | 1.11.1 | **进度条恢复满宽、圆点不再被压扁**：给轨道加 `adjustViewBounds + fitCenter` 会让 ImageView 按 drawable 比例收缩自身宽度，实测轨道只剩 660px（内容区 966px）—— 改回固定高度 + `fitXY`。圆点单独成层用 `centerInside`：和轨道画进同一张位图时，卡片可用高度不足会把轨道视图压掉 30%，圆形随之变成椭圆且底边被裁。卡片配色改为固定主色，状态只由胶囊表达 |
 | 1.11.0 | **状态色按色相重做 + 界面重设计**：每个状态一个色相（暖橙待发 / 蓝候车 / 绿检票 / 靛紫在路上 / 红临近 / 绿松石完成），「已到站」不再是一片灰；轨道加粗到 8dp、已行进段横向渐变、白底圆点内嵌车/机图标（到站换对勾）；状态胶囊与图标块改竖向渐变 + 1px 高光；App 首屏新增「当前行程」大卡、彩色图标授权行、运行状态彩点清单 |
@@ -393,6 +472,14 @@ curl 'https://kyfw.12306.cn/otn/czxx/queryByTrainNo?train_no=24000G248306&from_s
 | 1.2.0 | 支持机票与航旅纵横 |
 | 1.1.0 | 轮询改为 AlarmManager 精确闹钟 |
 | 1.0.0 | 首版：日历驱动 + Flyme 实况胶囊 |
+
+## 致谢
+
+实况通知这条路是别人先蹚出来的。键名怎么拼、`capsuleStatus` 为什么是 1 和 2、少一个字段为什么就完全不出胶囊 ——
+这些答案在 [BryceWG/Pinme](https://github.com/BryceWG/Pinme)、[Ruyue-Kinsenka/Flyme-Live-Notification-Demo](https://github.com/Ruyue-Kinsenka/Flyme-Live-Notification-Demo)
+里已经写明白了，省了很多逆向的时间。本项目只用它们的协议结论，代码全部自己写，详见 [参考来源](#9-参考来源)。
+
+另外感谢魅族把「实况通知」当成公开能力来做（虽然文档很薄）—— 至少不用改系统。
 
 ## License
 
