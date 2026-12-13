@@ -165,7 +165,21 @@ class TripMonitorService : Service() {
             fromStation = trip.fromStation,
             toStation = trip.toStation,
             arriveTimeText = if (trip.arriveAt > 0) hhmm(trip.arriveAt) else "",
+            progress = progressOf(merged.status),
         )
+    }
+
+    /**
+     * 行程进度：只做阶段量化，不跟随时间连续爬。
+     *
+     * 原因是 [LiveCard.signature] 不含 progress —— 一旦让它随时间变化并刷新，
+     * 就退回到「每个轮询周期弹一次」的老问题。轨道在这里的作用是
+     * 「表达走到哪一段了」，而不是精确里程表。
+     */
+    private fun progressOf(status: TripStatus): Int = when (status) {
+        TripStatus.DEPARTED, TripStatus.TAKEOFF -> 50
+        TripStatus.ARRIVED, TripStatus.LANDED, TripStatus.BAGGAGE -> 100
+        else -> 0
     }
 
     /** 状态短标签：卡片标题行右侧用，比 statusLabel 更克制 */

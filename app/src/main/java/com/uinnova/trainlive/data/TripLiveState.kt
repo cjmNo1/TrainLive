@@ -37,23 +37,23 @@ enum class TripStatus(
     val label: String,
 ) {
     // —— 通用 ——
-    UPCOMING("#FF6D00", "即将开始"), // 橙
-    DELAYED("#C62828", "行程延误"),  // 红
-    CANCELLED("#B71C1C", "已取消"),  // 深红
+    UPCOMING("#F08000", "即将开始"), // 橙
+    DELAYED("#E5484D", "行程延误"),  // 红
+    CANCELLED("#B42318", "已取消"),  // 深红
 
     // —— 火车 ——
-    WAITING("#1976D2", "候车中"),    // 蓝
-    CHECKING("#2E7D32", "正在检票"),  // 绿
-    DEPARTED("#616161", "已发车"),    // 灰
-    ARRIVED("#9E9E9E", "已到站"),     // 浅灰
+    WAITING("#2C6BF2", "候车中"),    // 品牌蓝
+    CHECKING("#12A150", "正在检票"),  // 绿
+    DEPARTED("#5A6068", "已发车"),    // 墨灰
+    ARRIVED("#8C929B", "已到站"),     // 浅灰
 
     // —— 飞机 ——
-    CHECKIN("#1976D2", "值机中"),     // 蓝
-    SECURITY("#0288D1", "已过安检"),  // 浅蓝
-    BOARDING("#2E7D32", "正在登机"),  // 绿
-    TAKEOFF("#616161", "已起飞"),     // 灰
-    LANDED("#7B1FA2", "已落地"),      // 紫
-    BAGGAGE("#009688", "行李转盘"),   // 青
+    CHECKIN("#2C6BF2", "值机中"),     // 品牌蓝
+    SECURITY("#0E8FB8", "已过安检"),  // 青蓝
+    BOARDING("#12A150", "正在登机"),  // 绿
+    TAKEOFF("#5A6068", "已起飞"),     // 墨灰
+    LANDED("#7B3FE4", "已落地"),      // 紫
+    BAGGAGE("#0D9488", "行李转盘"),   // 青
     ;
 
     /** 该状态是否代表事件已终结（胶囊应消失） */

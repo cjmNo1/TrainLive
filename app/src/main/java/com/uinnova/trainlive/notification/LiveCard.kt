@@ -36,6 +36,14 @@ data class LiveCard(
     val toStation: String = "",
     /** 到达时刻，如「20:30」；为空则只显示出发时间 */
     val arriveTimeText: String = "",
+    /**
+     * 行程进度 0..100，驱动卡片里的轨道填充。
+     *
+     * 刻意**不**计入 [signature]：进度若要跟随时间连续变化，
+     * 就得每个轮询周期刷新通知，等于把「10 秒一弹」放回来。
+     * 这里只做阶段量化（未发车 0 / 途中 50 / 到站 100）。
+     */
+    val progress: Int = 0,
 ) {
     /** 内容签名：用于「只在关键节点 notify」的去重 */
     fun signature(): String =

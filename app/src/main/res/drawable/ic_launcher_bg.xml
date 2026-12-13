@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 自适应图标背景：A2 定稿的蓝渐变（左上亮 → 右下深） -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <gradient
+        android:angle="315"
+        android:endColor="#FF183494"
+        android:startColor="#FF548CF8"
+        android:type="linear" />
+</shape>

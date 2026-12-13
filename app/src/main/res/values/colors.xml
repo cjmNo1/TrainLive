@@ -2,4 +2,9 @@
 <resources>
     <!-- 卡片场景图标颜色：浅色模式深墨 -->
     <color name="live_icon_tint">#FF16181C</color>
+
+    <!-- 行程轨道 -->
+    <color name="track_bg">#FFE2E5EA</color>
+    <color name="track_fg">#FF16181C</color>
+    <color name="track_ring">#FFB7BCC5</color>
 </resources>

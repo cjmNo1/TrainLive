@@ -9,6 +9,9 @@ import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.RectF
+import android.graphics.Typeface
 import android.graphics.drawable.Icon
 import android.os.Build
 import android.os.Bundle
@@ -20,6 +23,7 @@ import androidx.core.content.getSystemService
 import androidx.core.graphics.ColorUtils
 import androidx.core.net.toUri
 import com.uinnova.trainlive.R
+import kotlin.math.ceil
 
 /**
  * 行程实况胶囊 —— 核心渲染类。
@@ -127,21 +131,39 @@ class LiveCapsule(private val context: Context) {
         val cSecondary = if (night) Color.parseColor("#FFB9BEC6") else Color.parseColor("#FF5A6068")
         val cMeta = if (night) Color.parseColor("#FFE8EAED") else Color.parseColor("#FF33363B")
 
-        // 场景图标：火车 / 飞机。颜色由 live_icon_tint 资源随明暗自动切换。
+        // A2 的视觉核心：状态由「实心胶囊」这块形状承载。
+        // Flyme 渲染展开卡片时会覆盖单个 TextView 的 setTextColor，
+        // 唯有色块/色条这类形状不受影响，所以状态色必须画在背景上。
+        // 深色卡片上把状态色提亮一档，否则 #2C6BF2 这类会糊进深灰底。
+        val pillColor = if (night) ColorUtils.blendARGB(rgb, Color.WHITE, 0.22f) else rgb
+        // 胶囊内文字按底色亮度自动取黑/白，任何状态色都读得清
+        val onPill = if (ColorUtils.calculateLuminance(pillColor) > 0.55) {
+            Color.parseColor("#FF16181C")
+        } else {
+            Color.WHITE
+        }
+        // 标题行左侧图标块：同色系深一档，压得住白图标
+        val tileColor = if (night) ColorUtils.blendARGB(rgb, Color.BLACK, 0.28f) else rgb
+
+        // 场景图标：火车 / 飞机
         val iconRes = if (card.isFlight) R.drawable.ic_flight_card else R.drawable.ic_train_card
-        // 状态文字用状态色；深色卡片上偏暗的深绿/深红需要提亮，否则看不清
-        val statusColor = if (night) ColorUtils.blendARGB(rgb, Color.WHITE, 0.35f) else rgb
 
         // 展开卡片 = 自定义 RemoteViews，通过 notification.live.capsule.content.remote.view
-        // 交给 Flyme 渲染。布局对齐官方实况的三区块：标题行 / 座位检票口 / 起终站大字。
+        // 交给 Flyme 渲染。布局见 live_card.xml。
+        //
+        // 注意：状态胶囊 / 图标色块 / 行程轨道全部是「预先画好的位图」。
+        // 原因是 Flyme 渲染展开卡片时会覆盖对单个 TextView 的 setTextColor，
+        // 纯文字状态永远只有一个颜色；而位图是像素，系统改不动。
         val big = RemoteViews(context.packageName, R.layout.live_card).apply {
-            setImageViewResource(R.id.live_icon, iconRes)
+            setImageViewBitmap(R.id.live_tile, renderTile(iconRes, tileColor))
 
             setTextViewText(R.id.live_train, card.trainNo.ifBlank { "行程" })
             setTextColor(R.id.live_train, cPrimary)
 
-            setTextViewText(R.id.live_status, card.statusShort.ifBlank { card.statusLabel })
-            setTextColor(R.id.live_status, statusColor)
+            setImageViewBitmap(
+                R.id.live_pill,
+                renderPill(card.statusShort.ifBlank { card.statusLabel }, pillColor, onPill),
+            )
 
             setTextViewText(R.id.live_seat, card.seat.ifBlank { "座位待确认" })
             setTextColor(R.id.live_seat, cMeta)
@@ -163,6 +185,9 @@ class LiveCapsule(private val context: Context) {
 
             setTextViewText(R.id.live_arrive_time, card.arriveTimeText)
             setTextColor(R.id.live_arrive_time, cSecondary)
+
+            // 行程轨道：起点实心点跟状态色，行进段按 progress 填充
+            setImageViewBitmap(R.id.live_track, renderTrack(pillColor, card.progress))
         }
 
         // 折叠态：单行，同样带场景图标
@@ -256,6 +281,112 @@ class LiveCapsule(private val context: Context) {
         drawable.setTint(color)
         drawable.setBounds(0, 0, size, size)
         drawable.draw(canvas)
+        return bmp
+    }
+
+    /**
+     * 状态胶囊：圆角实心底 + 文字，整块画成一张位图。
+     *
+     * 为什么不直接用 TextView + 背景色：Flyme 渲染展开卡片时会重设
+     * 单个 TextView 的颜色，只有「像素」不受它控制，所以字和底一起画。
+     */
+    private fun renderPill(text: String, bg: Int, fg: Int): Bitmap {
+        val dm = context.resources.displayMetrics
+        val d = dm.density
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            textSize = 11f * dm.scaledDensity
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        }
+        val padH = 9f * d
+        val padV = 3.4f * d
+        val fm = paint.fontMetrics
+        val textW = paint.measureText(text)
+        val textH = fm.descent - fm.ascent
+        val w = ceil(textW + padH * 2).toInt().coerceAtLeast((26 * d).toInt())
+        val h = ceil(textH + padV * 2).toInt()
+
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        bmp.setDensity(dm.densityDpi)
+        val c = Canvas(bmp)
+        val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = bg }
+        // 半径取半高 → 完整胶囊形，与设计稿一致
+        c.drawRoundRect(RectF(0f, 0f, w.toFloat(), h.toFloat()), h / 2f, h / 2f, bgPaint)
+
+        paint.color = fg
+        c.drawText(text, padH, padV - fm.ascent, paint)
+        return bmp
+    }
+
+    /** 标题行场景图标块：状态色圆角方块 + 白色火车/飞机 */
+    private fun renderTile(iconRes: Int, bg: Int): Bitmap {
+        val dm = context.resources.displayMetrics
+        val d = dm.density
+        val size = (24 * d).toInt()
+        val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        bmp.setDensity(dm.densityDpi)
+        val c = Canvas(bmp)
+
+        val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = bg }
+        c.drawRoundRect(RectF(0f, 0f, size.toFloat(), size.toFloat()), 8 * d, 8 * d, bgPaint)
+
+        val drawable = ContextCompat.getDrawable(context, iconRes) ?: return bmp
+        val inner = (14 * d).toInt()
+        val off = (size - inner) / 2
+        drawable.setTint(Color.WHITE)
+        drawable.setBounds(off, off, off + inner, off + inner)
+        drawable.draw(c)
+        return bmp
+    }
+
+    /**
+     * 行程轨道：起点实心点（状态色）→ 灰底 + 已行进段 → 终点空心环。
+     *
+     * 画成位图而不是用 ProgressBar：SystemUI 的 theme 会给 ProgressBar
+     * 套 progressTint，颜色不受控；位图则完全按设计稿来。
+     */
+    private fun renderTrack(dotColor: Int, progress: Int): Bitmap {
+        val dm = context.resources.displayMetrics
+        val d = dm.density
+        val w = (64 * d).toInt()
+        val h = (12 * d).toInt()
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        bmp.setDensity(dm.densityDpi)
+        val c = Canvas(bmp)
+
+        val cy = h / 2f
+        val radius = 4f * d        // 端点半径 4dp → 直径 8dp
+        val lineH = 1.6f * d
+        val x0 = radius
+        val x1 = w - radius
+
+        // 轨道底色
+        val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = ContextCompat.getColor(context, R.color.track_bg)
+        }
+        c.drawRoundRect(RectF(x0, cy - lineH, x1, cy + lineH), lineH, lineH, bgPaint)
+
+        // 已行进段
+        val p = progress.coerceIn(0, 100) / 100f
+        if (p > 0f) {
+            val fgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = ContextCompat.getColor(context, R.color.track_fg)
+            }
+            c.drawRoundRect(
+                RectF(x0, cy - lineH, x0 + (x1 - x0) * p, cy + lineH),
+                lineH, lineH, fgPaint,
+            )
+        }
+
+        // 起点实心点
+        c.drawCircle(x0, cy, radius, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = dotColor })
+
+        // 终点空心环
+        val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 1.6f * d
+            color = ContextCompat.getColor(context, R.color.track_ring)
+        }
+        c.drawCircle(x1, cy, radius - 0.8f * d, ring)
         return bmp
     }
 

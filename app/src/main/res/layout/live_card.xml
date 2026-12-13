@@ -1,19 +1,25 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  展开卡片（对齐 Flyme 官方实况的三区块布局）
+  展开卡片 —— A2「醒目版」：实心状态胶囊 + 行程进度轨道
 
-  官方卡片的信息层级：车次标题 → 座位/检票口 → 起终站大字 + 时间。
-  这版按同样层级排，整体高度约 114dp（比原两行版高，信息更完整）。
+  设计要点：
+  1. 状态不再是一行裸文字。Flyme 渲染展开卡片时会覆盖单个 TextView 的
+     setTextColor，无论我们设成什么颜色，都会被系统抹成同一个色。
+     所以状态胶囊（圆角底 + 白字）整块绘制成 Bitmap 交给 ImageView 显示，
+     颜色由像素承载，系统改不动。
+  2. 起终站之间是一条行程轨道：起点实心点跟状态色，行进段按进度填充，
+     终点空心环。一眼看出「还没走 / 走了一半」。
+  3. 标题行左侧场景图标同样是「色块 + 白图标」的一张位图，与胶囊同色系。
 
-  背景透明：Flyme 会把 RemoteViews 包进它自己的圆角材质容器，
-  再叠一层深色圆角会出现「大圈套小圈」。文字/图标颜色随明暗自适应。
+  ┌──────────────────────────────────┐
+  │ [▣] G2483              ( 正在检票 ) │
+  │     12车019号            检票口 B6,B7 │
+  │ 唐山 ●━━━━━━━○ 天津              │
+  │ 13:02 开                  15:30 到 │
+  └──────────────────────────────────┘
 
-  ┌────────────────────────────────────┐
-  │ [🚄] G2483                   正在检票 │
-  │      12车019号           检票口 B6,B7 │
-  │ 唐山                    →       天津 │
-  │ 18:23                         20:30 │
-  └────────────────────────────────────┘
+  背景透明：Flyme 会把 RemoteViews 包进它自己的圆角容器，
+  再叠一层深色圆角就会出现「大圈套小圈」。
 -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/live_root"
@@ -22,11 +28,11 @@
     android:background="@android:color/transparent"
     android:orientation="vertical"
     android:paddingStart="14dp"
-    android:paddingTop="10dp"
+    android:paddingTop="11dp"
     android:paddingEnd="14dp"
-    android:paddingBottom="10dp">
+    android:paddingBottom="11dp">
 
-    <!-- 一、标题行：场景图标 + 车次 + 状态 -->
+    <!-- 一、标题行：场景色块 + 车次 + 状态胶囊 -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -34,18 +40,17 @@
         android:orientation="horizontal">
 
         <ImageView
-            android:id="@+id/live_icon"
-            android:layout_width="18dp"
-            android:layout_height="18dp"
+            android:id="@+id/live_tile"
+            android:layout_width="24dp"
+            android:layout_height="24dp"
             android:contentDescription="@null"
-            android:scaleType="fitCenter"
-            android:src="@drawable/ic_train_card" />
+            android:scaleType="fitCenter" />
 
         <TextView
             android:id="@+id/live_train"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginStart="7dp"
+            android:layout_marginStart="9dp"
             android:ellipsize="end"
             android:maxLines="1"
             android:textColor="#FF16181C"
@@ -57,22 +62,20 @@
             android:layout_height="1dp"
             android:layout_weight="1" />
 
-        <TextView
-            android:id="@+id/live_status"
+        <ImageView
+            android:id="@+id/live_pill"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginStart="8dp"
-            android:ellipsize="end"
-            android:maxLines="1"
-            android:textColor="#FF2E7D32"
-            android:textSize="12sp" />
+            android:contentDescription="@null"
+            android:scaleType="fitCenter" />
     </LinearLayout>
 
     <!-- 二、座位行：座位（左）+ 检票口/登机口（右） -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="6dp"
+        android:layout_marginTop="8dp"
         android:gravity="center_vertical"
         android:orientation="horizontal">
 
@@ -96,15 +99,15 @@
             android:textSize="12sp" />
     </LinearLayout>
 
-    <!-- 三、起终站行：出发站/时间 —— 到达站/时间 -->
+    <!-- 三、起终站行：站名大字，中间夹行程轨道 -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="9dp"
+        android:layout_marginTop="10dp"
         android:baselineAligned="false"
-        android:gravity="center_vertical"
         android:orientation="horizontal">
 
+        <!-- 出发侧 -->
         <LinearLayout
             android:layout_width="0dp"
             android:layout_height="wrap_content"
@@ -118,7 +121,7 @@
                 android:ellipsize="end"
                 android:maxLines="1"
                 android:textColor="#FF16181C"
-                android:textSize="16sp"
+                android:textSize="17sp"
                 android:textStyle="bold" />
 
             <TextView
@@ -131,15 +134,19 @@
                 android:textSize="12sp" />
         </LinearLayout>
 
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="10dp"
-            android:layout_marginEnd="10dp"
-            android:text="→"
-            android:textColor="#FFB0B5BD"
-            android:textSize="15sp" />
+        <!-- 行程轨道：起点实心点 → 行进段 → 终点空心环，整条画在位图里 -->
+        <ImageView
+            android:id="@+id/live_track"
+            android:layout_width="64dp"
+            android:layout_height="12dp"
+            android:layout_gravity="top"
+            android:layout_marginStart="6dp"
+            android:layout_marginTop="6dp"
+            android:layout_marginEnd="6dp"
+            android:contentDescription="@null"
+            android:scaleType="fitXY" />
 
+        <!-- 到达侧 -->
         <LinearLayout
             android:layout_width="0dp"
             android:layout_height="wrap_content"
@@ -155,7 +162,7 @@
                 android:gravity="end"
                 android:maxLines="1"
                 android:textColor="#FF16181C"
-                android:textSize="16sp"
+                android:textSize="17sp"
                 android:textStyle="bold" />
 
             <TextView
