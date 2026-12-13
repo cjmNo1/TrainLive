@@ -1,6 +1,7 @@
 package com.uinnova.trainlive
 
 import android.Manifest
+import android.app.AlertDialog
 import android.accessibilityservice.AccessibilityServiceInfo
 import android.content.ComponentName
 import android.content.Intent
@@ -45,6 +46,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var a11yButton: Button
     private lateinit var notifListenerButton: Button
     private lateinit var exactAlarmButton: Button
+    private lateinit var arriveButton: Button
     private lateinit var sceneSwitches: Map<TripKind, Switch>
     /** 避免初始化时触发开关监听导致重复重排闹钟 */
     private var switchesInitializing = true
@@ -60,6 +62,7 @@ class MainActivity : AppCompatActivity() {
         a11yButton = findViewById(R.id.btn_a11y)
         notifListenerButton = findViewById(R.id.btn_notif_listener)
         exactAlarmButton = findViewById(R.id.btn_exact_alarm)
+        arriveButton = findViewById(R.id.btn_arrive)
 
         sceneSwitches = mapOf(
             TripKind.TRAIN to findViewById(R.id.switch_train),
@@ -90,6 +93,7 @@ class MainActivity : AppCompatActivity() {
             startActivity(intent)
         }
         exactAlarmButton.setOnClickListener { onExactAlarmClicked() }
+        arriveButton.setOnClickListener { editArriveTime() }
         refreshStatus()
     }
 
@@ -240,6 +244,24 @@ class MainActivity : AppCompatActivity() {
      * （很多渠道只写了车次和时刻，座位号要从订单页识屏补全）。
      */
     private fun renderTrips() {
+        val (all, rawById) = loadTrips()
+
+        if (all.isEmpty()) {
+            tripText.text = "未识别到行程。\n用智行 / 12306 / 航旅纵横「添加到日历」，或打开订单页自动抓拍。"
+            return
+        }
+
+        val sb = SpannableStringBuilder()
+        sb.append("共 ${all.size} 个行程\n")
+        all.sortedBy { it.departAt }.take(5).forEachIndexed { index, t ->
+            if (index > 0) sb.append("\n")
+            appendTrip(sb, t, rawById[t.eventId])
+        }
+        tripText.text = sb
+    }
+
+    /** 读日历 + 抓拍，去重并贴上手动补的到达时间 */
+    private fun loadTrips(): Pair<List<Trip>, Map<Long, CalendarRepository.RawEvent>> {
         val repo = CalendarRepository(this)
         val raws = repo.loadRawEvents()
         val rawById = raws.associateBy { it.id }
@@ -257,26 +279,17 @@ class MainActivity : AppCompatActivity() {
         val seen = parsed.map { it.trainNo to it.departAt }.toSet()
         val captured = TripPrefs.loadCapturedTrips(this)
             .filter { (it.trainNo to it.departAt) !in seen }
-        val all = (parsed + captured).filter { SceneSwitch.isEnabled(it.kind, this) }
-
-        if (all.isEmpty()) {
-            tripText.text = "未识别到行程。\n用智行 / 12306 / 航旅纵横「添加到日历」，或打开订单页自动抓拍。"
-            return
-        }
-
-        val sb = SpannableStringBuilder()
-        sb.append("共 ${all.size} 个行程\n")
-        all.sortedBy { it.departAt }.take(5).forEachIndexed { index, t ->
-            if (index > 0) sb.append("\n")
-            appendTrip(sb, t, rawById[t.eventId])
-        }
-        tripText.text = sb
+        val all = (parsed + captured)
+            .filter { SceneSwitch.isEnabled(it.kind, this) }
+            .map { TripStore.withOverride(it) }
+        return all to rawById
     }
 
     private fun appendTrip(sb: SpannableStringBuilder, t: Trip, raw: CalendarRepository.RawEvent?) {
         val merged = TripStore.merge(t)
         val flight = t.kind == TripKind.FLIGHT
         val timeLabel = if (flight) "起飞" else "发车"
+        val arriveLabel = "到达"
 
         sb.append(t.trainNo)
         if (t.fromStation.isNotBlank() && t.toStation.isNotBlank()) {
@@ -286,6 +299,47 @@ class MainActivity : AppCompatActivity() {
         sb.append("$timeLabel ")
             .append(DateFormat.format("MM-dd HH:mm", t.departAt))
             .append("　").append(merged.status.label)
+
+        // 到达时间：三个来源分开标出来，方便判断是「日历没写」还是「解析错了」
+        sb.append("\n$arriveLabel ")
+        when {
+            TripPrefs.getArriveOverride(t, this) >= 0 ->
+                sb.append(DateFormat.format("MM-dd HH:mm", t.arriveAt)).append("（手动补）")
+            t.arriveAt > 0 ->
+                sb.append(DateFormat.format("MM-dd HH:mm", t.arriveAt)).append("（来自日历文本）")
+            else -> {
+                val start = sb.length
+                sb.append("未识别（日历里没有到达时间）")
+                sb.setSpan(
+                    ForegroundColorSpan(Color.parseColor("#FFF08C3E")),
+                    start, sb.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE,
+                )
+            }
+        }
+
+        // 诊断：日历事件的原始区间。1 小时 = 12306 写的占位值，与真实车程无关
+        sb.append("\n")
+        val diagStart = sb.length
+        if (raw != null && raw.end > raw.begin) {
+            val mins = (raw.end - raw.begin) / 60_000L
+            val placeholder = mins in 55..65
+            sb.append("日历区间 ")
+                .append(DateFormat.format("HH:mm", raw.begin)).append("–")
+                .append(DateFormat.format("HH:mm", raw.end))
+                .append("（${mins} 分钟")
+                .append(if (placeholder) "，1 小时占位，不作为到达时间" else "")
+                .append("）")
+        } else {
+            sb.append("日历区间 未提供结束时间")
+        }
+        sb.setSpan(
+            ForegroundColorSpan(Color.parseColor("#FFA8ADB5")),
+            diagStart, sb.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE,
+        )
+        sb.setSpan(
+            RelativeSizeSpan(0.9f),
+            diagStart, sb.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE,
+        )
 
         sb.append("\n座位 ")
         if (merged.seat.isNotBlank()) {
@@ -324,6 +378,92 @@ class MainActivity : AppCompatActivity() {
             )
         }
         sb.append("\n")
+    }
+
+    /**
+     * 补到达时间：日历里只有「13:02–14:02」这种 1 小时占位时，真实到达（17:03）
+     * App 是不可能自己知道的（不联网、没有时刻库），只能手动补一次，之后一直沿用。
+     */
+    private fun editArriveTime() {
+        val (all, _) = loadTrips()
+        if (all.isEmpty()) {
+            Toast.makeText(this, "还没有识别到行程", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val sorted = all.sortedBy { it.departAt }
+        val labels = sorted.map { t ->
+            val dep = DateFormat.format("MM-dd HH:mm", t.departAt)
+            val arr = if (t.arriveAt > 0) DateFormat.format("HH:mm", t.arriveAt).toString() else "未识别"
+            "${t.trainNo}　$dep 发车　到达 $arr"
+        }.toTypedArray()
+        AlertDialog.Builder(this)
+            .setTitle("为哪趟行程补到达时间？")
+            .setItems(labels) { _, which -> askArriveTime(sorted[which]) }
+            .setNegativeButton("取消", null)
+            .show()
+    }
+
+    private fun askArriveTime(trip: Trip) {
+        val input = android.widget.EditText(this).apply {
+            hint = "如 17:03"
+            setSingleLine()
+            inputType = android.text.InputType.TYPE_CLASS_DATETIME
+            val current = TripPrefs.getArriveOverride(trip, this@MainActivity)
+            if (current >= 0) {
+                setText(String.format("%02d:%02d", current / 60, current % 60))
+            }
+        }
+        val holder = android.widget.FrameLayout(this).apply {
+            val pad = (20 * resources.displayMetrics.density).toInt()
+            setPadding(pad, pad / 2, pad, 0)
+            addView(input)
+        }
+        AlertDialog.Builder(this)
+            .setTitle("${trip.trainNo} 到达时间")
+            .setMessage("留空则清除。补过后卡片右侧就会显示真实到达时间，「即将到站」也按它算。")
+            .setView(holder)
+            .setPositiveButton("保存") { _, _ ->
+                val minutes = parseClock(input.text.toString())
+                if (minutes < 0) {
+                    Toast.makeText(this, "时间格式不对，填 17:03 这样", Toast.LENGTH_SHORT).show()
+                    return@setPositiveButton
+                }
+                TripPrefs.setArriveOverride(trip, minutes, this)
+                TripAlarmScheduler.rescheduleAll(this)
+                TripAlarmScheduler.startIfActive(this)
+                refreshStatus()
+                Toast.makeText(
+                    this,
+                    "${trip.trainNo} 到达时间已设为 ${String.format("%02d:%02d", minutes / 60, minutes % 60)}",
+                    Toast.LENGTH_SHORT,
+                ).show()
+            }
+            .setNeutralButton("清除") { _, _ ->
+                TripPrefs.setArriveOverride(trip, -1, this)
+                TripAlarmScheduler.rescheduleAll(this)
+                refreshStatus()
+            }
+            .show()
+    }
+
+    /** 「17:03」「17：03」「1703」都认；无法解析返回 -1 */
+    private fun parseClock(raw: String): Int {
+        val s = raw.trim().replace("：", ":").replace(" ", "")
+        if (s.isEmpty()) return -1
+        val parts = s.split(":")
+        val h: Int
+        val m: Int
+        if (parts.size == 2) {
+            h = parts[0].toIntOrNull() ?: return -1
+            m = parts[1].toIntOrNull() ?: return -1
+        } else if (s.length == 4 && s.all { it.isDigit() }) {
+            h = s.substring(0, 2).toInt()
+            m = s.substring(2, 4).toInt()
+        } else {
+            return -1
+        }
+        if (h !in 0..23 || m !in 0..59) return -1
+        return h * 60 + m
     }
 
     companion object {

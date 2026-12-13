@@ -4,7 +4,7 @@
 > 精确闹钟唤醒 + 三源融合（日历 · 识屏 · 通知），自动生成带状态变色的实况胶囊。
 > 零 API Key、零 root、无广告，没有行程时完全不运行。
 
-![version](https://img.shields.io/badge/version-1.7.4-16181C)
+![version](https://img.shields.io/badge/version-1.7.5-16181C)
 ![platform](https://img.shields.io/badge/Android-8.0%2B-3DDC84)
 ![license](https://img.shields.io/badge/license-MIT-blue)
 

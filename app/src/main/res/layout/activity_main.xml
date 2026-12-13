@@ -189,6 +189,18 @@
                 android:lineSpacingExtra="6dp"
                 android:textColor="#FF33363B"
                 android:textSize="13sp" />
+
+            <androidx.appcompat.widget.AppCompatButton
+                android:id="@+id/btn_arrive"
+                android:layout_width="match_parent"
+                android:layout_height="44dp"
+                android:layout_marginTop="12dp"
+                android:background="@drawable/bg_btn_secondary"
+                android:backgroundTint="@null"
+                android:text="补到达时间（日历里没有时用）"
+                android:textAllCaps="false"
+                android:textColor="#FF33363B"
+                android:textSize="13sp" />
         </LinearLayout>
 
         <TextView

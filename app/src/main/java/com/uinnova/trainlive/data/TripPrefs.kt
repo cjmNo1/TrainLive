@@ -13,6 +13,7 @@ object TripPrefs {
     private const val KEY_TRIPS = "captured_trips"
     private const val KEY_SCHEDULED = "scheduled_event_ids"
     private const val KEY_NEXT_ALARM = "next_alarm_at"
+    private const val KEY_ARRIVE = "arrive_override"
     private const val SEP = "\u001f" // 单元分隔符，正常文本不会出现
 
     private fun sp(context: Context): SharedPreferences =
@@ -99,6 +100,34 @@ object TripPrefs {
             now - end < 24 * 3600_000L
         }
         saveCapturedTrips(kept, context)
+    }
+
+    // ---------- 手动补的到达时间 ----------
+
+    /**
+     * 行程唯一键：车次 + 发车时刻。
+     *
+     * 12306「添加到日历」常把事件写成 1 小时占位（13:02–14:02），真实到达（17:03）
+     * 根本不写进日历，App 又不联网，所以只能让用户手动补一次，之后一直沿用。
+     */
+    fun tripKey(trip: Trip): String = "${trip.trainNo}@${trip.departAt}"
+
+    /** 手动补的到达时刻（当天第几分钟），-1 表示没设过 */
+    fun getArriveOverride(trip: Trip, context: Context): Int {
+        val key = tripKey(trip)
+        val raw = (sp(context).getStringSet(KEY_ARRIVE, emptySet()) ?: emptySet())
+            .firstOrNull { it.substringBefore(SEP) == key } ?: return -1
+        return raw.split(SEP).getOrNull(1)?.toIntOrNull() ?: -1
+    }
+
+    /** 补到达时刻；传 -1 表示清除 */
+    fun setArriveOverride(trip: Trip, minutesOfDay: Int, context: Context) {
+        val key = tripKey(trip)
+        val others = (sp(context).getStringSet(KEY_ARRIVE, emptySet()) ?: emptySet())
+            .filterNot { it.substringBefore(SEP) == key }
+        val updated: Set<String> =
+            if (minutesOfDay < 0) others.toSet() else others.toSet() + enc(key, minutesOfDay)
+        sp(context).edit().putStringSet(KEY_ARRIVE, updated).apply()
     }
 
     // ---------- 闹钟记账 ----------

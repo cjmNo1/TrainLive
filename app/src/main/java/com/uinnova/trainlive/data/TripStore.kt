@@ -64,6 +64,28 @@ object TripStore {
     }
 
     /**
+     * 贴上「手动补的到达时间」（如果有）。
+     *
+     * 优先级最高：12306 写进日历的那个「1 小时占位」不可信，用户在 App 里补过的
+     * 才是准的。补的值按「发车当天」解释，早于发车则视为次日到达（跨零点车次）。
+     */
+    fun withOverride(trip: Trip): Trip {
+        val ctx = appContext ?: return trip
+        val minutes = TripPrefs.getArriveOverride(trip, ctx)
+        if (minutes < 0) return trip
+        val cal = java.util.Calendar.getInstance().apply {
+            timeInMillis = trip.departAt
+            set(java.util.Calendar.HOUR_OF_DAY, minutes / 60)
+            set(java.util.Calendar.MINUTE, minutes % 60)
+            set(java.util.Calendar.SECOND, 0)
+            set(java.util.Calendar.MILLISECOND, 0)
+        }
+        var arrive = cal.timeInMillis
+        if (arrive <= trip.departAt) arrive += 24 * 60 * 60_000L
+        return trip.copy(arriveAt = arrive)
+    }
+
+    /**
      * 融合结果：静态行程 + 动态状态，得到当前应展示的最终字段。
      */
     data class MergedTrip(

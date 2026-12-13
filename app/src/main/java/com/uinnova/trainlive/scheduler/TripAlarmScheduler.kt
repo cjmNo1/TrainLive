@@ -8,6 +8,7 @@ import android.os.Build
 import android.util.Log
 import com.uinnova.trainlive.data.CalendarRepository
 import com.uinnova.trainlive.data.Trip
+import com.uinnova.trainlive.data.TripStore
 import com.uinnova.trainlive.data.TripPrefs
 
 /**
@@ -126,7 +127,8 @@ object TripAlarmScheduler {
         TripPrefs.pruneCapturedTrips(context)
         result.addAll(TripPrefs.loadCapturedTrips(context)
             .filter { (it.trainNo to it.departAt) !in seen })
-        return result
+        // 用户手动补的到达时间要参与窗口计算与收尾闹钟
+        return result.map { TripStore.withOverride(it) }
     }
 
     private fun setAlarm(

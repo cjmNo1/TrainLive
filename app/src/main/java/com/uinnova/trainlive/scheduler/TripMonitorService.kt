@@ -188,7 +188,10 @@ class TripMonitorService : Service() {
         val capturedOnly = captured.filter { c ->
             merged.none { it.trainNo.equals(c.trainNo, ignoreCase = true) }
         }
-        return (merged + capturedOnly).firstOrNull { it.isActive(now) }
+        // 用户手动补过到达时间的话，以补的为准（日历里可能只有 1 小时占位）
+        return (merged + capturedOnly)
+            .map { TripStore.withOverride(it) }
+            .firstOrNull { it.isActive(now) }
     }
 
     /** 日历行程为主数据，抓拍数据只用来补空缺字段 */
