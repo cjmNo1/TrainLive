@@ -1,0 +1,107 @@
+package com.uinnova.trainlive.data
+
+import android.util.Log
+
+/**
+ * 行程融合中枢（进程内单例）。
+ *
+ * 三路数据在这里汇合：
+ *  1. 日历 Trip（静态：车次、发到时间、座位）—— 由 [CalendarRepository] 查询
+ *  2. 读屏 TripLiveState（动态：检票口、晚点、状态）—— 由 ScreenReaderService 写入
+ *  3. 通知 TripLiveState（动态：开始检票、晚点推送）—— 由 TripNotificationListener 写入
+ *
+ * 融合规则：按车次号关联，动态状态若新鲜（10 分钟内）则覆盖静态值；过期自动回落。
+ */
+object TripStore {
+
+    private const val TAG = "TripStore"
+
+    /** 车次号 -> 最新动态状态 */
+    private val liveStates = mutableMapOf<String, TripLiveState>()
+    private val lock = Any()
+    private var appContext: android.content.Context? = null
+
+    /** 用 Application context 初始化，并从磁盘恢复上次的动态状态 */
+    fun init(context: android.content.Context) {
+        if (appContext == null) {
+            appContext = context.applicationContext
+            val saved = TripPrefs.loadLiveStates(appContext!!)
+            synchronized(lock) {
+                saved.forEach { liveStates[it.trainNo] = it }
+            }
+            Log.d(TAG, "从磁盘恢复 ${saved.size} 条动态状态")
+        }
+    }
+
+    /** 读屏/通知写入动态状态（只保留同一车次的最新一条，且新数据必须更新鲜） */
+    fun putLiveState(state: TripLiveState) {
+        synchronized(lock) {
+            val old = liveStates[state.trainNo]
+            if (old == null || state.updatedAt >= old.updatedAt) {
+                liveStates[state.trainNo] = state
+                appContext?.let { TripPrefs.saveLiveStates(liveStates.values, it) }
+                Log.d(TAG, "保存动态 ${state.trainNo}: ${state.status.label} src=${state.source}")
+            }
+        }
+    }
+
+    /** 取某趟行程的动态状态（过期返回 null） */
+    fun getLiveState(trainNo: String, now: Long = System.currentTimeMillis()): TripLiveState? =
+        synchronized(lock) {
+            liveStates[trainNo]?.takeIf { it.isFresh(now) }
+        }
+
+    /** 清理过期状态，避免内存堆积 */
+    fun cleanExpired(now: Long = System.currentTimeMillis()) {
+        synchronized(lock) {
+            val before = liveStates.size
+            liveStates.entries.removeIf { !it.value.isFresh(now) }
+            if (before != liveStates.size) {
+                appContext?.let { TripPrefs.saveLiveStates(liveStates.values, it) }
+                Log.d(TAG, "清理过期动态 ${before - liveStates.size} 条")
+            }
+        }
+    }
+
+    /**
+     * 融合结果：静态行程 + 动态状态，得到当前应展示的最终字段。
+     */
+    data class MergedTrip(
+        val trip: Trip,
+        val gate: String,
+        val status: TripStatus,
+        val delayMinutes: Int,
+        val note: String,
+        val fromSource: String,
+    )
+
+    fun merge(trip: Trip, now: Long = System.currentTimeMillis()): MergedTrip {
+        val live = getLiveState(trip.trainNo, now)
+        return if (live != null) {
+            MergedTrip(
+                trip = trip,
+                gate = live.gate.ifBlank { trip.gate },
+                status = live.status,
+                delayMinutes = live.delayMinutes,
+                note = live.note,
+                fromSource = live.source,
+            )
+        } else {
+            // 无动态数据时，按时间推断基础状态
+            val status = when {
+                trip.isArrived(now) -> TripStatus.ARRIVED
+                trip.isDeparted(now) -> TripStatus.DEPARTED
+                now >= trip.departAt - 30 * 60_000L -> TripStatus.WAITING
+                else -> TripStatus.UPCOMING
+            }
+            MergedTrip(
+                trip = trip,
+                gate = trip.gate,
+                status = status,
+                delayMinutes = 0,
+                note = "",
+                fromSource = "calendar",
+            )
+        }
+    }
+}

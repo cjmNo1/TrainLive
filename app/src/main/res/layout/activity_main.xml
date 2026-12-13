@@ -1,0 +1,97 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#FFF5F0EB"
+    android:padding="20dp">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical">
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="行程实况"
+            android:textSize="28sp"
+            android:textStyle="bold"
+            android:textColor="#E65100" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:text="精确闹钟唤醒 · 三源融合 · 锁屏实时状态胶囊 · 无行程零耗电"
+            android:textSize="13sp"
+            android:textColor="#8A6E5E" />
+
+        <TextView
+            android:id="@+id/status_text"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="20dp"
+            android:background="#FFFFFFFF"
+            android:padding="16dp"
+            android:textSize="15sp"
+            android:textColor="#4E342E"
+            android:lineSpacingExtra="4dp" />
+
+        <Button
+            android:id="@+id/start_button"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:text="启用行程提醒（设置闹钟）"
+            android:textColor="#FFFFFF"
+            android:backgroundTint="#FF6D00" />
+
+        <Button
+            android:id="@+id/btn_exact_alarm"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="授权精确闹钟（Android 12+ 必须）"
+            android:textColor="#FFFFFF"
+            android:backgroundTint="#6A1B9A" />
+
+        <Button
+            android:id="@+id/btn_a11y"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="开启识屏 · 无障碍读屏授权"
+            android:textColor="#FFFFFF"
+            android:backgroundTint="#1976D2" />
+
+        <Button
+            android:id="@+id/btn_notif_listener"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="开启动态 · 通知使用权授权"
+            android:textColor="#FFFFFF"
+            android:backgroundTint="#2E7D32" />
+
+        <TextView
+            android:id="@+id/trip_text"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="20dp"
+            android:background="#FFFFFFFF"
+            android:padding="16dp"
+            android:textSize="14sp"
+            android:textColor="#4E342E"
+            android:lineSpacingExtra="4dp" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:text="使用方法：\n1. 授权「精确闹钟」（否则无法到点唤醒）\n2. 智行 App 把行程「添加到日历」；或直接打开智行订单页，App 会自动抓拍行程\n3. 授权「无障碍读屏」和「通知使用权」（识屏抓检票口/晚点）\n4. 点「启用行程提醒」设置闹钟\n5. 发车前 2 小时锁屏出现胶囊；没行程时 App 完全不耗电，到站后自动停止"
+            android:textSize="13sp"
+            android:textColor="#8A6E5E"
+            android:lineSpacingExtra="4dp" />
+
+    </LinearLayout>
+</ScrollView>

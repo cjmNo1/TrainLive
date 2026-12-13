@@ -1,0 +1,117 @@
+package com.uinnova.trainlive.data
+
+import android.content.Context
+import android.content.SharedPreferences
+
+/**
+ * 本地持久化：进程被杀 / 重启后，动态状态和「识屏抓到的行程」都不丢。
+ * 用 SharedPreferences 存分隔字符串，不引第三方 JSON 库。
+ */
+object TripPrefs {
+    private const val NAME = "trainlive_prefs"
+    private const val KEY_LIVE = "live_states"
+    private const val KEY_TRIPS = "captured_trips"
+    private const val KEY_SCHEDULED = "scheduled_event_ids"
+    private const val KEY_NEXT_ALARM = "next_alarm_at"
+    private const val SEP = "\u001f" // 单元分隔符，正常文本不会出现
+
+    private fun sp(context: Context): SharedPreferences =
+        context.applicationContext.getSharedPreferences(NAME, Context.MODE_PRIVATE)
+
+    private fun enc(vararg fields: Any?): String =
+        fields.joinToString(SEP) { (it?.toString() ?: "").replace(SEP, " ") }
+
+    // ---------- 动态状态 ----------
+
+    fun saveLiveStates(states: Collection<TripLiveState>, context: Context) {
+        val set = states.map { s ->
+            enc(s.trainNo, s.gate, s.delayMinutes, s.status.name, s.note, s.source, s.updatedAt)
+        }.toSet()
+        sp(context).edit().putStringSet(KEY_LIVE, set).apply()
+    }
+
+    fun loadLiveStates(context: Context): List<TripLiveState> =
+        (sp(context).getStringSet(KEY_LIVE, emptySet()) ?: emptySet()).mapNotNull { raw ->
+            val p = raw.split(SEP)
+            if (p.size < 7) null else try {
+                TripLiveState(
+                    trainNo = p[0],
+                    gate = p[1],
+                    delayMinutes = p[2].toIntOrNull() ?: 0,
+                    status = runCatching { TripStatus.valueOf(p[3]) }
+                        .getOrDefault(TripStatus.UPCOMING),
+                    note = p[4],
+                    source = p[5],
+                    updatedAt = p[6].toLongOrNull() ?: 0L,
+                )
+            } catch (e: Exception) {
+                null
+            }
+        }
+
+    // ---------- 识屏抓到的行程 ----------
+
+    fun loadCapturedTrips(context: Context): List<Trip> =
+        (sp(context).getStringSet(KEY_TRIPS, emptySet()) ?: emptySet()).mapNotNull { raw ->
+            val p = raw.split(SEP)
+            if (p.size < 9) null else try {
+                Trip(
+                    eventId = p[0].toLong(),
+                    trainNo = p[1],
+                    fromStation = p[2],
+                    toStation = p[3],
+                    departAt = p[4].toLong(),
+                    arriveAt = p[5].toLong(),
+                    seat = p[6],
+                    gate = p[7],
+                    rawTitle = p[8],
+                )
+            } catch (e: Exception) {
+                null
+            }
+        }
+
+    /** @return true 表示这是新增行程（调用方可据此重新排闹钟） */
+    fun addCapturedTrip(trip: Trip, context: Context): Boolean {
+        val current = loadCapturedTrips(context).toMutableList()
+        if (current.any { it.trainNo == trip.trainNo && it.departAt == trip.departAt }) return false
+        current.add(trip)
+        saveCapturedTrips(current, context)
+        return true
+    }
+
+    private fun saveCapturedTrips(trips: Collection<Trip>, context: Context) {
+        val set = trips.map { t ->
+            enc(t.eventId, t.trainNo, t.fromStation, t.toStation, t.departAt,
+                t.arriveAt, t.seat, t.gate, t.rawTitle)
+        }.toSet()
+        sp(context).edit().putStringSet(KEY_TRIPS, set).apply()
+    }
+
+    /** 清掉早已过期的抓拍行程（到站超过 1 天） */
+    fun pruneCapturedTrips(context: Context, now: Long = System.currentTimeMillis()) {
+        val kept = loadCapturedTrips(context).filter { trip ->
+            val end = if (trip.arriveAt > 0) trip.arriveAt else trip.departAt + 3 * 3600_000L
+            now - end < 24 * 3600_000L
+        }
+        saveCapturedTrips(kept, context)
+    }
+
+    // ---------- 闹钟记账 ----------
+
+    fun loadScheduledIds(context: Context): Set<Long> =
+        (sp(context).getStringSet(KEY_SCHEDULED, emptySet()) ?: emptySet())
+            .mapNotNull { it.toLongOrNull() }.toSet()
+
+    fun saveScheduledIds(ids: Collection<Long>, context: Context) {
+        sp(context).edit()
+            .putStringSet(KEY_SCHEDULED, ids.map { it.toString() }.toSet()).apply()
+    }
+
+    fun setNextAlarmAt(time: Long, context: Context) {
+        sp(context).edit().putLong(KEY_NEXT_ALARM, time).apply()
+    }
+
+    fun getNextAlarmAt(context: Context): Long =
+        sp(context).getLong(KEY_NEXT_ALARM, 0L)
+}
