@@ -24,8 +24,10 @@ data class LiveCard(
     val statusLabel: String = "",
     /** 发车 / 起飞时刻，如「13:02」 */
     val timeText: String = "",
-    /** 状态色（ARGB 字符串），驱动圆点与胶囊底色 */
+    /** 状态色（ARGB 字符串），驱动胶囊底色 */
     val statusColor: String = "#FF6D00",
+    /** true=航班（卡片用飞机图标、登机口称谓），false=火车（火车图标、检票口） */
+    val isFlight: Boolean = false,
 ) {
     /** 内容签名：用于「只在关键节点 notify」的去重 */
     fun signature(): String =

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  折叠态 / 状态栏：同样透明背景，只留内容，避免二次圆角。
-  文字颜色由代码按明暗模式自适应。
+  折叠态 / 状态栏：透明背景，只留内容，避免二次圆角。
+  场景图标代替原来的小圆点，火车/航班一眼可辨；颜色随明暗自适应。
 -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/live_small_root"
@@ -16,16 +16,18 @@
     android:paddingBottom="6dp">
 
     <ImageView
-        android:id="@+id/live_small_dot"
-        android:layout_width="6dp"
-        android:layout_height="6dp"
-        android:contentDescription="@null" />
+        android:id="@+id/live_small_icon"
+        android:layout_width="15dp"
+        android:layout_height="15dp"
+        android:contentDescription="@null"
+        android:scaleType="fitCenter"
+        android:src="@drawable/ic_train_card" />
 
     <TextView
         android:id="@+id/live_small_text"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginStart="8dp"
+        android:layout_marginStart="7dp"
         android:ellipsize="end"
         android:maxLines="1"
         android:textColor="#FF16181C"

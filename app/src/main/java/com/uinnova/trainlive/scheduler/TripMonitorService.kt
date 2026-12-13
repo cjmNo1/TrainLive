@@ -160,6 +160,7 @@ class TripMonitorService : Service() {
             statusLabel = statusLabel(trip, merged.status, merged.delayMinutes, merged.note),
             timeText = hhmm(trip.departAt),
             statusColor = merged.status.color,
+            isFlight = flight,
         )
     }
 

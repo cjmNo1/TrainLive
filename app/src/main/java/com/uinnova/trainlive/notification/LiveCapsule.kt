@@ -9,13 +9,13 @@ import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.Paint
 import android.graphics.drawable.Icon
 import android.os.Build
 import android.os.Bundle
 import android.util.Log
 import android.widget.RemoteViews
 import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
 import androidx.core.content.getSystemService
 import androidx.core.net.toUri
 import com.uinnova.trainlive.R
@@ -118,7 +118,6 @@ class LiveCapsule(private val context: Context) {
 
     private fun showFlyme(card: LiveCard) {
         val rgb = Color.parseColor(card.statusColor)
-        val dot = drawDot(rgb)
 
         // 卡片背景透明，由 Flyme 的圆角容器当底（避免「大圈套小圈」）。
         // 容器明暗跟随系统，因此文字色也要跟着切换，否则深色模式会黑字黑底。
@@ -128,17 +127,14 @@ class LiveCapsule(private val context: Context) {
         val cTertiary = if (night) Color.parseColor("#FF9AA0A8") else Color.parseColor("#FF8A8F98")
         val cMeta = if (night) Color.parseColor("#FFE8EAED") else Color.parseColor("#FF33363B")
 
+        // 场景图标：火车 / 飞机。颜色由 live_icon_tint 资源随明暗自动切换。
+        val iconRes = if (card.isFlight) R.drawable.ic_flight_card else R.drawable.ic_train_card
+
         // 展开卡片 = 自定义 RemoteViews，通过 notification.live.capsule.content.remote.view
         // 交给 Flyme 渲染。只做排版、不画底，天然贴合系统卡片。
-        // 内容压成 3 行：系统对展开区域有固定高度，4 行会把座位行挤出可视区。
+        // 内容压成 2 行（约 62dp）：系统对展开区域高度有固定上限，行数多就会被裁。
         val big = RemoteViews(context.packageName, R.layout.live_card).apply {
-            setImageViewBitmap(R.id.live_dot, dot)
-
-            setTextViewText(R.id.live_status, card.statusLabel)
-            setTextColor(R.id.live_status, cSecondary)
-
-            setTextViewText(R.id.live_time, card.timeText)
-            setTextColor(R.id.live_time, cTertiary)
+            setImageViewResource(R.id.live_icon, iconRes)
 
             setTextViewText(R.id.live_train, card.trainNo.ifBlank { "行程" })
             setTextColor(R.id.live_train, cPrimary)
@@ -148,6 +144,12 @@ class LiveCapsule(private val context: Context) {
                 card.route.ifBlank { if (card.trainNo.isBlank()) "" else "行程进行中" },
             )
             setTextColor(R.id.live_route, cSecondary)
+
+            setTextViewText(R.id.live_time, card.timeText)
+            setTextColor(R.id.live_time, cTertiary)
+
+            setTextViewText(R.id.live_status, card.statusLabel)
+            setTextColor(R.id.live_status, cSecondary)
 
             setTextViewText(R.id.live_seat, card.seat.ifBlank { "座位待确认" })
             setTextColor(R.id.live_seat, cMeta)
@@ -159,9 +161,9 @@ class LiveCapsule(private val context: Context) {
             setTextColor(R.id.live_gate, cMeta)
         }
 
-        // 折叠态：单行
+        // 折叠态：单行，同样带场景图标
         val small = RemoteViews(context.packageName, R.layout.live_card_small).apply {
-            setImageViewBitmap(R.id.live_small_dot, dot)
+            setImageViewResource(R.id.live_small_icon, iconRes)
             setTextViewText(R.id.live_small_text, card.singleLine().ifBlank { "行程进行中" })
             setTextColor(R.id.live_small_text, cPrimary)
         }
@@ -179,7 +181,7 @@ class LiveCapsule(private val context: Context) {
             putString("notification.live.capsuleTitle", capsuleText)
             putParcelable(
                 "notification.live.capsuleIcon",
-                Icon.createWithBitmap(drawRingIcon(Color.WHITE)),
+                Icon.createWithBitmap(drawTypeIcon(iconRes, Color.WHITE)),
             )
             putInt("notification.live.capsuleBgColor", rgb)
             putInt("notification.live.capsuleContentColor", Color.WHITE)
@@ -197,7 +199,7 @@ class LiveCapsule(private val context: Context) {
         // 一旦置位该 flag，系统会不再渲染实况胶囊。减少打扰改由「内容去重」实现（见 show()）。
         // 不调用 setCustomHeadsUpContentView —— 避免每次刷新弹 heads-up 横幅。
         val notification = Notification.Builder(context, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_stat_train)
+            .setSmallIcon(if (card.isFlight) R.drawable.ic_flight_card else R.drawable.ic_train_card)
             .setContentTitle(card.trainNo)
             .setContentText(card.statusLabel)
             .setOngoing(true)
@@ -219,7 +221,7 @@ class LiveCapsule(private val context: Context) {
     /** 非 Flyme 降级：普通常驻通知（任何机型都能看到） */
     private fun showFallback(card: LiveCard) {
         val builder = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_stat_train)
+            .setSmallIcon(if (card.isFlight) R.drawable.ic_flight_card else R.drawable.ic_train_card)
             .setContentTitle("${card.trainNo}  ${card.statusLabel}")
             .setContentText(
                 buildString {
@@ -241,31 +243,15 @@ class LiveCapsule(private val context: Context) {
         return mode == Configuration.UI_MODE_NIGHT_YES
     }
 
-    /** 实心圆点（状态指示），按屏幕密度出图，避免拉伸模糊 */
-    private fun drawDot(color: Int): Bitmap {
-        val density = context.resources.displayMetrics.density
-        val size = (10 * density).toInt().coerceAtLeast(6)
+    /** 把场景图标（火车/飞机）绘制成纯色 Bitmap，供胶囊小图标使用 */
+    private fun drawTypeIcon(resId: Int, color: Int): Bitmap {
+        val size = 96
         val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bmp)
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.FILL
-            this.color = color
-        }
-        canvas.drawCircle(size / 2f, size / 2f, size / 2f, paint)
-        return bmp
-    }
-
-    /** 画一个圆环当胶囊图标（图省事，不引入 drawable） */
-    private fun drawRingIcon(color: Int): Bitmap {
-        val size = 64
-        val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(bmp)
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            strokeWidth = 7f
-            this.color = color
-        }
-        canvas.drawCircle(size / 2f, size / 2f, size / 2f - 9f, paint)
+        val drawable = ContextCompat.getDrawable(context, resId) ?: return bmp
+        drawable.setTint(color)
+        drawable.setBounds(0, 0, size, size)
+        drawable.draw(canvas)
         return bmp
     }
 

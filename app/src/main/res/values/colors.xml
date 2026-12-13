@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 卡片场景图标颜色：浅色模式深墨 -->
+    <color name="live_icon_tint">#FF16181C</color>
+</resources>

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 深色模式：图标转白，避免在深色卡片上糊掉 -->
+    <color name="live_icon_tint">#FFFFFFFF</color>
+</resources>
