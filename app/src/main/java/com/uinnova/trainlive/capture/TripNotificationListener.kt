@@ -4,6 +4,7 @@ import android.app.Notification
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import android.util.Log
+import com.uinnova.trainlive.data.SceneSwitch
 import com.uinnova.trainlive.data.TripStore
 import com.uinnova.trainlive.util.LiveTextParser
 
@@ -30,9 +31,11 @@ class TripNotificationListener : NotificationListenerService() {
         val content = if (bigText.isNotBlank()) "$title $bigText" else "$title $text"
 
         val state = LiveTextParser.parse(content, SOURCE)
-        if (state != null) {
+        if (state != null && SceneSwitch.isEnabled(state.kind, this)) {
             TripStore.putLiveState(state)
-            Log.d(TAG, "通知更新 [$pkg]: ${state.trainNo} ${state.status.label}")
+            Log.d(TAG, "通知更新 [$pkg]: ${state.kind} ${state.trainNo} ${state.status.label}")
+        } else if (state != null) {
+            Log.d(TAG, "场景 ${state.kind.label} 已关闭，忽略通知 [$pkg]")
         }
     }
 
@@ -50,12 +53,27 @@ class TripNotificationListener : NotificationListenerService() {
         private const val SOURCE = "notification"
         // 智行为主 + 12306/高铁管家等常见订票 App（子串匹配，大小写无关）
         private val WATCHED_PACKAGES = listOf(
+            // 交通
             "yipiao",     // com.yipiao 智行火车票（用户主用）
             "mobileticket", // com.MobileTicket 铁路12306
             "gtgj",       // 高铁管家
             "umetrip",    // 航旅纵横 com.umetrip.android.msky.app（子串匹配）
             "ctrip",      // 携程
             "qunar",      // 去哪儿
+            // 会议：微信 / 企业微信 / 腾讯会议
+            "com.tencent.mm",       // 微信
+            "com.tencent.wework",   // 企业微信
+            "com.tencent.wemeet",   // 腾讯会议 App
+            // 快递
+            "sf-express",   // 顺丰 com.sf.activity 等
+            "com.sf",
+            "jd",           // 京东 / 京东物流
+            "cainiao",      // 菜鸟
+            "zto",          // 中通
+            "yunda",        // 韵达
+            "sto",          // 申通
+            "yto",          // 圆通
+            "jtexpress",    // 极兔
         )
     }
 }

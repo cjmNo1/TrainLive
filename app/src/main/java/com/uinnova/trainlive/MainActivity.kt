@@ -11,6 +11,8 @@ import android.os.Bundle
 import android.provider.Settings
 import android.view.accessibility.AccessibilityManager
 import android.widget.Button
+import android.widget.CompoundButton
+import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
@@ -19,6 +21,8 @@ import androidx.core.content.ContextCompat
 import com.uinnova.trainlive.capture.ScreenReaderService
 import com.uinnova.trainlive.capture.TripNotificationListener
 import com.uinnova.trainlive.data.CalendarRepository
+import com.uinnova.trainlive.data.SceneSwitch
+import com.uinnova.trainlive.data.TripKind
 import com.uinnova.trainlive.data.TripPrefs
 import com.uinnova.trainlive.data.TripStore
 import com.uinnova.trainlive.notification.LiveCapsule
@@ -32,6 +36,9 @@ class MainActivity : AppCompatActivity() {
     private lateinit var a11yButton: Button
     private lateinit var notifListenerButton: Button
     private lateinit var exactAlarmButton: Button
+    private lateinit var sceneSwitches: Map<TripKind, Switch>
+    /** 避免初始化时触发开关监听导致重复重排闹钟 */
+    private var switchesInitializing = true
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -44,6 +51,26 @@ class MainActivity : AppCompatActivity() {
         a11yButton = findViewById(R.id.btn_a11y)
         notifListenerButton = findViewById(R.id.btn_notif_listener)
         exactAlarmButton = findViewById(R.id.btn_exact_alarm)
+
+        sceneSwitches = mapOf(
+            TripKind.TRAIN to findViewById(R.id.switch_train),
+            TripKind.FLIGHT to findViewById(R.id.switch_flight),
+            TripKind.MEETING to findViewById(R.id.switch_meeting),
+            TripKind.EXPRESS to findViewById(R.id.switch_express),
+        )
+        // 先恢复上次的开关状态，再挂监听
+        sceneSwitches.forEach { (kind, sw) -> sw.isChecked = SceneSwitch.isEnabled(kind, this) }
+        switchesInitializing = false
+        val switchListener = CompoundButton.OnCheckedChangeListener { button, checked ->
+            if (switchesInitializing) return@OnCheckedChangeListener
+            val kind = sceneSwitches.entries.first { it.value === button }.key
+            SceneSwitch.setEnabled(kind, checked, this)
+            // 开关变化后重排闹钟：关掉的场景不再唤醒
+            TripAlarmScheduler.rescheduleAll(this)
+            Toast.makeText(this, "${kind.label}提醒已${if (checked) "开启" else "关闭"}", Toast.LENGTH_SHORT).show()
+            refreshStatus()
+        }
+        sceneSwitches.values.forEach { it.setOnCheckedChangeListener(switchListener) }
 
         startButton.setOnClickListener { onStartClicked() }
         a11yButton.setOnClickListener { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
@@ -151,6 +178,8 @@ class MainActivity : AppCompatActivity() {
             append("③ Flyme 实况: ").append(if (flymeOk) "✅ 可用" else "⚠️ 降级为普通通知").append("\n")
             append("④ 无障碍读屏: ").append(if (a11yOk) "✅ 已开启" else "⚠️ 未开启").append("\n")
             append("⑤ 通知监听: ").append(if (notifOk) "✅ 已开启" else "⚠️ 未开启").append("\n")
+            val onKinds = SceneSwitch.all(this@MainActivity).filter { it.value }.keys.map { it.label }
+            append("已开启场景: ").append(onKinds.joinToString("/").ifBlank { "无（全关）" }).append("\n")
             if (nextAlarm > 0) {
                 append("下次闹钟: ")
                     .append(android.text.format.DateFormat.format("MM-dd HH:mm", nextAlarm))
@@ -166,17 +195,32 @@ class MainActivity : AppCompatActivity() {
             val trips = CalendarRepository(this).loadUpcomingTrips().toMutableList()
             val seen = trips.map { it.trainNo to it.departAt }.toSet()
             trips.addAll(TripPrefs.loadCapturedTrips(this).filter { (it.trainNo to it.departAt) !in seen })
-            tripText.text = if (trips.isEmpty()) {
-                "未识别到行程。\n方式一：智行 App → 行程/订单 →「添加到日历」\n方式二：直接打开智行订单详情页，本 App 会自动抓拍行程"
+            // 只展示已开启场景的行程
+            val enabledTrips = trips.filter { SceneSwitch.isEnabled(it.kind, this) }
+            tripText.text = if (enabledTrips.isEmpty()) {
+                "未识别到已开启场景的行程。\n火车/机票：智行/航旅纵横「添加到日历」或打开订单页自动抓拍\n会议：打开微信/企微会议消息\n快递：等派送通知即可"
             } else {
                 buildString {
-                    append("识别到 ${trips.size} 趟行程：\n\n")
-                    trips.sortedBy { it.departAt }.take(5).forEach { t ->
+                    append("识别到 ${enabledTrips.size} 个行程：\n\n")
+                    enabledTrips.sortedBy { it.departAt }.take(5).forEach { t ->
                         val merged = TripStore.merge(t)
-                        append("• ${t.trainNo} ${t.fromStation}→${t.toStation}")
+                        val timeLabel = when (t.kind) {
+                            com.uinnova.trainlive.data.TripKind.MEETING -> "开会"
+                            com.uinnova.trainlive.data.TripKind.EXPRESS -> "派送"
+                            else -> "发车"
+                        }
+                        append("• [${t.kind.label}] ${t.trainNo}")
+                        if (t.fromStation.isNotBlank()) append(" ${t.fromStation}${if (t.toStation.isNotBlank()) "→${t.toStation}" else ""}")
                         append("\n  状态 ${merged.status.label}")
-                        append("\n  发车 ${android.text.format.DateFormat.format("MM-dd HH:mm", t.departAt)}")
-                        if (merged.gate.isNotBlank()) append("\n  检票口 ${merged.gate}")
+                        append("\n  $timeLabel ${android.text.format.DateFormat.format("MM-dd HH:mm", t.departAt)}")
+                        if (merged.gate.isNotBlank()) {
+                            val gateLabel = when (t.kind) {
+                                com.uinnova.trainlive.data.TripKind.MEETING -> "平台"
+                                com.uinnova.trainlive.data.TripKind.EXPRESS -> "取件码"
+                                else -> "检票口"
+                            }
+                            append("\n  $gateLabel ${merged.gate}")
+                        }
                         if (t.seat.isNotBlank()) append("\n  ${t.seat}")
                         if (merged.fromSource != "calendar") append("\n  ↳ 动态来源: ${merged.fromSource}")
                         append("\n")

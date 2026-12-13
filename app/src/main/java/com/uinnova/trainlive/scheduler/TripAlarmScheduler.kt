@@ -50,9 +50,10 @@ object TripAlarmScheduler {
         var nextAlarm = Long.MAX_VALUE
 
         trips.forEach { trip ->
-            // 已经结束的行程不排
+            // 已关闭的场景、已结束的行程不排闹钟
+            if (!com.uinnova.trainlive.data.SceneSwitch.isEnabled(trip.kind, context)) return@forEach
             if (trip.isArrived(now)) return@forEach
-            val startAt = trip.departAt - LEAD_MIN * 60_000L
+            val startAt = trip.departAt - trip.leadMinutes() * 60_000L
             val endAt = if (trip.arriveAt > 0) trip.arriveAt + END_DELAY
                         else trip.departAt + 3 * 60 * 60_000L
 
@@ -88,7 +89,10 @@ object TripAlarmScheduler {
     fun startIfActive(context: Context) {
         val trips = collectTrips(context)
         val now = System.currentTimeMillis()
-        if (trips.any { it.isActive(now, LEAD_MIN) }) {
+        if (trips.any { trip ->
+                com.uinnova.trainlive.data.SceneSwitch.isEnabled(trip.kind, context) &&
+                    trip.isActive(now, trip.leadMinutes())
+            }) {
             TripMonitorService.start(context)
             Log.d(TAG, "检测到当前有活跃行程，启动服务")
         }

@@ -75,6 +75,31 @@ object TripStore {
         val fromSource: String,
     )
 
+    /** 按场景与时间推断基础状态（无动态数据时的兜底） */
+    private fun inferStatus(trip: Trip, now: Long): TripStatus = when (trip.kind) {
+        TripKind.MEETING -> when {
+            trip.isArrived(now) -> TripStatus.MEETING_END
+            trip.isDeparted(now) -> TripStatus.MEETING_ON
+            now >= trip.departAt - 30 * 60_000L -> TripStatus.MEETING_SOON
+            else -> TripStatus.UPCOMING
+        }
+        TripKind.EXPRESS -> when {
+            trip.isDeparted(now) -> TripStatus.EXPRESS_DELIVERING
+            else -> TripStatus.EXPRESS_TRANSIT
+        }
+        TripKind.FLIGHT -> when {
+            trip.isArrived(now) -> TripStatus.ARRIVED
+            trip.isDeparted(now) -> TripStatus.TAKEOFF
+            else -> TripStatus.UPCOMING
+        }
+        else -> when {
+            trip.isArrived(now) -> TripStatus.ARRIVED
+            trip.isDeparted(now) -> TripStatus.DEPARTED
+            now >= trip.departAt - 30 * 60_000L -> TripStatus.WAITING
+            else -> TripStatus.UPCOMING
+        }
+    }
+
     fun merge(trip: Trip, now: Long = System.currentTimeMillis()): MergedTrip {
         val live = getLiveState(trip.trainNo, now)
         return if (live != null) {
@@ -87,13 +112,8 @@ object TripStore {
                 fromSource = live.source,
             )
         } else {
-            // 无动态数据时，按时间推断基础状态
-            val status = when {
-                trip.isArrived(now) -> TripStatus.ARRIVED
-                trip.isDeparted(now) -> TripStatus.DEPARTED
-                now >= trip.departAt - 30 * 60_000L -> TripStatus.WAITING
-                else -> TripStatus.UPCOMING
-            }
+            // 无动态数据时，按场景 + 时间推断基础状态
+            val status = inferStatus(trip, now)
             MergedTrip(
                 trip = trip,
                 gate = trip.gate,

@@ -14,7 +14,9 @@ import androidx.core.app.NotificationCompat
 import androidx.core.content.getSystemService
 import com.uinnova.trainlive.R
 import com.uinnova.trainlive.data.CalendarRepository
+import com.uinnova.trainlive.data.SceneSwitch
 import com.uinnova.trainlive.data.Trip
+import com.uinnova.trainlive.data.TripKind
 import com.uinnova.trainlive.data.TripStatus
 import com.uinnova.trainlive.data.TripStore
 import com.uinnova.trainlive.notification.LiveCapsule
@@ -116,66 +118,102 @@ class TripMonitorService : Service() {
         val subtitle = buildSubtitle(trip, merged.gate, merged.note, merged.delayMinutes)
         val countdown = buildCountdown(trip, merged.status)
 
-        // 到站/落地/取消：胶囊消失
-        val finished = merged.status in setOf(
-            TripStatus.ARRIVED, TripStatus.LANDED, TripStatus.BAGGAGE, TripStatus.CANCELLED
-        )
+        // 到站/落地/会议结束/签收/取消：胶囊消失
         capsule.show(
             title = title,
             subtitle = subtitle,
             countdown = countdown,
             statusColor = merged.status.color,
-            arrived = finished,
+            arrived = merged.status.isFinished,
         )
         Log.d(TAG, "刷新胶囊: $title [$countdown] src=${merged.fromSource}")
         return true
     }
 
-    /** 同时查系统日历与识屏抓拍的行程 */
+    /** 同时查系统日历与识屏抓拍的行程，过滤掉已关闭的场景 */
     private fun findActiveTrip(): Trip? {
         val now = System.currentTimeMillis()
-        val calendarTrip = repo.findActiveTrip(now)
-        if (calendarTrip != null) return calendarTrip
-        return com.uinnova.trainlive.data.TripPrefs.loadCapturedTrips(this)
+        val candidates = mutableListOf<Trip>()
+        repo.findActiveTrip(now)?.let { candidates.add(it) }
+        candidates.addAll(com.uinnova.trainlive.data.TripPrefs.loadCapturedTrips(this))
+        return candidates
+            .filter { SceneSwitch.isEnabled(it.kind, this) }
             .firstOrNull { it.isActive(now) }
     }
 
-    private fun buildTitle(trip: Trip): String =
-        if (trip.fromStation.isNotBlank() && trip.toStation.isNotBlank()) {
+    private fun buildTitle(trip: Trip): String = when (trip.kind) {
+        TripKind.MEETING -> "会议 · ${trip.fromStation.ifBlank { trip.trainNo }}"
+        TripKind.EXPRESS -> "快递 ${trip.trainNo}"
+        else -> if (trip.fromStation.isNotBlank() && trip.toStation.isNotBlank()) {
             "${trip.trainNo} ${trip.fromStation}→${trip.toStation}"
         } else {
             "${trip.trainNo} 行程"
         }
+    }
 
     private fun buildSubtitle(
         trip: Trip,
         liveGate: String,
         note: String,
         delayMinutes: Int,
-    ): String = buildString {
-        if (trip.seat.isNotBlank()) append(trip.seat)
-        if (liveGate.isNotBlank()) {
-            if (isNotBlank()) append(" · ")
-            append("检票口 $liveGate")
+    ): String = when (trip.kind) {
+        TripKind.MEETING -> buildString {
+            append(trip.gate.ifBlank { "会议提醒" }) // gate 复用为会议平台
+            if (trip.seat.isNotBlank()) append(" · ${trip.seat}")
+            if (note.isNotBlank()) append(" · $note")
         }
-        if (note.isNotBlank()) {
-            if (isNotBlank()) append(" · ")
-            append(note)
-        } else if (delayMinutes > 0) {
-            if (isNotBlank()) append(" · ")
-            append("晚点${delayMinutes}分")
+        TripKind.EXPRESS -> buildString {
+            if (trip.toStation.isNotBlank()) append(trip.toStation)
+            if (liveGate.isNotBlank()) {
+                if (isNotBlank()) append(" · ")
+                append("取件码 $liveGate")
+            }
+            if (note.isNotBlank()) {
+                if (isNotBlank()) append(" · ")
+                append(note)
+            }
+            if (isEmpty()) append("包裹动态")
         }
-        if (isEmpty()) append("行程进行中")
+        else -> buildString {
+            if (trip.seat.isNotBlank()) append(trip.seat)
+            if (liveGate.isNotBlank()) {
+                if (isNotBlank()) append(" · ")
+                append("检票口 $liveGate")
+            }
+            if (note.isNotBlank()) {
+                if (isNotBlank()) append(" · ")
+                append(note)
+            } else if (delayMinutes > 0) {
+                if (isNotBlank()) append(" · ")
+                append("晚点${delayMinutes}分")
+            }
+            if (isEmpty()) append("行程进行中")
+        }
     }
 
     private fun buildCountdown(trip: Trip, status: TripStatus): String {
         val now = System.currentTimeMillis()
-        // 航班号是「两位字母+数字」，火车是「单字母+数字」
+        when (trip.kind) {
+            TripKind.MEETING -> return when (status) {
+                TripStatus.MEETING_ON -> "会议进行中 · 请及时入会"
+                TripStatus.MEETING_END -> "会议已结束"
+                TripStatus.MEETING_SOON -> "会议即将开始"
+                else -> countdownText(trip.millisUntilDepart(now), "开会")
+            }
+            TripKind.EXPRESS -> return when (status) {
+                TripStatus.EXPRESS_DELIVERED -> "已签收"
+                TripStatus.EXPRESS_DELIVERING -> "派送中 · 请留意电话"
+                TripStatus.EXPRESS_TRANSIT -> "运输中"
+                else -> "包裹运输中"
+            }
+            else -> Unit
+        }
+        // 火车 / 航班
         val isFlight = Regex("""^[A-Z]{2}\d""").matches(trip.trainNo)
         val departureWord = if (isFlight) "起飞" else "发车"
         when (status) {
             TripStatus.CHECKING -> return "正在检票 · 请尽快进站"
-            TripStatus.BOARDING -> return "正在登机 · 请尽快登机口"
+            TripStatus.BOARDING -> return "正在登机 · 请尽快前往登机口"
             TripStatus.CHECKIN -> return "值机中 · 请提前办理"
             TripStatus.SECURITY -> return "已过安检 · 前往登机口"
             TripStatus.DEPARTED, TripStatus.TAKEOFF ->
@@ -185,18 +223,23 @@ class TripMonitorService : Service() {
             TripStatus.BAGGAGE -> return "已落地 · 前往行李转盘"
             TripStatus.CANCELLED -> return if (isFlight) "航班已取消" else "列车已停运"
             TripStatus.DELAYED -> {
-                val ms = trip.millisUntilDepart(now)
-                val base = if (ms > 0) "原定 ${String.format("%02d:%02d", (trip.departAt / 3600000) % 24, (trip.departAt / 60000) % 60)} · " else ""
+                val base = if (trip.millisUntilDepart(now) > 0) {
+                    "原定 ${String.format("%02d:%02d", (trip.departAt / 3600000) % 24, (trip.departAt / 60000) % 60)} · "
+                } else ""
                 return "${base}${if (isFlight) "航班" else "列车"}延误"
             }
             else -> Unit
         }
-        val ms = trip.millisUntilDepart(now)
+        return countdownText(trip.millisUntilDepart(now), departureWord)
+    }
+
+    /** HH:MM:SS 倒计时文案 */
+    private fun countdownText(ms: Long, word: String): String {
         val totalSec = ms / 1000
         val h = totalSec / 3600
         val m = (totalSec % 3600) / 60
         val s = totalSec % 60
-        return "距${departureWord} ${String.format("%02d:%02d:%02d", h, m, s)}"
+        return "距$word ${String.format("%02d:%02d:%02d", h, m, s)}"
     }
 
     private fun acquireWakeLock() {

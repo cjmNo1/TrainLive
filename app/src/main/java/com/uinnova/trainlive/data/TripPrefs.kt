@@ -25,7 +25,7 @@ object TripPrefs {
 
     fun saveLiveStates(states: Collection<TripLiveState>, context: Context) {
         val set = states.map { s ->
-            enc(s.trainNo, s.gate, s.delayMinutes, s.status.name, s.note, s.source, s.updatedAt)
+            enc(s.trainNo, s.gate, s.delayMinutes, s.status.name, s.note, s.source, s.updatedAt, s.kind.name)
         }.toSet()
         sp(context).edit().putStringSet(KEY_LIVE, set).apply()
     }
@@ -43,6 +43,7 @@ object TripPrefs {
                     note = p[4],
                     source = p[5],
                     updatedAt = p[6].toLongOrNull() ?: 0L,
+                    kind = if (p.size >= 8) TripKind.from(p[7]) else TripKind.TRAIN,
                 )
             } catch (e: Exception) {
                 null
@@ -65,6 +66,7 @@ object TripPrefs {
                     seat = p[6],
                     gate = p[7],
                     rawTitle = p[8],
+                    kind = if (p.size >= 10) TripKind.from(p[9]) else TripKind.TRAIN,
                 )
             } catch (e: Exception) {
                 null
@@ -83,7 +85,7 @@ object TripPrefs {
     private fun saveCapturedTrips(trips: Collection<Trip>, context: Context) {
         val set = trips.map { t ->
             enc(t.eventId, t.trainNo, t.fromStation, t.toStation, t.departAt,
-                t.arriveAt, t.seat, t.gate, t.rawTitle)
+                t.arriveAt, t.seat, t.gate, t.rawTitle, t.kind.name)
         }.toSet()
         sp(context).edit().putStringSet(KEY_TRIPS, set).apply()
     }
@@ -91,7 +93,7 @@ object TripPrefs {
     /** 清掉早已过期的抓拍行程（到站超过 1 天） */
     fun pruneCapturedTrips(context: Context, now: Long = System.currentTimeMillis()) {
         val kept = loadCapturedTrips(context).filter { trip ->
-            val end = if (trip.arriveAt > 0) trip.arriveAt else trip.departAt + 3 * 3600_000L
+            val end = if (trip.arriveAt > 0) trip.arriveAt else trip.departAt + trip.tailMs()
             now - end < 24 * 3600_000L
         }
         saveCapturedTrips(kept, context)

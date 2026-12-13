@@ -4,6 +4,7 @@ import android.accessibilityservice.AccessibilityService
 import android.util.Log
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import com.uinnova.trainlive.data.SceneSwitch
 import com.uinnova.trainlive.data.TripLiveState
 import com.uinnova.trainlive.data.TripPrefs
 import com.uinnova.trainlive.data.TripStore
@@ -38,17 +39,19 @@ class ScreenReaderService : AccessibilityService() {
 
         val content = text.toString()
 
-        // 1) 动态状态
+        // 1) 动态状态（受场景开关控制）
         val state: TripLiveState? = LiveTextParser.parse(content, SOURCE)
-        if (state != null) {
+        if (state != null && SceneSwitch.isEnabled(state.kind, this)) {
             TripStore.putLiveState(state)
-            Log.d(TAG, "读屏动态: ${state.trainNo} ${state.status.label} gate=${state.gate}")
+            Log.d(TAG, "读屏动态: ${state.kind} ${state.trainNo} ${state.status.label} gate=${state.gate}")
+        } else if (state != null) {
+            Log.d(TAG, "场景 ${state.kind.label} 已关闭，忽略读屏动态")
         }
 
         // 2) 完整行程抓拍：订单页有车次+时间就存本地，并触发重排闹钟
         val trip = LiveTextParser.parseFullTrip(content, SOURCE)
-        if (trip != null && TripPrefs.addCapturedTrip(trip, this)) {
-            Log.d(TAG, "抓拍新行程 ${trip.trainNo} @${trip.departAt}，重排闹钟")
+        if (trip != null && SceneSwitch.isEnabled(trip.kind, this) && TripPrefs.addCapturedTrip(trip, this)) {
+            Log.d(TAG, "抓拍新行程 ${trip.kind} ${trip.trainNo} @${trip.departAt}，重排闹钟")
             TripAlarmScheduler.rescheduleAll(applicationContext)
         }
     }

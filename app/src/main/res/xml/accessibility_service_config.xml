@@ -6,5 +6,5 @@
     android:accessibilityFlags="flagDefault|flagIncludeNotImportantViews"
     android:canRetrieveWindowContent="true"
     android:notificationTimeout="300"
-    android:packageNames="com.yipiao,com.umetrip.android.msky.app,com.MobileTicket,com.gtgj,ctrip.android.view,com.Qunar"
+    android:packageNames="com.yipiao,com.umetrip.android.msky.app,com.MobileTicket,com.gtgj,ctrip.android.view,com.Qunar,com.tencent.mm,com.tencent.wework,com.tencent.wemeet,com.sf.activity,com.jd.app.reader,com.cainiao.wireless,com.zto.android,com.yunda.android,com.sto.kn,com.yto.android,com.jtexpress.driveryew"
     android:settingsActivity="com.uinnova.trainlive.MainActivity" />
