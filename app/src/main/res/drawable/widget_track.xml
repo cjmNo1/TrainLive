@@ -1,17 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 行程轨道：底槽浅、进度实心，与通知实况卡的轨道一致 -->
+<!--
+  行程轨道：底槽浅、进度实心，与通知实况卡的轨道同款（8dp、圆角）。
+  进度色由代码按状态色 setColorStateList 设置，这里只兜底色。
+-->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:id="@android:id/background">
         <shape android:shape="rectangle">
             <solid android:color="#1A000000" />
-            <corners android:radius="3dp" />
+            <corners android:radius="4dp" />
         </shape>
     </item>
     <item android:id="@android:id/progress">
         <clip>
             <shape android:shape="rectangle">
-                <solid android:color="#5A6068" />
-                <corners android:radius="3dp" />
+                <solid android:color="#6C5CE7" />
+                <corners android:radius="4dp" />
             </shape>
         </clip>
     </item>

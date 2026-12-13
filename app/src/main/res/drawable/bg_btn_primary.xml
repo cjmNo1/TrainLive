@@ -1,7 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 主按钮：与实况卡片同色系的深墨底，克制不刺眼 -->
+<!-- 主按钮：靛紫→紫 渐变，和实况卡片的「在路上」状态同色系 -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android"
     android:shape="rectangle">
-    <solid android:color="#FF16181C" />
+    <gradient
+        android:angle="0"
+        android:endColor="#FF8B5CF6"
+        android:startColor="#FF6C5CE7" />
     <corners android:radius="16dp" />
 </shape>

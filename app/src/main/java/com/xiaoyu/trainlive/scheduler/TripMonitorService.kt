@@ -82,7 +82,7 @@ class TripMonitorService : Service() {
          * 不借用 [TripStatus] 里的枚举值：DELAYED 也是红，但语义是「晚点」，
          * 混用会让日志和状态判断变得含混。这里就是一个纯视觉常量。
          */
-        private const val NEARING_RED = "#E5484D"
+        private const val NEARING_RED = "#FF4D4F"
 
         /** 航班号特征：两位航司代码开头（CA1234 / MU5678） */
         private val FLIGHT_NO = Regex("""^[A-Z]{2}[0-9]""")

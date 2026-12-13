@@ -9,7 +9,10 @@ import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.LinearGradient
 import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.Shader
 import android.graphics.RectF
 import android.graphics.Typeface
 import android.graphics.drawable.Icon
@@ -178,11 +181,7 @@ class LiveCapsule(private val context: Context) {
         // 深色卡片上把状态色提亮一档，否则 #2C6BF2 这类会糊进深灰底。
         val pillColor = if (night) ColorUtils.blendARGB(rgb, Color.WHITE, 0.22f) else rgb
         // 胶囊内文字按底色亮度自动取黑/白，任何状态色都读得清
-        val onPill = if (ColorUtils.calculateLuminance(pillColor) > 0.55) {
-            Color.parseColor("#FF16181C")
-        } else {
-            Color.WHITE
-        }
+        val onPill = textOn(pillColor)
         // 标题行左侧图标块：同色系深一档，压得住白图标
         val tileColor = if (night) ColorUtils.blendARGB(rgb, Color.BLACK, 0.28f) else rgb
 
@@ -246,7 +245,14 @@ class LiveCapsule(private val context: Context) {
             // 一眼看过去像没对齐；现在两侧同字号，只有粗细不同。
 
             // 行程轨道：整宽细条，状态色按 progress 填充
-            setImageViewBitmap(R.id.live_track, renderTrack(pillColor, card.progress))
+            setImageViewBitmap(
+                R.id.live_track,
+                renderTrack(
+                    pillColor,
+                    card.progress,
+                    if (card.progress >= 100) R.drawable.ic_check_card else iconRes,
+                ),
+            )
         }
 
         // 折叠态：单行，同样带场景图标
@@ -274,12 +280,14 @@ class LiveCapsule(private val context: Context) {
             putInt("notification.live.capsuleType", 1)
             putString("notification.live.capsuleContent", capsuleText)
             putString("notification.live.capsuleTitle", capsuleText)
+            // 胶囊底色是大面积纯色，文字/图标的颜色得跟着底色走（同 textOn）
+            val onCapsule = textOn(rgb)
             putParcelable(
                 "notification.live.capsuleIcon",
-                Icon.createWithBitmap(drawTypeIcon(iconRes, Color.WHITE)),
+                Icon.createWithBitmap(drawTypeIcon(iconRes, onCapsule)),
             )
             putInt("notification.live.capsuleBgColor", rgb)
-            putInt("notification.live.capsuleContentColor", Color.WHITE)
+            putInt("notification.live.capsuleContentColor", onCapsule)
             // ★ 关键：把自定义 RemoteViews 作为展开卡片交还 Flyme，样式完全由我们掌控
             putParcelable("notification.live.capsule.content.remote.view", big)
         }
@@ -463,6 +471,20 @@ class LiveCapsule(private val context: Context) {
         }
     }
 
+    /**
+     * 实心色块上的文字/图标颜色：浅底配深墨，深底配白。
+     *
+     * 阈值 0.36 是逐色算出来的，不是拍脑袋：橙色 #FF8A3D 的相对亮度是 0.397，
+     * 用 0.40 会把「待发车」判成白字——它在真机胶囊上就是一团糊（对比度 2.3:1）；
+     * 阈值降到 0.36 后橙/绿/绿松石/琥珀走深墨字（≈7:1），蓝/紫/红仍走白字。
+     */
+    private fun textOn(bg: Int): Int =
+        if (ColorUtils.calculateLuminance(bg) > 0.36) {
+            Color.parseColor("#FF16181C")
+        } else {
+            Color.WHITE
+        }
+
     /** 系统是否深色模式（决定卡片文字用深色还是浅色） */
     private fun isNightMode(): Boolean {
         val mode = context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
@@ -486,6 +508,10 @@ class LiveCapsule(private val context: Context) {
      *
      * 为什么不直接用 TextView + 背景色：Flyme 渲染展开卡片时会重设
      * 单个 TextView 的颜色，只有「像素」不受它控制，所以字和底一起画。
+     *
+     * v1.11.0：底色改成竖向渐变（上亮下暗 12%），顶部再压一条 1px 高光。
+     * 纯平色块在深色卡上像一块塑料贴纸；一点点渐变就能让它看起来是
+     * 「一片有厚度的玻璃」，成本几乎为零。
      */
     private fun renderPill(text: String, bg: Int, fg: Int): Bitmap {
         val dm = context.resources.displayMetrics
@@ -505,16 +531,34 @@ class LiveCapsule(private val context: Context) {
         val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         bmp.setDensity(dm.densityDpi)
         val c = Canvas(bmp)
-        val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = bg }
-        // 半径取半高 → 完整胶囊形，与设计稿一致
-        c.drawRoundRect(RectF(0f, 0f, w.toFloat(), h.toFloat()), h / 2f, h / 2f, bgPaint)
+
+        // 胶囊形裁剪，渐变才不会溢出圆角
+        val r = h / 2f
+        val body = Path().apply { addRoundRect(RectF(0f, 0f, w.toFloat(), h.toFloat()), r, r, Path.Direction.CW) }
+        c.save()
+        c.clipPath(body)
+        val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = LinearGradient(
+                0f, 0f, 0f, h.toFloat(),
+                ColorUtils.blendARGB(bg, Color.WHITE, 0.16f),
+                bg,
+                Shader.TileMode.CLAMP,
+            )
+        }
+        c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), bgPaint)
+        // 顶部高光：一条 1px 的白色亮线，玻璃边缘的那点反光
+        c.drawRect(
+            0f, 0f, w.toFloat(), d,
+            Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ColorUtils.setAlphaComponent(Color.WHITE, 90) },
+        )
+        c.restore()
 
         paint.color = fg
         c.drawText(text, padH, padV - fm.ascent, paint)
         return bmp
     }
 
-    /** 标题行场景图标块：状态色圆角方块 + 白色火车/飞机 */
+    /** 标题行场景图标块：状态色渐变圆角方块 + 白色火车/飞机 */
     private fun renderTile(iconRes: Int, bg: Int): Bitmap {
         val dm = context.resources.displayMetrics
         val d = dm.density
@@ -523,8 +567,21 @@ class LiveCapsule(private val context: Context) {
         bmp.setDensity(dm.densityDpi)
         val c = Canvas(bmp)
 
-        val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = bg }
-        c.drawRoundRect(RectF(0f, 0f, size.toFloat(), size.toFloat()), 8 * d, 8 * d, bgPaint)
+        val body = Path().apply {
+            addRoundRect(RectF(0f, 0f, size.toFloat(), size.toFloat()), 8 * d, 8 * d, Path.Direction.CW)
+        }
+        c.save()
+        c.clipPath(body)
+        val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = LinearGradient(
+                0f, 0f, size.toFloat(), size.toFloat(),
+                ColorUtils.blendARGB(bg, Color.WHITE, 0.18f),
+                ColorUtils.blendARGB(bg, Color.BLACK, 0.10f),
+                Shader.TileMode.CLAMP,
+            )
+        }
+        c.drawRect(0f, 0f, size.toFloat(), size.toFloat(), bgPaint)
+        c.restore()
 
         val drawable = ContextCompat.getDrawable(context, iconRes) ?: return bmp
         val inner = (14 * d).toInt()
@@ -536,38 +593,73 @@ class LiveCapsule(private val context: Context) {
     }
 
     /**
-     * 行程进度条：贯穿整行宽度的圆角细条，状态色按 progress 从左向右填充。
+     * 行程进度条：整宽 8dp 圆角轨 + 进度色渐变 + **跑在轨道上的车/机图标**。
      *
-     * 画成位图而不是用 ProgressBar：SystemUI 的 theme 会给 ProgressBar
-     * 套 progressTint，颜色不受控；位图则完全按设计稿来。
+     * 旧版是 5dp 纯色条，看起来像一根扁担；现在多了一个 20dp 的白色圆点，
+     * 里面嵌当前场景的图标（高铁 / 飞机），到站后换成对勾 —— 一眼能看出
+     * 「我在路上」而不仅仅是「走了 62%」。
      *
-     * 旧版是夹在两段站名中间的 64dp 短线 + 两端圆点，又短又细，
-     * 像一根扁担横在文字之间；改成整宽条后与卡片边距对齐，视线顺得多。
+     * 位图宽度按「屏幕宽 − 卡片左右内缩」算，尽量与 RemoteViews 实际宽度
+     * 1:1，避免 fitXY 把圆点拉成椭圆；留几 dp 误差也看不出来。
      */
-    private fun renderTrack(dotColor: Int, progress: Int): Bitmap {
+    private fun renderTrack(accent: Int, progress: Int, iconRes: Int): Bitmap {
         val dm = context.resources.displayMetrics
         val d = dm.density
-        val w = dm.widthPixels.coerceAtLeast(720)
-        val h = (5 * d).toInt().coerceAtLeast(9)
+        // 卡片左右各内缩：live_card 自身 14dp + Flyme 容器约 16dp。
+        // 这里只是为了让位图宽度接近实际显示宽度，误差几 dp 看不出来。
+        val inset = ((14 + 16) * d).toInt()
+        val w = (dm.widthPixels - inset * 2).coerceAtLeast(480)
+        val marker = (20 * d).toInt().coerceAtLeast(36)
+        val barH = (8 * d).toInt().coerceAtLeast(10)
+        val h = marker
         val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        bmp.setDensity(dm.densityDpi)
         val c = Canvas(bmp)
-        val r = h / 2f
 
-        // 轨道底色
+        val cy = h / 2f
+        val r = barH / 2f
+        val p = progress.coerceIn(0, 100) / 100f
+
+        // 1. 轨道底色
         val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = ContextCompat.getColor(context, R.color.track_bg)
         }
-        c.drawRoundRect(RectF(0f, 0f, w.toFloat(), h.toFloat()), r, r, bgPaint)
+        c.drawRoundRect(RectF(0f, cy - r, w.toFloat(), cy + r), r, r, bgPaint)
 
-        // 已行进段
-        val p = progress.coerceIn(0, 100) / 100f
-        val fgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = dotColor }
+        // 2. 已行进段：状态色 → 提亮 35% 的横向渐变，末端过渡更像「光在走」
         if (p > 0f) {
-            val fw = (w * p).coerceAtLeast(h.toFloat())
-            c.drawRoundRect(RectF(0f, 0f, fw, h.toFloat()), r, r, fgPaint)
-        } else {
-            // 还没出发：左端留一个圆点，表示「停在起点」
-            c.drawCircle(r, r, r, fgPaint)
+            val fw = (w * p).coerceAtLeast(barH.toFloat())
+            val fgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                shader = LinearGradient(
+                    0f, 0f, fw, 0f,
+                    accent,
+                    ColorUtils.blendARGB(accent, Color.WHITE, 0.38f),
+                    Shader.TileMode.CLAMP,
+                )
+            }
+            c.drawRoundRect(RectF(0f, cy - r, fw, cy + r), r, r, fgPaint)
+        }
+
+        // 3. 行进标记：白底圆点 + 状态色图标（到站后由调用方换算成对勾）
+        val radius = marker / 2f
+        val cx = (w * p).coerceIn(radius, w - radius)
+        val shadow = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = ColorUtils.setAlphaComponent(Color.BLACK, 46)
+            setShadowLayer(4 * d, 0f, 1.5f * d, ColorUtils.setAlphaComponent(Color.BLACK, 60))
+        }
+        c.drawCircle(cx, cy, radius, shadow)
+        val disc = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
+        c.drawCircle(cx, cy, radius - 1 * d, disc)
+
+        val inner = marker * 0.62f
+        val icon = ContextCompat.getDrawable(context, iconRes)
+        if (icon != null) {
+            icon.setTint(accent)
+            icon.setBounds(0, 0, inner.toInt(), inner.toInt())
+            c.save()
+            c.translate(cx - inner / 2f, cy - inner / 2f)
+            icon.draw(c)
+            c.restore()
         }
         return bmp
     }

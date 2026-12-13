@@ -147,10 +147,16 @@ class TripWidgetProvider : AppWidgetProvider() {
             v.setTextViewText(R.id.widget_no, no.ifBlank { "行程实况" })
             v.setTextViewText(R.id.widget_status, sp.getString(K_STATUS, "").orEmpty())
             v.setTextColor(R.id.widget_status, color)
-            v.setImageViewResource(
+            // 图标块按状态色画成渐变圆角方块（RemoteViews 不能给 ImageView 加背景色），
+            // 与通知卡片的图标块保持同一套视觉；纯白图标直接压在壁纸上看不清。
+            val flight = sp.getBoolean(K_FLIGHT, false)
+            v.setImageViewBitmap(
                 R.id.widget_icon,
-                if (sp.getBoolean(K_FLIGHT, false)) R.drawable.ic_flight_card
-                else R.drawable.ic_train_card,
+                renderIconTile(
+                    if (flight) R.drawable.ic_flight_card else R.drawable.ic_train_card,
+                    color,
+                    context,
+                ),
             )
 
             val route = sp.getString(K_ROUTE, "").orEmpty()
@@ -195,8 +201,55 @@ class TripWidgetProvider : AppWidgetProvider() {
             mgr.updateAppWidget(id, v)
         }
 
-        private fun renderIdle(context: Context, v: RemoteViews, small: Boolean) {
-            val prefs = TripPrefsRef
+        /**
+         * 场景图标块：状态色渐变圆角方块 + 白色图标。
+         *
+         * 为什么是位图：RemoteViews 不能给 ImageView 设置带圆角的背景色，
+         * `setInt(..., "setBackgroundColor", c)` 会变成直角色块，很难看。
+         * 画成位图就能同时拿到渐变 + 圆角，和通知卡片的图标块完全一致。
+         */
+        private fun renderIconTile(iconRes: Int, color: Int, context: Context) = run {
+            val dm = context.resources.displayMetrics
+            val d = dm.density
+            val size = (24 * d).toInt()
+            val bmp = android.graphics.Bitmap.createBitmap(
+                size, size, android.graphics.Bitmap.Config.ARGB_8888,
+            )
+            bmp.setDensity(dm.densityDpi)
+            val c = android.graphics.Canvas(bmp)
+            val body = android.graphics.Path().apply {
+                addRoundRect(
+                    android.graphics.RectF(0f, 0f, size.toFloat(), size.toFloat()),
+                    8 * d, 8 * d, android.graphics.Path.Direction.CW,
+                )
+            }
+            c.save()
+            c.clipPath(body)
+            c.drawRect(
+                0f, 0f, size.toFloat(), size.toFloat(),
+                android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                    shader = android.graphics.LinearGradient(
+                        0f, 0f, size.toFloat(), size.toFloat(),
+                        androidx.core.graphics.ColorUtils.blendARGB(color, android.graphics.Color.WHITE, 0.18f),
+                        androidx.core.graphics.ColorUtils.blendARGB(color, android.graphics.Color.BLACK, 0.10f),
+                        android.graphics.Shader.TileMode.CLAMP,
+                    )
+                },
+            )
+            c.restore()
+
+            val drawable = androidx.core.content.ContextCompat.getDrawable(context, iconRes)
+            if (drawable != null) {
+                val inner = (15 * d).toInt()
+                val off = (size - inner) / 2
+                drawable.setTint(android.graphics.Color.WHITE)
+                drawable.setBounds(off, off, off + inner, off + inner)
+                drawable.draw(c)
+            }
+            bmp
+        }
+
+        private fun renderIdle(context: Context, v: RemoteViews, small: Boolean) {            val prefs = TripPrefsRef
             v.setTextViewText(
                 R.id.widget_no,
                 context.getString(R.string.app_name),

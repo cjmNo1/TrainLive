@@ -199,8 +199,8 @@
     <ImageView
         android:id="@+id/live_track"
         android:layout_width="match_parent"
-        android:layout_height="4dp"
-        android:layout_marginTop="9dp"
+        android:layout_height="20dp"
+        android:layout_marginTop="7dp"
         android:contentDescription="@null"
         android:scaleType="fitXY" />
 </LinearLayout>

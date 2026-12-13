@@ -6,7 +6,9 @@ import android.accessibilityservice.AccessibilityServiceInfo
 import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.ColorStateList
 import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -17,8 +19,12 @@ import android.text.format.DateFormat
 import android.text.style.ForegroundColorSpan
 import android.text.style.RelativeSizeSpan
 import android.util.Log
+import android.view.View
 import android.view.accessibility.AccessibilityManager
 import android.widget.Button
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.ProgressBar
 import android.widget.CompoundButton
 import android.widget.Switch
 import android.widget.TextView
@@ -26,6 +32,7 @@ import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import androidx.core.graphics.ColorUtils
 import com.xiaoyu.trainlive.capture.ScreenReaderService
 import com.xiaoyu.trainlive.capture.TripNotificationListener
 import com.xiaoyu.trainlive.data.CalendarRepository
@@ -33,6 +40,7 @@ import com.xiaoyu.trainlive.data.SceneSwitch
 import com.xiaoyu.trainlive.data.Trip
 import com.xiaoyu.trainlive.data.TripKind
 import com.xiaoyu.trainlive.data.TripPrefs
+import com.xiaoyu.trainlive.data.TripStatus
 import com.xiaoyu.trainlive.data.TripStore
 import com.xiaoyu.trainlive.net.TrainSchedule
 import com.xiaoyu.trainlive.notification.LiveCapsule
@@ -49,6 +57,21 @@ class MainActivity : AppCompatActivity() {
     private lateinit var exactAlarmButton: Button
     private lateinit var arriveButton: Button
     private lateinit var sceneSwitches: Map<TripKind, Switch>
+
+    // —— 首页「当前行程」大卡 ——
+    private lateinit var heroCard: LinearLayout
+    private lateinit var heroTile: ImageView
+    private lateinit var heroNo: TextView
+    private lateinit var heroKind: TextView
+    private lateinit var heroStatus: TextView
+    private lateinit var heroSeat: TextView
+    private lateinit var heroRemain: TextView
+    private lateinit var heroFrom: TextView
+    private lateinit var heroDep: TextView
+    private lateinit var heroTo: TextView
+    private lateinit var heroArr: TextView
+    private lateinit var heroTrack: ProgressBar
+    private lateinit var heroEmpty: TextView
     /** 避免初始化时触发开关监听导致重复重排闹钟 */
     private var switchesInitializing = true
     /** 正在联网查时刻表，避免重入 */
@@ -71,6 +94,19 @@ class MainActivity : AppCompatActivity() {
             TripKind.TRAIN to findViewById(R.id.switch_train),
             TripKind.FLIGHT to findViewById(R.id.switch_flight),
         )
+        heroCard = findViewById(R.id.hero_card)
+        heroTile = findViewById(R.id.hero_tile)
+        heroNo = findViewById(R.id.hero_no)
+        heroKind = findViewById(R.id.hero_kind)
+        heroStatus = findViewById(R.id.hero_status)
+        heroSeat = findViewById(R.id.hero_seat)
+        heroRemain = findViewById(R.id.hero_remain)
+        heroFrom = findViewById(R.id.hero_from)
+        heroDep = findViewById(R.id.hero_dep)
+        heroTo = findViewById(R.id.hero_to)
+        heroArr = findViewById(R.id.hero_arr)
+        heroTrack = findViewById(R.id.hero_track)
+        heroEmpty = findViewById(R.id.hero_empty)
         // 先恢复上次的开关状态，再挂监听
         sceneSwitches.forEach { (kind, sw) -> sw.isChecked = SceneSwitch.isEnabled(kind, this) }
         switchesInitializing = false
@@ -202,6 +238,122 @@ class MainActivity : AppCompatActivity() {
         return flat.split(":").any { it == cn.flattenToString() || it.contains(cn.className) }
     }
 
+    /**
+     * 首页大卡：把「正在进行 / 最近的一趟」摊开。
+     *
+     * 数据全部走 TripStore.merge，与锁屏实况是同一个状态机 —— 这里只负责
+     * 排版，不再自己推断状态，否则迟早出现「App 说检票中、锁屏说候车」。
+     * 轨道进度也刻意用与实况相同的线性时间推算，不做第二套算法。
+     */
+    private fun updateHero() {
+        val trips = runCatching { loadTrips().first }.getOrDefault(emptyList())
+        val now = System.currentTimeMillis()
+
+        // 优先「正在窗口里」的那一趟；否则最近的一趟未出发；都没有就取最后一趟
+        fun windowEnd(t: Trip) = if (t.arriveAt > t.departAt) t.arriveAt else t.departAt + 6 * 3600_000L
+        val trip = trips.firstOrNull { now in (it.departAt - 3 * 3600_000L)..(windowEnd(it) + 30 * 60_000L) }
+            ?: trips.filter { it.departAt > now }.minByOrNull { it.departAt }
+            ?: trips.maxByOrNull { it.departAt }
+
+        if (trip == null) {
+            heroEmpty.visibility = View.VISIBLE
+            heroStatus.text = "空闲"
+            heroStatus.background = pill(null)
+            heroStatus.setTextColor(Color.parseColor("#FF6B7280"))
+            heroNo.text = "—"
+            heroKind.text = ""
+            heroSeat.text = "—"
+            heroRemain.text = ""
+            heroFrom.text = "—"; heroTo.text = "—"
+            heroDep.text = "--:--"; heroArr.text = "--:--"
+            heroTile.setImageDrawable(null)
+            heroTile.background = null
+            heroTrack.progress = 0
+            return
+        }
+        heroEmpty.visibility = View.GONE
+
+        val merged = TripStore.merge(trip)
+        val flight = trip.kind == TripKind.FLIGHT
+        val color = runCatching { Color.parseColor(merged.status.color) }
+            .getOrDefault(Color.parseColor("#FF8A3D"))
+        val d = resources.displayMetrics.density
+        val arrEff = if (trip.arriveAt > trip.departAt) trip.arriveAt else 0L
+
+        heroNo.text = trip.trainNo.ifBlank { "行程" }
+        heroKind.text = (if (flight) "航班" else "火车") +
+            " · " + DateFormat.format("MM-dd", trip.departAt)
+
+        heroTile.setImageResource(if (flight) R.drawable.ic_flight_card else R.drawable.ic_train_card)
+        heroTile.imageTintList = ColorStateList.valueOf(Color.WHITE)
+        heroTile.background = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = 11 * d
+            setColor(color)
+        }
+
+        // 与实况卡同一套措辞：状态机里叫「已发车」，卡片和胶囊上写「运行中」，
+        // 首页也跟着写「运行中」，免得同一趟车在两个地方叫两个名字
+        heroStatus.text = when (merged.status) {
+            TripStatus.DEPARTED -> "运行中"
+            TripStatus.TAKEOFF -> "飞行中"
+            TripStatus.ARRIVED -> if (flight) "已落地" else "已到站"
+            else -> merged.status.label
+        }
+        heroStatus.background = pill(color)
+        // 与胶囊同一套判断：中等亮度底色配深墨字，深色底配白字
+        heroStatus.setTextColor(
+            if (ColorUtils.calculateLuminance(color) > 0.36) Color.parseColor("#FF10131A") else Color.WHITE,
+        )
+
+        heroSeat.text = buildList {
+            if (trip.seat.isNotBlank()) add(trip.seat)
+            if (merged.gate.isNotBlank()) {
+                add("${if (flight) "登机口" else "检票口"} ${merged.gate}")
+            }
+        }.joinToString(" · ").ifBlank { "座位待确认" }
+
+        heroFrom.text = trip.fromStation.ifBlank { "—" }
+        heroTo.text = trip.toStation.ifBlank { "—" }
+        heroDep.text = DateFormat.format("HH:mm", trip.departAt)
+        heroArr.text = if (arrEff > 0) DateFormat.format("HH:mm", arrEff) else "--:--"
+
+        // 进度与剩余时间：与实况卡一致（到点即 100，未出发为 0）
+        val progress = when {
+            arrEff > trip.departAt && now >= arrEff -> 100
+            arrEff > trip.departAt && now > trip.departAt ->
+                (((now - trip.departAt).toFloat() / (arrEff - trip.departAt)) * 100).toInt().coerceIn(2, 99)
+            now > trip.departAt -> 50
+            else -> 0
+        }
+        heroTrack.progress = progress
+        heroTrack.progressTintList = ColorStateList.valueOf(color)
+
+        heroRemain.text = when {
+            merged.status.isFinished -> "已结束"
+            now < trip.departAt -> humanLeft(trip.departAt - now) + "后发车"
+            arrEff > now -> humanLeft(arrEff - now) + "后到达"
+            else -> ""
+        }
+    }
+
+    /** 圆角胶囊背景（Activity 里可以直接给 View 设 drawable，不像 RemoteViews 受限） */
+    private fun pill(color: Int?): GradientDrawable = GradientDrawable().apply {
+        shape = GradientDrawable.RECTANGLE
+        cornerRadius = 20 * resources.displayMetrics.density
+        setColor(color ?: Color.parseColor("#14000000"))
+    }
+
+    /** 剩余时长：超过 1 小时给「X 小时 Y 分」，否则「X 分钟」 */
+    private fun humanLeft(ms: Long): String {
+        val mins = (ms / 60_000L).coerceAtLeast(1).toInt()
+        return when {
+            mins < 60 -> "$mins 分钟"
+            mins % 60 == 0 -> "${mins / 60} 小时"
+            else -> "${mins / 60} 小时 ${mins % 60} 分"
+        }
+    }
+
     private fun refreshStatus() {
         try {
             refreshStatusInner()
@@ -223,28 +375,46 @@ class MainActivity : AppCompatActivity() {
         val alarmOk = TripAlarmScheduler.canScheduleExact(this)
         val nextAlarm = TripPrefs.getNextAlarmAt(this)
 
-        statusText.text = buildString {
-            append("精确闹钟　").append(if (alarmOk) "已授权" else "未授权").append("\n")
-            append("日历权限　").append(if (hasCalendar) "已授权" else "未授权").append("\n")
-            append("Flyme 实况　").append(if (flymeOk) "可用" else "降级为普通通知").append("\n")
-            append("无障碍读屏　").append(if (a11yOk) "已开启" else "未开启").append("\n")
-            append("通知监听　").append(if (notifOk) "已开启" else "未开启").append("\n")
-            val onKinds = SceneSwitch.all(this@MainActivity).filter { it.value }.keys.map { it.label }
-            append("提醒场景　").append(onKinds.joinToString(" / ").ifBlank { "全部关闭" }).append("\n")
-            append("下次闹钟　").append(
-                if (nextAlarm > 0) DateFormat.format("MM-dd HH:mm", nextAlarm) else "未设置",
+        // 一行一个「●」，绿点=已就绪、橙点=还需要处理。
+        // 纯文字清单看不出哪几项是「红的」，加了颜色才能一眼扫完。
+        val onKinds = SceneSwitch.all(this@MainActivity).filter { it.value }.keys.map { it.label }
+        statusText.text = SpannableStringBuilder().apply {
+            statusLine(this, alarmOk, "精确闹钟", if (alarmOk) "已授权" else "未授权")
+            statusLine(this, hasCalendar, "日历权限", if (hasCalendar) "已授权" else "未授权")
+            statusLine(this, flymeOk, "Flyme 实况", if (flymeOk) "可用" else "降级为普通通知")
+            statusLine(this, a11yOk, "无障碍读屏", if (a11yOk) "已开启" else "未开启")
+            statusLine(this, notifOk, "通知监听", if (notifOk) "已开启" else "未开启")
+            statusLine(this, onKinds.isNotEmpty(), "提醒场景", onKinds.joinToString(" / ").ifBlank { "全部关闭" })
+            statusLine(
+                this, nextAlarm > 0, "下次闹钟",
+                if (nextAlarm > 0) DateFormat.format("MM-dd HH:mm", nextAlarm).toString() else "未设置",
             )
         }
 
-        exactAlarmButton.text = if (alarmOk) "✓ 精确闹钟已授权" else "授权精确闹钟"
-        a11yButton.text = if (a11yOk) "✓ 读屏已开启" else "开启识屏 · 无障碍读屏"
-        notifListenerButton.text = if (notifOk) "✓ 通知监听已开启" else "开启动态 · 通知使用权"
+        // 行首已经有彩色图标，这里只改文案状态，不再叠一个 ✓（会挤成两行）
+        exactAlarmButton.text = if (alarmOk) "精确闹钟　已授权" else "授权精确闹钟"
+        a11yButton.text = if (a11yOk) "识屏读屏　已开启" else "开启识屏 · 无障碍读屏"
+        notifListenerButton.text =
+            if (notifOk) "通知使用权　已开启" else "开启动态 · 通知使用权"
 
+        updateHero()
         if (hasCalendar) {
             renderTrips()
         } else {
             tripText.text = "授权日历权限后，这里会显示识别到的行程。"
         }
+    }
+
+    /** 状态清单的一行：彩色圆点 + 名称 + 值 */
+    private fun statusLine(sb: SpannableStringBuilder, ok: Boolean, label: String, value: String) {
+        val start = sb.length
+        sb.append("● ")
+        sb.setSpan(
+            ForegroundColorSpan(Color.parseColor(if (ok) "#FF22C55E" else "#FFFFB020")),
+            start, sb.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE,
+        )
+        sb.append(label).append("　").append(value)
+        if (label != "下次闹钟") sb.append("\n")
     }
 
     /**
@@ -344,6 +514,14 @@ class MainActivity : AppCompatActivity() {
         val timeLabel = if (flight) "起飞" else "发车"
         val arriveLabel = "到达"
 
+        // 行首加一枚状态色圆点：一屏好几趟车时，靠颜色就能分出哪趟在进行中
+        val dotStart = sb.length
+        sb.append("● ")
+        runCatching { Color.parseColor(merged.status.color) }.getOrNull()?.let { c ->
+            sb.setSpan(
+                ForegroundColorSpan(c), dotStart, sb.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE,
+            )
+        }
         sb.append(t.trainNo)
         if (t.fromStation.isNotBlank() && t.toStation.isNotBlank()) {
             sb.append("　").append(t.fromStation).append(" → ").append(t.toStation)
