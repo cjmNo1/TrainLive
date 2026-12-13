@@ -277,7 +277,14 @@ class MainActivity : AppCompatActivity() {
             var changed = false
             try {
                 val (all, _) = loadTrips()
-                all.filter { it.kind == TripKind.TRAIN && it.arriveAt <= 0L }
+                // 不只看「有没有到达时间」：日历里的值可能是 12306 动态改写的
+                // 「预计到达」（如 17:10），只要没核对过官方时刻表就核对一次。
+                // 手动补过的以用户为准，不再查。
+                all.filter {
+                    it.kind == TripKind.TRAIN &&
+                        TripPrefs.getArriveOverride(it, this) < 0 &&
+                        TripPrefs.getArriveAuto(it, this) <= 0L
+                }
                     .take(3)
                     .forEach { t ->
                         val at = TrainSchedule.lookupArrival(

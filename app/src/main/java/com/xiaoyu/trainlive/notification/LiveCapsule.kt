@@ -17,6 +17,7 @@ import android.os.Build
 import android.os.Bundle
 import android.util.Log
 import android.widget.RemoteViews
+import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import androidx.core.content.getSystemService
 import androidx.core.graphics.ColorUtils
@@ -40,6 +41,8 @@ class LiveCapsule(private val context: Context) {
     private val capsuleColor = "#FF6D00" // 默认橙色胶囊
     /** 上次推送的内容签名；内容未变时跳过 notify，实现「只在关键节点弹」 */
     private var lastSignature: String? = null
+    /** 上次推送的关键信息签名：只变了剩余时长/进度时走静默刷新 */
+    private var lastKeySignature: String? = null
 
     companion object {
         private const val TAG = "LiveCapsule"
@@ -113,8 +116,10 @@ class LiveCapsule(private val context: Context) {
     /**
      * 展示 / 刷新实况卡片。
      *
-     * 关键节点驱动：只在 [LiveCard.signature] 变化时 notify（弹一次）。
-     * 卡片内容里不含逐秒倒计时，因此平时静止常驻，不会周期性打扰。
+     * 关键节点驱动：只在 [LiveCard.signature] 变化时 notify。
+     * 其中「剩余时长」「轨道进度」这两个字段每隔几分钟就会变 —— 这类更新
+     * 走**静默通道**（[Notification.Builder.setSilent]），内容照常刷新，
+     * 但不响铃、不震动；只有状态真正推进（候车 → 检票 → 运行 → 到站）才正常提醒。
      *
      * @param arrived 已到达/已取消 → 取消通知
      */
@@ -127,20 +132,25 @@ class LiveCapsule(private val context: Context) {
         if (signature == lastSignature) return
         lastSignature = signature
 
+        val keySignature = card.keySignature()
+        // 首次出现（lastKeySignature 为空）要正常提醒；之后只有关键信息没变才静默
+        val silent = lastKeySignature != null && keySignature == lastKeySignature
+        lastKeySignature = keySignature
+
         // 通知渲染无论出什么问题都不能把前台服务带崩（服务崩了用户看到的就是闪退）
         try {
             if (isFlymeLiveAvailable()) {
-                showFlyme(card)
+                showFlyme(card, silent)
             } else {
-                showFallback(card)
+                showFallback(card, silent)
             }
         } catch (e: Throwable) {
             Log.e(TAG, "渲染实况失败: ${e.message}", e)
-            runCatching { showFallback(card) }
+            runCatching { showFallback(card, silent) }
         }
     }
 
-    private fun showFlyme(card: LiveCard) {
+    private fun showFlyme(card: LiveCard, silent: Boolean) {
         val rgb = Color.parseColor(card.statusColor)
 
         // 卡片背景透明，由 Flyme 的圆角容器当底（避免「大圈套小圈」）。
@@ -279,9 +289,10 @@ class LiveCapsule(private val context: Context) {
         }
 
         // 注意：不设置 setOnlyAlertOnce —— Flyme 依靠通知持续处于「活跃提醒」态来识别实况通知，
-        // 一旦置位该 flag，系统会不再渲染实况胶囊。减少打扰改由「内容去重」实现（见 show()）。
+        // 一旦置位该 flag，系统会不再渲染实况胶囊。减少打扰改由「内容去重 + 静默刷新」实现：
+        // 只有剩余时长/进度变化的更新会 setSilent(true)，响铃与震动的通道保留给状态推进。
         // 不调用 setCustomHeadsUpContentView —— 避免每次刷新弹 heads-up 横幅。
-        val notification = Notification.Builder(context, CHANNEL_ID)
+        val builder = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(if (card.isFlight) R.drawable.ic_flight_card else R.drawable.ic_train_card)
             .setContentTitle(headline)
             .setContentText(bodyText.ifBlank { card.statusLabel })
@@ -292,13 +303,14 @@ class LiveCapsule(private val context: Context) {
             // 标准通知栏兜底：折叠看 small，展开看 big
             .setCustomContentView(small)
             .setCustomBigContentView(big)
-            .build()
+        if (silent) builder.setSilent(true)
+        val notification = builder.build()
 
         try {
             nm.notify(NOTIFICATION_ID, notification)
         } catch (e: Throwable) {
             Log.e(TAG, "发送 Flyme 实况失败: ${e.message}")
-            showFallback(card)
+            showFallback(card, silent)
         }
     }
 
@@ -312,7 +324,7 @@ class LiveCapsule(private val context: Context) {
      *
      * 用低优先级渠道：常驻可见、不响铃、不弹横幅，避免每次状态变化打扰。
      */
-    private fun showFallback(card: LiveCard) {
+    private fun showFallback(card: LiveCard, silent: Boolean) {
         val status = fallbackStatus(card)
         val arrive = card.arriveTimeText
         val title = "${card.trainNo.ifBlank { "行程" }}　$status"
@@ -342,12 +354,12 @@ class LiveCapsule(private val context: Context) {
             else -> status
         }
 
-        val builder = Notification.Builder(context, QUIET_CHANNEL_ID)
+        val builder = NotificationCompat.Builder(context, QUIET_CHANNEL_ID)
             .setSmallIcon(if (card.isFlight) R.drawable.ic_flight_card else R.drawable.ic_train_card)
             .setContentTitle(title)
             .setContentText(detail.ifBlank { card.route })
             .setSubText(card.route.ifBlank { null })
-            .setStyle(Notification.BigTextStyle().bigText(detail.ifBlank { card.route }))
+            .setStyle(NotificationCompat.BigTextStyle().bigText(detail.ifBlank { card.route }))
             .setOngoing(true)
             .setAutoCancel(false)
             .setShowWhen(false)
@@ -362,6 +374,7 @@ class LiveCapsule(private val context: Context) {
                     .invoke(builder, short)
             }
         }
+        if (silent) builder.setSilent(true)
         runCatching { nm.notify(NOTIFICATION_ID, builder.build()) }
             .onFailure { Log.e(TAG, "降级通知发送失败: ${it.message}") }
     }
@@ -486,5 +499,6 @@ class LiveCapsule(private val context: Context) {
     fun cancel() {
         nm.cancel(NOTIFICATION_ID)
         lastSignature = null
+        lastKeySignature = null
     }
 }

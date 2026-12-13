@@ -56,6 +56,16 @@ data class LiveCard(
         "$trainNo|$route|$seat|$gate|$statusLabel|$statusShort|$timeText|$statusColor|" +
             "$fromStation|$toStation|$arriveTimeText|$trailing|${progress / 10}"
 
+    /**
+     * 关键信息签名：状态、车次、座位、检票口、到达时刻。
+     *
+     * 不含 [trailing]（剩余时长）与 [progress] —— 这两项每几分钟就会变一次，
+     * 属于「该更新但不该吵人」。签名相同即静默刷新（不响铃、不震动），
+     * 只有进出站、开车、到站这类真变化才正常提醒。
+     */
+    fun keySignature(): String =
+        "$trainNo|$route|$seat|$gate|$statusLabel|$statusShort|$timeText|$arriveTimeText"
+
     /** 折叠态单行文案：G2483 北京南→上海虹桥 · 13:02 */
     fun singleLine(): String = buildString {
         if (trainNo.isNotBlank()) append(trainNo)

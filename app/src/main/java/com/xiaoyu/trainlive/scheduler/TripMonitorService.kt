@@ -49,6 +49,8 @@ class TripMonitorService : Service() {
     private var idleTicks = 0
     /** 正在查时刻表的行程（车次@发车），避免每个 tick 重复发请求 */
     private val fetchRequested = mutableSetOf<String>()
+    /** 12306 查询失败的行程与时间：失败后 10 分钟内不再重试，避免每轮都打网络 */
+    private val arrivalFailAt = mutableMapOf<String, Long>()
     /** 刷新循环只允许起一个：闹钟、MainActivity、日历变化都会 startService，重复起会叠出多个 10s 循环 */
     private var loopStarted = false
 
@@ -62,6 +64,8 @@ class TripMonitorService : Service() {
         private const val CANCEL_AFTER_EMPTY_TICKS = 3
         /** 动态（识屏/通知）确认到站后，再挂这么久做收尾展示 */
         private const val ARRIVED_TAIL_MS = 20 * 60_000L
+        /** 时刻表查询失败后的重试间隔 */
+        private const val ARRIVAL_RETRY_MS = 10 * 60_000L
 
         /** 航班号特征：两位航司代码开头（CA1234 / MU5678） */
         private val FLIGHT_NO = Regex("""^[A-Z]{2}[0-9]""")
@@ -223,15 +227,27 @@ class TripMonitorService : Service() {
         FLIGHT_NO.matches(trip.trainNo) || trip.kind == TripKind.FLIGHT
 
     /**
-     * 到达时刻缺失时，去 12306 官方时刻表查一次（只查火车）。
+     * 用 12306 官方时刻表校正「计划到达时刻」（只查火车）。
      *
-     * 查到的值写进 TripPrefs.arrive_auto，之后 [TripStore.withOverride] 会自动贴上，
-     * 闹钟窗口、收尾时间、「即将到站」判断全部跟着变准。
-     * 同一趟车一次运行内只查一次，失败则允许 10 秒后重试。
+     * 以前只在**日历里没有到达时间**时才查，于是遇到两种情况都会显示错值：
+     *  - 12306 会随车次动态更新日历事件，把结束时间改成「预计到达」（比如 17:10），
+     *    我们读到 17:10 就以为已经有时刻，永远不去核对计划到达（17:03）；
+     *  - 日历里那个「1 小时占位」偶尔不是整一小时，也不会被识别成占位。
+     *
+     * 现在改成：只要这趟车还没查过 12306，就查一次，并以时刻表为准覆盖日历值。
+     * 用户手动补过的优先，不再联网。查到的值写进 TripPrefs.arrive_auto，
+     * 之后 [TripStore.withOverride] 会一直贴在行程上，闹钟窗口、收尾时间、
+     * 「即将到站」判断全部跟着变准。
      */
     private fun ensureArrival(trip: Trip) {
-        if (trip.kind != TripKind.TRAIN || trip.arriveAt > 0L) return
+        if (trip.kind != TripKind.TRAIN || trip.departAt <= 0L) return
+        // 手动补过的以用户为准
+        if (TripPrefs.getArriveOverride(trip, this) >= 0) return
+        // arrive_auto 只有本方法会写，有值即「这趟车已经核对过计划时刻」
+        if (TripPrefs.getArriveAuto(trip, this) > 0L) return
         val key = "${trip.trainNo}@${trip.departAt}"
+        val now = System.currentTimeMillis()
+        if (now - (arrivalFailAt[key] ?: 0L) < ARRIVAL_RETRY_MS) return
         synchronized(fetchRequested) {
             if (!fetchRequested.add(key)) return
         }
@@ -246,11 +262,13 @@ class TripMonitorService : Service() {
             }
             if (t > 0L) {
                 TripPrefs.setArriveAuto(trip, t, this@TripMonitorService)
-                Log.d(TAG, "查到到达时刻：${trip.trainNo} ${trip.toStation} ${hhmm(t)}")
+                arrivalFailAt.remove(key)
+                Log.d(TAG, "核对到达时刻：${trip.trainNo} ${trip.toStation} ${hhmm(t)}")
                 TripAlarmScheduler.rescheduleAll(this@TripMonitorService)
                 tick() // 立刻按真实到达时刻重画一次（含进度条与剩余时间）
             } else {
                 synchronized(fetchRequested) { fetchRequested.remove(key) }
+                arrivalFailAt[key] = System.currentTimeMillis()
             }
         }
     }
