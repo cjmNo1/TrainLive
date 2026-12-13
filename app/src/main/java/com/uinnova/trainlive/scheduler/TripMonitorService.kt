@@ -198,7 +198,7 @@ class TripMonitorService : Service() {
                 TripStatus.MEETING_ON -> "会议进行中 · 请及时入会"
                 TripStatus.MEETING_END -> "会议已结束"
                 TripStatus.MEETING_SOON -> "会议即将开始"
-                else -> countdownText(trip.millisUntilDepart(now), "开会")
+                else -> staticTime(trip, "开会")
             }
             TripKind.EXPRESS -> return when (status) {
                 TripStatus.EXPRESS_DELIVERED -> "已签收"
@@ -230,20 +230,15 @@ class TripMonitorService : Service() {
             }
             else -> Unit
         }
-        return countdownText(trip.millisUntilDepart(now), departureWord)
+        // 不做动态倒计时：胶囊显示静态发车时刻，避免周期性刷新弹窗。
+        // 只有上面的状态分支（检票/发车/晚点等）变化时才算关键节点、才会弹一次。
+        return staticTime(trip, departureWord)
     }
 
-    /**
-     * HH:MM 倒计时文案（分钟级）。
-     * 用分钟级而非秒级，是为了让 LiveCapsule 的「内容去重」生效：
-     * 秒级每 10 秒必变、去重失效、每 10 秒弹一次；分钟级每分钟才变一次，
-     * 通知每分钟最多刷新一次，横幅弹窗从 6 次/分钟降到 1 次/分钟。
-     */
-    private fun countdownText(ms: Long, word: String): String {
-        val totalMin = ms / 60_000
-        val h = totalMin / 60
-        val m = totalMin % 60
-        return "距$word ${String.format("%02d:%02d", h, m)}"
+    /** 静态时刻文案，如「发车 13:02」——不含秒、不随时间变化，避免周期 notify */
+    private fun staticTime(trip: Trip, word: String): String {
+        val time = String.format("%02d:%02d", (trip.departAt / 3_600_000) % 24, (trip.departAt / 60_000) % 60)
+        return "$word $time"
     }
 
     private fun acquireWakeLock() {

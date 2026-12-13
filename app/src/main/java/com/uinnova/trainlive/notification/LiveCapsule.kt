@@ -118,10 +118,10 @@ class LiveCapsule(private val context: Context) {
             cancel()
             return
         }
-        // 内容去重：状态/文案/倒计时未变化时不重复 notify。
-        // 倒计时已改为分钟级（见 TripMonitorService），因此通常每分钟才刷新一次，
-        // 状态突变（检票/发车/晚点）则立即刷新——既省电又不再每 10 秒弹窗。
-        val signature = "$title|$subtitle|$countdown|$statusColor"
+        // 关键节点驱动：只在「状态 / 检票口 / 晚点 / 车次」等信息变化时 notify（弹一次）。
+        // 刻意不含 countdown —— 倒计时的周期性变化不再触发通知，杜绝「定期弹一下」。
+        // 胶囊内容停在最近一次关键节点的快照；到下一个关键节点（检票/发车/晚点）立即刷新。
+        val signature = "$title|$subtitle|$statusColor"
         if (signature == lastSignature) return
         lastSignature = signature
 
@@ -139,10 +139,12 @@ class LiveCapsule(private val context: Context) {
         statusColor: String = capsuleColor,
     ) {
         val rgb = Color.parseColor(statusColor)
-        val textColor = Color.WHITE
+        // 胶囊在彩色底上 → 白字；展开卡片是 Flyme 系统自己的浅色模板 → 必须深色字才看得清
+        val capsuleTextColor = Color.WHITE
+        val cardTextColor = Color.parseColor("#FF1A1A1A")
 
         // 胶囊小图标（圆环），用代码画一个，避免引入 drawable 资源
-        val iconBitmap = drawRingIcon(textColor)
+        val iconBitmap = drawRingIcon(capsuleTextColor)
         val capsuleBundle = Bundle().apply {
             putInt("notification.live.capsuleStatus", 1) // 1=进行中, 2=结束
             putInt("notification.live.capsuleType", 1)
@@ -150,14 +152,15 @@ class LiveCapsule(private val context: Context) {
             putString("notification.live.capsuleTitle", countdown)
             putParcelable("notification.live.capsuleIcon", Icon.createWithBitmap(iconBitmap))
             putInt("notification.live.capsuleBgColor", rgb)
-            putInt("notification.live.capsuleContentColor", textColor)
+            putInt("notification.live.capsuleContentColor", capsuleTextColor)
         }
         val liveExtras = Bundle().apply {
             putBoolean("is_live", true)
             putInt("notification.live.operation", 0) // 0=创建/更新
             putInt("notification.live.type", 10)
             putBundle("notification.live.capsule", capsuleBundle)
-            putInt("notification.live.contentColor", textColor)
+            // 关键：展开卡片由系统浅色模板渲染，文字用深色；之前用白色导致白底白字看不清
+            putInt("notification.live.contentColor", cardTextColor)
         }
 
         // 展开后的大卡片：标题 / 副标题 / 倒计时
