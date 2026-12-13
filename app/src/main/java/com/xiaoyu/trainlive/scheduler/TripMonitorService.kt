@@ -363,12 +363,12 @@ class TripMonitorService : Service() {
             gate = merged.gate.ifBlank { trip.gate },
             gateLabel = if (flight) "登机口" else "检票口",
             statusLabel = when {
-                done -> if (flight) "已到达 · 欢迎抵达" else "已到站 · 辛苦了"
+                done -> if (flight) "已落地 · 欢迎抵达" else "已到站 · 辛苦了"
                 nearing -> if (flight) "即将降落 · 请系好安全带" else "即将到站 · 请提前整理行李"
                 else -> statusLabel(trip, merged.status, merged.delayMinutes, merged.note)
             },
             statusShort = when {
-                done -> if (flight) "已到达" else "已到站"
+                done -> if (flight) "已落地" else "已到站"
                 nearing -> if (flight) "即将降落" else "即将到站"
                 else -> statusShort(merged.status, merged.delayMinutes, flight)
             },
@@ -486,7 +486,7 @@ class TripMonitorService : Service() {
             TripStatus.SECURITY -> "已过安检"
             TripStatus.DEPARTED -> "运行中"
             TripStatus.TAKEOFF -> "飞行中"
-            TripStatus.ARRIVED -> if (flight) "已到达" else "已到站"
+            TripStatus.ARRIVED -> if (flight) "已落地" else "已到站"
             TripStatus.LANDED -> "已落地"
             TripStatus.BAGGAGE -> "提取行李"
             TripStatus.CANCELLED -> "已取消"
@@ -519,7 +519,7 @@ class TripMonitorService : Service() {
             } else {
                 "已起飞 · 途中"
             }
-            TripStatus.ARRIVED -> if (flight) "已到达" else "已到站"
+            TripStatus.ARRIVED -> if (flight) "已落地" else "已到站"
             TripStatus.LANDED -> "已落地"
             TripStatus.BAGGAGE -> "行李转盘提取"
             TripStatus.CANCELLED -> if (flight) "航班已取消" else "列车已停运"

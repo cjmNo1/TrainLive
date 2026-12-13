@@ -307,8 +307,9 @@ class LiveCapsule(private val context: Context) {
             // 这种情况退回到发车时刻，信息量一样、句子也通顺
             val hasArrival = card.arriveTimeText.isNotBlank() && card.arriveTimeText != "—"
             val clock = when {
-                hasArrival -> "${card.arriveTimeText} 到达"
-                card.timeText.isNotBlank() -> "${card.timeText} 发车"
+                hasArrival -> "${card.arriveTimeText} ${card.arriveVerb}"
+                card.timeText.isNotBlank() ->
+                    "${card.timeText} ${if (card.isFlight) "起飞" else "发车"}"
                 else -> card.route
             }
             if (clock.isNotBlank()) append(clock)
@@ -359,7 +360,7 @@ class LiveCapsule(private val context: Context) {
         val title = "${card.trainNo.ifBlank { "行程" }}　$status"
 
         val detail = buildString {
-            if (arrive.isNotBlank()) append("$arrive 到达")
+            if (arrive.isNotBlank()) append("$arrive ${card.arriveVerb}")
             if (card.seat.isNotBlank()) {
                 if (isNotEmpty()) append("　·　")
                 append(card.seat)
@@ -379,7 +380,10 @@ class LiveCapsule(private val context: Context) {
         }
 
         val short = when {
-            arrive.isNotBlank() && status == "运行中" -> "$arrive 到达"
+            // 手机端（非 Flyme）没有胶囊，状态栏图标旁那一小段能多放两个字，
+            // 所以这里给完整的「到达 / 落地」，不像胶囊那样只留一个「到」
+            arrive.isNotBlank() && (status == "运行中" || status == "飞行中") ->
+                "$arrive ${card.arriveVerb}"
             arrive.isNotBlank() -> "$status · $arrive"
             else -> status
         }
@@ -411,8 +415,12 @@ class LiveCapsule(private val context: Context) {
 
     /** 降级通知里的动作词：比卡片更口语一些 */
     private fun fallbackStatus(card: LiveCard): String = when (card.statusShort) {
-        "已发车", "已起飞" -> "运行中"
-        "即将到站", "即将降落" -> "即将到达"
+        // 火车说「已发车」、飞机说「已起飞」，在通知标题里统一成一个动作词；
+        // 航班保留「飞行中」，比「运行中」更贴场景，也和胶囊一致
+        "已发车" -> "运行中"
+        "已起飞" -> "飞行中"
+        "即将到站" -> "即将到达"
+        // 「即将降落」原样保留：航班上没有「到站」这回事
         "" -> card.statusLabel
         else -> card.statusShort
     }
@@ -424,19 +432,29 @@ class LiveCapsule(private val context: Context) {
      * 「还有多久到」。所以位置让给到达时刻；快到站时状态词比时刻更值钱
      * （「19:38」看不出还差几分钟，「即将到站」一眼就懂）。
      *
+     * 动词按场景分开：火车「到」，航班「落地」。航班上没有「到站」这个动作，
+     * 落地才是那一刻；而且胶囊左侧本来就是飞机图标，配「落地」不用多解释。
+     *
      * 长度都控制在胶囊能完整显示的范围内，宁可少说，也不给半截数字。
+     * 航班那两个字正好卡在临界点上，所以时间与动词之间**不留空格**
+     * （真机逐帧对比：「21:34 落地」最后一个「地」的竖弯钩会被圆角切掉，
+     * 去掉空格后留出了约 3dp 的余量，字形完整）。
      */
     private fun capsuleTextFor(card: LiveCard): String {
         val flight = card.isFlight
         val hasArrival = card.arriveTimeText.isNotBlank() && card.arriveTimeText != "—"
+        // 火车的「到」只有一个字，留空格读着松快；航班两个字的，空格必须省
+        val arriveWord = if (flight) "落地" else "到"
+        val gap = if (flight) "" else " "
         return when (card.statusShort) {
             "已到站" -> "已到站"
-            "已到达" -> "已落地"
+            "已到达", "已落地" -> "已落地"
             "即将到站" -> "快到站"
             "即将降落" -> "快落地"
+            "已取消" -> "已取消"
             else -> if (card.progress > 0 && hasArrival) {
-                // 已上车：车次换到达时刻，这是这一刻唯一的信息缺口
-                "${card.arriveTimeText} 到"
+                // 已上车 / 已起飞：车次换到达时刻，这是这一刻唯一的信息缺口
+                "${card.arriveTimeText}$gap$arriveWord"
             } else if (card.progress > 0) {
                 if (flight) "飞行中" else "运行中"
             } else {

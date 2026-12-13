@@ -66,6 +66,16 @@ data class LiveCard(
     fun keySignature(): String =
         "$trainNo|$route|$seat|$gate|$statusLabel|$statusShort|$timeText|$arriveTimeText"
 
+    /**
+     * 「几点到」里那个动词。
+     *
+     * 火车写「到」，航班写「落地」—— 飞机上说「几点到」也行，但落地才是
+     * 乘客真正在等的那一刻（滑行、靠桥都还在后面）；这个 App 其它地方
+     * 已经在用「即将降落 / 已落地」，这里跟着统一，免得同一趟航班上
+     * 状态叫「即将降落」、时间却写「21:37 到」。
+     */
+    val arriveVerb: String get() = if (isFlight) "落地" else "到达"
+
     /** 折叠态单行文案：G2483 北京南→上海虹桥 · 13:02 */
     fun singleLine(): String = buildString {
         if (trainNo.isNotBlank()) append(trainNo)
@@ -75,7 +85,7 @@ data class LiveCard(
         }
         // 上车后优先显示到达时刻
         val clock = if (progress > 0 && arriveTimeText.isNotBlank()) {
-            "$arriveTimeText 到"
+            "$arriveTimeText $arriveVerb"
         } else {
             timeText
         }
