@@ -1,7 +1,27 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
 }
+
+/**
+ * 发布签名。
+ *
+ * 密钥不放进仓库：从 `~/.trainlive-signing/signing.properties` 读
+ * （storeFile / storePassword / keyAlias / keyPassword），也可以用同名
+ * 环境变量覆盖。**读不到就不配签名**——release 会出 unsigned 包，
+ * 别人 clone 下来照样能 `assembleDebug`，CI 也不会因为缺密钥就挂。
+ */
+val signingProps = Properties().apply {
+    val f = File(System.getProperty("user.home"), ".trainlive-signing/signing.properties")
+    if (f.exists()) f.inputStream().use { load(it) }
+}
+fun signingValue(key: String, env: String): String? =
+    (signingProps.getProperty(key) ?: System.getenv(env))?.takeIf { it.isNotBlank() }
+
+val keystorePath = signingValue("storeFile", "TRAINLIVE_STORE_FILE")
+val hasSigning = keystorePath != null && File(keystorePath).exists()
 
 android {
     namespace = "com.xiaoyu.trainlive"
@@ -11,14 +31,26 @@ android {
         applicationId = "com.xiaoyu.trainlive"
         minSdk = 26
         targetSdk = 35
-        versionCode = 32
-        versionName = "1.13.0"
+        versionCode = 33
+        versionName = "1.13.1"
+    }
+
+    signingConfigs {
+        if (hasSigning) {
+            create("release") {
+                storeFile = File(keystorePath!!)
+                storePassword = signingValue("storePassword", "TRAINLIVE_STORE_PASSWORD")
+                keyAlias = signingValue("keyAlias", "TRAINLIVE_KEY_ALIAS")
+                keyPassword = signingValue("keyPassword", "TRAINLIVE_KEY_PASSWORD")
+            }
+        }
     }
 
     buildTypes {
         release {
             isMinifyEnabled = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            if (hasSigning) signingConfig = signingConfigs.getByName("release")
         }
     }
 

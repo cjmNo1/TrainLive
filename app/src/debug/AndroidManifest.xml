@@ -19,5 +19,11 @@
             android:name=".debug.WidgetPreviewActivity"
             android:exported="true"
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
+        <!-- 同理，通知面板 / 锁屏上那张实况卡片也是 SystemUI 画的 -->
+        <activity
+            android:name=".debug.LivePreviewActivity"
+            android:exported="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
     </application>
 </manifest>

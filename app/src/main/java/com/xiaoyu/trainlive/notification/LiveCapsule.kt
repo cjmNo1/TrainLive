@@ -3,6 +3,7 @@ package com.xiaoyu.trainlive.notification
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.UiModeManager
 import android.content.Context
 import android.content.pm.PackageManager
 import android.content.res.Configuration
@@ -18,6 +19,7 @@ import android.graphics.Typeface
 import android.graphics.drawable.Icon
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import android.util.Log
 import android.widget.RemoteViews
 import androidx.core.app.NotificationCompat
@@ -44,11 +46,16 @@ class LiveCapsule(private val context: Context) {
     private val capsuleColor = "#FF6D00" // 默认橙色胶囊
     /** 上次推送的内容签名；内容未变时跳过 notify，实现「只在关键节点弹」 */
     private var lastSignature: String? = null
+    /** 上次推送时是不是深色卡片：明暗切换要强制重画（容器颜色由系统给） */
+    private var lastNight: Boolean? = null
     /** 上次推送的关键信息签名：只变了剩余时长/进度时走静默刷新 */
     private var lastKeySignature: String? = null
 
     companion object {
         private const val TAG = "LiveCapsule"
+
+        /** 轨道左右各留多少 dp（实测值，见 [trackWidthPx]） */
+        private const val TRACK_SIDE_DP = 48.5f
         private const val CHANNEL_ID = "trip_live_channel"
         /** 非 Flyme 机型的常驻渠道：低优先级，常驻可见但不响不弹 */
         private const val QUIET_CHANNEL_ID = "trip_live_quiet"
@@ -144,12 +151,20 @@ class LiveCapsule(private val context: Context) {
             return
         }
         val signature = card.signature()
-        if (signature == lastSignature) return
+        // 卡片文字色是按明暗算好的，但卡片底下那层圆角容器由系统给 ——
+        // 只比内容签名就会漏掉「切了深色但内容没变」，于是深色容器里留着
+        // 一份浅色渲染的卡片：主标题被系统反相成白色，座位行还是深灰，
+        // 看着像半张卡没渲染出来。明暗变了也算一次真变化。
+        val night = isNightMode()
+        val modeChanged = lastNight != null && lastNight != night
+        if (signature == lastSignature && !modeChanged) return
         lastSignature = signature
+        lastNight = night
 
         val keySignature = card.keySignature()
-        // 首次出现（lastKeySignature 为空）要正常提醒；之后只有关键信息没变才静默
-        val silent = lastKeySignature != null && keySignature == lastKeySignature
+        // 首次出现（lastKeySignature 为空）要正常提醒；之后只有关键信息没变才静默。
+        // 单纯换明暗不该响铃。
+        val silent = !modeChanged && lastKeySignature != null && keySignature == lastKeySignature
         lastKeySignature = keySignature
 
         // 通知渲染无论出什么问题都不能把前台服务带崩（服务崩了用户看到的就是闪退）
@@ -174,12 +189,20 @@ class LiveCapsule(private val context: Context) {
      */
     private val ACCENT = Color.parseColor("#FF2E7BF6")
 
-    private fun showFlyme(card: LiveCard, silent: Boolean) {
+    /**
+     * 构造「展开卡片」的 RemoteViews。
+     *
+     * 单独抽出来是为了让 debug 的离屏渲染能拿到同一份视图 —— 通知面板
+     * 与锁屏在真机上截不到（系统画在 SystemUI 的会话里），预览页需要
+     * 用同一份代码路径画出卡片，否则截出来的图和线上不是一回事。
+     *
+     * @param night 深色卡片。默认按系统取，预览时可以直接指定。
+     */
+    internal fun buildBigViews(card: LiveCard, night: Boolean = isNightMode()): RemoteViews {
         val rgb = Color.parseColor(card.statusColor)
 
         // 卡片背景透明，由 Flyme 的圆角容器当底（避免「大圈套小圈」）。
         // 容器明暗跟随系统，因此文字色也要跟着切换，否则深色模式会黑字黑底。
-        val night = isNightMode()
         val cPrimary = if (night) Color.WHITE else Color.parseColor("#FF16181C")
         val cSecondary = if (night) Color.parseColor("#FFB9BEC6") else Color.parseColor("#FF5A6068")
         val cMeta = if (night) Color.parseColor("#FFE8EAED") else Color.parseColor("#FF33363B")
@@ -187,8 +210,12 @@ class LiveCapsule(private val context: Context) {
         // A2 的视觉核心：状态由「实心胶囊」这块形状承载。
         // Flyme 渲染展开卡片时会覆盖单个 TextView 的 setTextColor，
         // 唯有色块/色条这类形状不受影响，所以状态色必须画在背景上。
-        // 深色卡片上把状态色提亮一档，否则 #2C6BF2 这类会糊进深灰底。
-        val pillColor = if (night) ColorUtils.blendARGB(rgb, Color.WHITE, 0.22f) else rgb
+        //
+        // 底色两种模式**一样**，不做「深色下提亮」：提亮是把颜色往白里掺，
+        // 白字反而更糊 —— 「即将到站」那颗红胶囊就被掺成了浅三文鱼色，
+        // 白字压上去只有 3:1，锁屏上看着像没渲染完。深色卡片上原本就够
+        // 显眼的红/绿不必提亮，原本偏暗的蓝在深灰底上也还有 3.4:1 的边界。
+        val pillColor = rgb
         // 胶囊内文字按底色亮度自动取黑/白，任何状态色都读得清
         val onPill = textOn(pillColor)
 
@@ -220,7 +247,7 @@ class LiveCapsule(private val context: Context) {
         // 注意：状态胶囊 / 图标色块 / 行程轨道全部是「预先画好的位图」。
         // 原因是 Flyme 渲染展开卡片时会覆盖对单个 TextView 的 setTextColor，
         // 纯文字状态永远只有一个颜色；而位图是像素，系统改不动。
-        val big = RemoteViews(context.packageName, R.layout.live_card).apply {
+        val view = RemoteViews(context.packageName, R.layout.live_card).apply {
             setImageViewBitmap(R.id.live_tile, renderTile(iconRes, tileColor))
 
             setTextViewText(R.id.live_train, card.trainNo.ifBlank { "行程" })
@@ -267,14 +294,34 @@ class LiveCapsule(private val context: Context) {
             // fitXY 就会把圆点拉成椭圆（卡片可用高度比预期矮，纵向被压 30%）。
             // 拆开后轨道随便拉伸，圆点用 centerInside 等比缩放，怎么压都是正圆。
             val dotIcon = if (card.progress >= 100) R.drawable.ic_check_card else iconRes
-            setImageViewBitmap(R.id.live_track, renderRail(tileColor, card.progress))
+            setImageViewBitmap(R.id.live_track, renderRail(tileColor, card.progress, night))
             setImageViewBitmap(R.id.live_dot, renderDot(tileColor, dotIcon))
             setFloat(R.id.live_dot, "setTranslationX", dotOffset(card.progress))
         }
+        return view
+    }
+
+    private fun showFlyme(card: LiveCard, silent: Boolean) {
+        val rgb = Color.parseColor(card.statusColor)
+        val night = isNightMode()
+        val cPrimary = if (night) Color.WHITE else Color.parseColor("#FF16181C")
+        val iconRes = if (card.isFlight) R.drawable.ic_flight_card else R.drawable.ic_train_card
+
+        val big = buildBigViews(card, night)
+
+        // 锁屏正文里也要写一句（下面 bodyText），与卡片里那句保持一致
+        val blessing = Blessing.of(
+            card.progress,
+            "${card.trainNo}|${card.statusShort}|${card.progress / 10}",
+            card.isFlight,
+        )
 
         // 折叠态：单行，同样带场景图标
         val small = RemoteViews(context.packageName, R.layout.live_card_small).apply {
-            setImageViewResource(R.id.live_small_icon, iconRes)
+            // 图标画成位图再给，别用 setImageViewResource —— 资源里的
+            // fillColor 走 values-night，而本应用资源被钉在浅色，
+            // 深色卡片上会留一枚黑图标（见 isNightMode 注释）。
+            setImageViewBitmap(R.id.live_small_icon, drawTypeIcon(iconRes, cPrimary))
             setTextViewText(R.id.live_small_text, card.singleLine().ifBlank { "行程进行中" })
             setTextColor(R.id.live_small_text, cPrimary)
         }
@@ -491,9 +538,8 @@ class LiveCapsule(private val context: Context) {
     /**
      * 实心色块上的文字/图标颜色：浅底配深墨，深底配白。
      *
-     * 阈值 0.36 是逐色算出来的，不是拍脑袋：橙色 #FF8A3D 的相对亮度是 0.397，
-     * 用 0.40 会把「待发车」判成白字——它在真机胶囊上就是一团糊（对比度 2.3:1）；
-     * 阈值降到 0.36 后橙/绿/绿松石/琥珀走深墨字（≈7:1），蓝/紫/红仍走白字。
+     * 0.36 是逐色算出来的阈值：橙 #FF8A3D 亮度 0.397，用 0.40 会把「待发车」
+     * 判成白字（2.3:1）；压到 0.36 后橙/绿/绿松石走深墨（≈7:1），蓝/紫/红走白字。
      */
     private fun textOn(bg: Int): Int =
         if (ColorUtils.calculateLuminance(bg) > 0.36) {
@@ -502,10 +548,35 @@ class LiveCapsule(private val context: Context) {
             Color.WHITE
         }
 
-    /** 系统是否深色模式（决定卡片文字用深色还是浅色） */
+    /** 供 debug 预览取当前明暗（与线上同一套判定） */
+    internal fun nightCard(): Boolean = isNightMode()
+
+    /**
+     * 系统是否深色模式（决定卡片文字用深色还是浅色）
+     *
+     * 不能只看 `resources.configuration.uiMode`。本应用是**固定浅色**主题
+     * （Theme.MaterialComponents.Light，首页设计的就是浅色纸面），AppCompat
+     * 会把自身资源的 uiMode 钉在 NO —— 哪怕系统已经切成深色。而通知卡片
+     * 的底色是 Flyme 给的圆角容器，它**跟着系统走**，于是出现
+     * 「深色容器 + 按浅色选的深墨文字」：整张卡在锁屏上几乎看不见。
+     *
+     * 所以先看资源（支持随系统变色时最准），资源说浅色再向系统核实一遍。
+     * Flyme 把开关记在 Settings.Secure 的 ui_night_mode（2=深色），
+     * 兜底再用 UiModeManager 问一次。
+     */
     private fun isNightMode(): Boolean {
         val mode = context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
-        return mode == Configuration.UI_MODE_NIGHT_YES
+        if (mode == Configuration.UI_MODE_NIGHT_YES) return true
+        // UiModeManager 是开关的直接反映，切换后立刻变；Settings.Secure
+        // 里那份值偶尔要等系统写盘，先问 UiModeManager。
+        val byManager = runCatching {
+            val um = context.getSystemService(Context.UI_MODE_SERVICE) as UiModeManager
+            um.nightMode == UiModeManager.MODE_NIGHT_YES
+        }.getOrDefault(false)
+        if (byManager) return true
+        return runCatching {
+            Settings.Secure.getInt(context.contentResolver, "ui_night_mode", -1) == 2
+        }.getOrDefault(false)
     }
 
     /** 把场景图标（火车/飞机）绘制成纯色 Bitmap，供胶囊小图标使用 */
@@ -615,10 +686,10 @@ class LiveCapsule(private val context: Context) {
      * 只画轨道，不画圆点 —— 圆点在另一层（见 [renderDot]）。这条位图会被
      * fitXY 横向拉伸，所以宽度取值不用太精确，像素级误差看不出。
      */
-    private fun renderRail(accent: Int, progress: Int): Bitmap {
+    private fun renderRail(accent: Int, progress: Int, night: Boolean): Bitmap {
         val dm = context.resources.displayMetrics
         val d = dm.density
-        val w = (dm.widthPixels - (132 * d).toInt()).coerceAtLeast(480)
+        val w = trackWidthPx()
         val barH = (8 * d).toInt().coerceAtLeast(10)
         val bmp = Bitmap.createBitmap(w, barH, Bitmap.Config.ARGB_8888)
         bmp.setDensity(dm.densityDpi)
@@ -628,7 +699,14 @@ class LiveCapsule(private val context: Context) {
         c.drawRoundRect(
             RectF(0f, 0f, w.toFloat(), barH.toFloat()), r, r,
             Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = ContextCompat.getColor(context, R.color.track_bg)
+                // 直接给出两档颜色，不再读 R.color.track_bg：那是 values-night
+                // 限定符，而本应用资源被钉在浅色（见 isNightMode 注释），
+                // 深色卡片上会留一条浅灰轨道。
+                color = if (night) {
+                    Color.parseColor("#FF3A3F47")
+                } else {
+                    Color.parseColor("#FFE2E5EA")
+                }
             },
         )
 
@@ -699,13 +777,29 @@ class LiveCapsule(private val context: Context) {
      * 位置差几 dp 人眼看不出来，形状被压扁才会被一眼发现。
      */
     private fun dotOffset(progress: Int): Float {
+        val dotW = (18 * context.resources.displayMetrics.density).toInt()
+        val trackW = trackWidthPx()
+        // 圆心对准填充末端：按「左边缘 = 宽度 × 进度」算，进度不是一半时
+        // 圆心会偏出 (0.5 - p) × 圆点直径 —— p=30% 时偏右 11px，看着像没对齐。
+        val center = trackW * (progress.coerceIn(0, 100) / 100f)
+        return (center - dotW / 2f).coerceIn(0f, (trackW - dotW).toFloat())
+    }
+
+    /**
+     * 卡片里那条轨道实际有多宽（px）。
+     *
+     * RemoteViews 拿不到布局后的视图宽度，只能按屏幕宽减去两侧留白估。
+     * 留白是**实测**的：魅族 22 / Flyme 12.7（1200×2670、520dpi）上量到
+     * 轨道宽 884px，两侧各 158px ≈ 48.5dp（卡片自己 14dp 内边距 + 容器留白）。
+     *
+     * 早先写的是 66dp，比真实值多了 33dp：轨道位图被 fitXY 拉伸到真实宽度，
+     * 填充比例照样对；但圆点是按这个偏小的宽度算 x 的，于是**进度条已经跑
+     * 到 51% 时圆点还停在 45%** —— 看着就是「圆点没跟上进度」。
+     */
+    private fun trackWidthPx(): Int {
         val dm = context.resources.displayMetrics
-        val d = dm.density
-        // 132dp = 左右各 66dp：实测通知栏卡片里轨道的实际宽度是 805px（400dp 屏），
-        // 之前按 39dp 估会让圆点停在偏右 20px 的位置。
-        val trackW = (dm.widthPixels - (132 * d).toInt()).coerceAtLeast(480)
-        val dotW = (18 * d).toInt()
-        return ((trackW - dotW) * (progress.coerceIn(0, 100) / 100f)).coerceAtLeast(0f)
+        val side = (TRACK_SIDE_DP * dm.density).toInt()
+        return (dm.widthPixels - side * 2).coerceAtLeast(480)
     }
 
     /**
