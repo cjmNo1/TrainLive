@@ -76,8 +76,27 @@ object TripStore {
         val fromSource: String,
     )
 
-    /** 按场景与时间推断基础状态（无动态数据时的兜底） */
-    private fun inferStatus(trip: Trip, now: Long): TripStatus {
+    /**
+     * 两个值里取「信息更完整」的那个。
+     *
+     * 识屏常常只抓到半截：日历写的是「03车06B号」，订单页上只有「06B」。
+     * 旧规则「动态非空即覆盖」会把它冲成残的（用户看到座位从「03车06B号」
+     * 变成「06B」），所以这里改成包含关系优先，再退回长度比较。
+     */
+    fun richerText(dynamic: String, fallback: String): String {
+        val a = dynamic.trim()
+        val b = fallback.trim()
+        if (a.isEmpty()) return b
+        if (b.isEmpty()) return a
+        val x = a.replace(" ", "")
+        val y = b.replace(" ", "")
+        if (x == y) return a
+        if (y.contains(x)) return b   // 动态只是静态的片段 → 保留完整的静态值
+        if (x.contains(y)) return a
+        return if (a.length >= b.length) a else b
+    }
+
+    /** 按场景与时间推断基础状态（无动态数据时的兜底） */    private fun inferStatus(trip: Trip, now: Long): TripStatus {
         val flight = trip.kind == TripKind.FLIGHT
         // 1. 终态优先：已到站 / 已落地
         if (trip.isArrived(now)) return if (flight) TripStatus.LANDED else TripStatus.ARRIVED
@@ -145,7 +164,8 @@ object TripStore {
         return MergedTrip(
             trip = trip,
             gate = live.gate.ifBlank { trip.gate },
-            seat = live.seat.ifBlank { trip.seat },
+            // 座位不能简单「非空覆盖」：识屏抓到的「06B」会把日历里的「03车06B号」冲掉
+            seat = richerText(live.seat, trip.seat),
             status = status,
             delayMinutes = live.delayMinutes,
             note = live.note,

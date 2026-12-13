@@ -195,8 +195,10 @@ object LiveTextParser {
         return Trip(
             eventId = syntheticId,
             trainNo = code.no,
-            fromStation = from.ifEmpty { "出发地" },
-            toStation = to.ifEmpty { "到达地" },
+            // 抓拍常常读不到站名（页面上只有「出发地」这类标签），留空即可，
+            // 交给日历那份补；填占位词反而会盖掉真实站名
+            fromStation = from,
+            toStation = to,
             departAt = departAt,
             arriveAt = 0L,
             seat = seat,

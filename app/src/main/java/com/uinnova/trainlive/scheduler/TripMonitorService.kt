@@ -52,6 +52,10 @@ class TripMonitorService : Service() {
         private const val FG_NOTIFICATION_ID = 4001
         private const val TICK_MS = 10_000L
         private const val MAX_IDLE_TICKS = 6 // 连续 6 次（1 分钟）无行程就自停，容错闹钟抖动
+        /** 连续 3 次（30 秒）都查不到行程才撤胶囊，避免 provider 抖动导致实况闪断 */
+        private const val CANCEL_AFTER_EMPTY_TICKS = 3
+        /** 到站后的收尾展示期：票面时间不准时不至于半路把实况撤掉 */
+        private const val ARRIVE_GRACE_MS = 15 * 60_000L
 
         fun start(context: Context) {
             val intent = Intent(context, TripMonitorService::class.java)
@@ -77,6 +81,10 @@ class TripMonitorService : Service() {
                     val keepRunning = tick()
                     if (!keepRunning) {
                         idleTicks++
+                        if (idleTicks == CANCEL_AFTER_EMPTY_TICKS) {
+                            Log.d(TAG, "连续 $idleTicks 次查不到行程，撤下实况")
+                            capsule.cancel()
+                        }
                         if (idleTicks >= MAX_IDLE_TICKS) {
                             Log.d(TAG, "连续 $idleTicks 次无活跃行程，停止服务并释放 WakeLock")
                             capsule.cancel()
@@ -101,6 +109,10 @@ class TripMonitorService : Service() {
      * @return true 表示存在活跃行程（需继续轮询），false 表示当前无行程
      */
     private fun tick(): Boolean {
+        // WakeLock 只租 10 分钟，长途行程中途会过期 —— 每轮续上，否则深度睡眠下
+        // 服务容易被系统冻结，实况就「莫名其妙消失一段时间」
+        if (wakeLock?.isHeld != true) acquireWakeLock()
+
         if (checkSelfPermission(android.Manifest.permission.READ_CALENDAR)
             != PackageManager.PERMISSION_GRANTED
         ) {
@@ -111,33 +123,72 @@ class TripMonitorService : Service() {
         TripStore.cleanExpired()
         val trip = findActiveTrip()
         if (trip == null) {
-            capsule.cancel()
-            Log.d(TAG, "无活跃行程")
+            // 不在这里立即撤胶囊：日历 provider 偶发返回空、场景开关瞬时读失败都会
+            // 造成一次空窗。交给外层「连续 N 次都空」再撤，避免实况闪断。
+            Log.d(TAG, "本轮未找到活跃行程")
             return false
         }
 
         val merged = TripStore.merge(trip)
         val card = buildCard(trip, merged)
 
-        // 到站/落地/停运：胶囊消失
-        capsule.show(card, merged.status.isFinished)
+        // 到站不立刻消失。
+        // 票面到达时间只是计划值，列车晚点时按它判到站会在半路把实况撤掉；
+        // 留 15 分钟收尾期，先显示「已到站」再自然撤下。取消则立即消失。
+        val shouldCancel = when {
+            merged.status == TripStatus.CANCELLED -> true
+            merged.status.isFinished ->
+                trip.arriveAt > 0 && System.currentTimeMillis() >= trip.arriveAt + ARRIVE_GRACE_MS
+            else -> false
+        }
+        capsule.show(card, shouldCancel)
         Log.d(
             TAG,
             "刷新胶囊: ${card.trainNo} [${card.statusLabel}] seat=${card.seat} gate=${card.gate} " +
-                "time=${card.timeText} src=${merged.fromSource}",
+                "time=${card.timeText} arrived=${card.arriveTimeText} src=${merged.fromSource}",
         )
         return true
     }
 
-    /** 同时查系统日历与识屏抓拍的行程，过滤掉已关闭的场景 */
+    /**
+     * 找到当前应该展示的行程。
+     *
+     * 关键：同一车次的「日历那份」和「识屏抓拍那份」要**合并成一个**，不能再谁先命中用谁。
+     * 以前日历那份到站后（arriveAt+30min 窗口结束）会失效，抓拍那份因为没有到达时间
+     * 还会继续 active 三小时，于是卡片「消失半小时又冒出来」，且字段被残缺数据覆盖
+     * （站名变成「出发地/到达地」、座位从「03车06B号」变成「06B」）。
+     */
     private fun findActiveTrip(): Trip? {
         val now = System.currentTimeMillis()
-        val candidates = mutableListOf<Trip>()
-        repo.findActiveTrip(now)?.let { candidates.add(it) }
-        candidates.addAll(TripPrefs.loadCapturedTrips(this))
-        return candidates
+        val calendarTrips = repo.loadUpcomingTrips()
+        val captured = TripPrefs.loadCapturedTrips(this)
             .filter { SceneSwitch.isEnabled(it.kind, this) }
-            .firstOrNull { it.isActive(now) }
+
+        val merged = calendarTrips.map { base ->
+            foldCaptured(base, captured.filter { it.trainNo.equals(base.trainNo, ignoreCase = true) })
+        }
+        val capturedOnly = captured.filter { c ->
+            merged.none { it.trainNo.equals(c.trainNo, ignoreCase = true) }
+        }
+        return (merged + capturedOnly).firstOrNull { it.isActive(now) }
+    }
+
+    /** 日历行程为主数据，抓拍数据只用来补空缺字段 */
+    private fun foldCaptured(base: Trip, others: List<Trip>): Trip {
+        if (others.isEmpty()) return base
+        var seat = base.seat
+        var gate = base.gate
+        var arrive = base.arriveAt
+        var from = base.fromStation
+        var to = base.toStation
+        others.forEach { o ->
+            seat = TripStore.richerText(seat, o.seat)
+            if (gate.isBlank()) gate = o.gate
+            if (arrive <= 0L) arrive = o.arriveAt
+            if (from.isBlank()) from = o.fromStation
+            if (to.isBlank()) to = o.toStation
+        }
+        return base.copy(seat = seat, gate = gate, arriveAt = arrive, fromStation = from, toStation = to)
     }
 
     private fun isFlight(trip: Trip): Boolean =

@@ -113,8 +113,9 @@ object TripParser {
         return Trip(
             eventId = eventId,
             trainNo = trainNo.uppercase(),
-            fromStation = from.ifEmpty { "出发站" },
-            toStation = to.ifEmpty { "到达站" },
+            // 解析不到就留空（卡片会显示「—」）。以前填「出发站」，结果被当成真实站名展示
+            fromStation = from,
+            toStation = to,
             departAt = begin,
             arriveAt = end,
             seat = seat,
