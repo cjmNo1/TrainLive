@@ -21,6 +21,7 @@ import com.xiaoyu.trainlive.data.TripStore
 import com.xiaoyu.trainlive.notification.LiveCard
 import com.xiaoyu.trainlive.notification.LiveCapsule
 import com.xiaoyu.trainlive.net.TrainSchedule
+import com.xiaoyu.trainlive.widget.TripWidgetProvider
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -120,10 +121,17 @@ class TripMonitorService : Service() {
                         if (idleTicks == CANCEL_AFTER_EMPTY_TICKS) {
                             Log.d(TAG, "连续 $idleTicks 次查不到行程，撤下实况")
                             capsule.cancel()
+                            // 实况撤了，负一屏也得跟着撤。
+                            // 只靠「服务 push 快照」是不够的：行程窗口一结束，
+                            // findActiveTrip() 返回 null，服务直接走空闲分支，根本
+                            // 不会经过 shouldCancel，于是负一屏上留着一张已到站的票，
+                            // 一直到快照 30 分钟过期才消失（真机复现过）。
+                            TripWidgetProvider.clear(this@TripMonitorService)
                         }
                         if (idleTicks >= MAX_IDLE_TICKS) {
                             Log.d(TAG, "连续 $idleTicks 次无活跃行程，停止服务并释放 WakeLock")
                             capsule.cancel()
+                            TripWidgetProvider.clear(this@TripMonitorService)
                             TripAlarmScheduler.rescheduleAll(applicationContext)
                             stopSelf()
                             return@launch
@@ -190,10 +198,14 @@ class TripMonitorService : Service() {
 
         capsule.show(card, shouldCancel)
         if (shouldCancel) {
+            // 负一屏/桌面小组件跟着撤：到站了还留着一张票，比没有更糟
+            TripWidgetProvider.clear(this)
             // 立刻退出：不再等外层 idle 计数，避免「已到站」之后还继续轮询
             Log.d(TAG, "行程已结束，撤下实况并停止服务")
             return false
         }
+        // 同一份卡片快照推给小组件，保证负一屏与通知栏永远说的是同一件事
+        TripWidgetProvider.push(this, card)
         Log.d(
             TAG,
             "刷新胶囊: ${card.trainNo} [${card.statusLabel}] seat=${card.seat} gate=${card.gate} " +

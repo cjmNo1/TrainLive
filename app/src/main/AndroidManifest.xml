@@ -101,5 +101,17 @@
             android:name=".scheduler.CalendarChangeReceiver"
             android:exported="false" />
 
+        <!-- 负一屏 / 桌面小组件：只渲染服务算好的卡片快照 -->
+        <receiver
+            android:name=".widget.TripWidgetProvider"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_trip_info" />
+        </receiver>
+
     </application>
 </manifest>

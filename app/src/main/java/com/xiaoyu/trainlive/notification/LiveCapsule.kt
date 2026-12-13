@@ -256,16 +256,18 @@ class LiveCapsule(private val context: Context) {
             setTextColor(R.id.live_small_text, cPrimary)
         }
 
-        // 胶囊文字：只放车次。
+        // 胶囊文字：按阶段挑「此刻唯一有用的那一句」。
         //
         // Flyme 的状态栏胶囊是**定宽**的（魅族 22 / Flyme 12.7 实测 76dp × 22dp，
-        // 扣掉左侧图标后只剩约 6 个窄字符的位置），而且不会替我们加省略号 ——
+        // 扣掉左侧图标后只剩约 6 个窄字符的位置），系统不替我们加省略号，
         // 超出的部分直接被右边缘切掉。
         //
-        // 之前拼的是「车次 + 时刻」（G9999 19:32，11 个字符），真机上稳定显示成
-        // 「G9999 19」，半截数字比不显示更难看。时刻信息在展开卡片和锁屏正文里都有，
-        // 胶囊只承担两件事：哪趟车、什么状态（靠底色表达）。
-        val capsuleText = card.trainNo.ifBlank { "行程" }
+        // 所以这里不是「把整张卡塞进去」，而是做取舍：
+        //  - 还没上车：车次最有用（此刻要做的就是找车次、找站台）
+        //  - 已经上车：车次早背下来了，唯一关心的是几点到 → 换成到达时刻
+        //  - 快到了 / 到了：状态本身是信息 → 换成状态词
+        // 时刻信息在展开卡片、锁屏正文、负一屏里都有，胶囊只抢最关键的一格。
+        val capsuleText = capsuleTextFor(card)
 
         val capsuleBundle = Bundle().apply {
             putInt("notification.live.capsuleStatus", 1) // 1=进行中, 2=结束
@@ -413,6 +415,34 @@ class LiveCapsule(private val context: Context) {
         "即将到站", "即将降落" -> "即将到达"
         "" -> card.statusLabel
         else -> card.statusShort
+    }
+
+    /**
+     * 状态栏胶囊文案：一格里只说一句最有用的话。
+     *
+     * 上车之后车次已经不重要了——票在手里、车就在脚下，人真正想知道的是
+     * 「还有多久到」。所以位置让给到达时刻；快到站时状态词比时刻更值钱
+     * （「19:38」看不出还差几分钟，「即将到站」一眼就懂）。
+     *
+     * 长度都控制在胶囊能完整显示的范围内，宁可少说，也不给半截数字。
+     */
+    private fun capsuleTextFor(card: LiveCard): String {
+        val flight = card.isFlight
+        val hasArrival = card.arriveTimeText.isNotBlank() && card.arriveTimeText != "—"
+        return when (card.statusShort) {
+            "已到站" -> "已到站"
+            "已到达" -> "已落地"
+            "即将到站" -> "快到站"
+            "即将降落" -> "快落地"
+            else -> if (card.progress > 0 && hasArrival) {
+                // 已上车：车次换到达时刻，这是这一刻唯一的信息缺口
+                "${card.arriveTimeText} 到"
+            } else if (card.progress > 0) {
+                if (flight) "飞行中" else "运行中"
+            } else {
+                card.trainNo.ifBlank { "行程" }
+            }
+        }
     }
 
     /** 系统是否深色模式（决定卡片文字用深色还是浅色） */
