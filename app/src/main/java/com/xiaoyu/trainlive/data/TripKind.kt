@@ -1,4 +1,4 @@
-package com.uinnova.trainlive.data
+package com.xiaoyu.trainlive.data
 
 /**
  * 实况场景类型 —— 火车 / 航班两类，各自一个独立开关。

@@ -1,8 +1,8 @@
-package com.uinnova.trainlive.util
+package com.xiaoyu.trainlive.util
 
 import android.util.Log
-import com.uinnova.trainlive.data.Trip
-import com.uinnova.trainlive.data.TripKind
+import com.xiaoyu.trainlive.data.Trip
+import com.xiaoyu.trainlive.data.TripKind
 
 /**
  * 把 12306 / 智行「添加到日历」写入的日历事件解析成 [Trip]。

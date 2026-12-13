@@ -4,15 +4,15 @@ plugins {
 }
 
 android {
-    namespace = "com.uinnova.trainlive"
+    namespace = "com.xiaoyu.trainlive"
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.uinnova.trainlive"
+        applicationId = "com.xiaoyu.trainlive"
         minSdk = 26
         targetSdk = 35
-        versionCode = 20
-        versionName = "1.8.1"
+        versionCode = 21
+        versionName = "1.9.0"
     }
 
     buildTypes {

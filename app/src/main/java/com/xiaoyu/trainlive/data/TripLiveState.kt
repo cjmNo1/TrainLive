@@ -1,4 +1,4 @@
-package com.uinnova.trainlive.data
+package com.xiaoyu.trainlive.data
 
 /**
  * 实况动态状态 —— 由「无障碍读屏」或「通知监听」抓取，按票号与基础事件关联。

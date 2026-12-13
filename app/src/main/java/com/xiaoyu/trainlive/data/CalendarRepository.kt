@@ -1,10 +1,10 @@
-package com.uinnova.trainlive.data
+package com.xiaoyu.trainlive.data
 
 import android.content.ContentResolver
 import android.content.Context
 import android.provider.CalendarContract
 import android.util.Log
-import com.uinnova.trainlive.util.TripParser
+import com.xiaoyu.trainlive.util.TripParser
 
 /**
  * 从系统日历读取 12306 / 智行行程。

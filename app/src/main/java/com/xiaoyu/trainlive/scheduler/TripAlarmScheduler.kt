@@ -1,4 +1,4 @@
-package com.uinnova.trainlive.scheduler
+package com.xiaoyu.trainlive.scheduler
 
 import android.app.AlarmManager
 import android.app.PendingIntent
@@ -6,10 +6,10 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.util.Log
-import com.uinnova.trainlive.data.CalendarRepository
-import com.uinnova.trainlive.data.Trip
-import com.uinnova.trainlive.data.TripStore
-import com.uinnova.trainlive.data.TripPrefs
+import com.xiaoyu.trainlive.data.CalendarRepository
+import com.xiaoyu.trainlive.data.Trip
+import com.xiaoyu.trainlive.data.TripStore
+import com.xiaoyu.trainlive.data.TripPrefs
 
 /**
  * ★ 终极省电核心：用 AlarmManager 精确闹钟替代常驻轮询。
@@ -24,8 +24,8 @@ import com.uinnova.trainlive.data.TripPrefs
 object TripAlarmScheduler {
 
     private const val TAG = "TripAlarm"
-    const val ACTION_START = "com.uinnova.trainlive.ALARM_START"
-    const val ACTION_END = "com.uinnova.trainlive.ALARM_END"
+    const val ACTION_START = "com.xiaoyu.trainlive.ALARM_START"
+    const val ACTION_END = "com.xiaoyu.trainlive.ALARM_END"
     const val EXTRA_EVENT_ID = "event_id"
     const val EXTRA_LEAD_MIN = "lead_min"
     private const val LEAD_MIN = 120 // 提前 2 小时
@@ -60,7 +60,7 @@ object TripAlarmScheduler {
 
         trips.forEach { trip ->
             // 已关闭的场景不排
-            if (!com.uinnova.trainlive.data.SceneSwitch.isEnabled(trip.kind, context)) return@forEach
+            if (!com.xiaoyu.trainlive.data.SceneSwitch.isEnabled(trip.kind, context)) return@forEach
             // 窗口外（还没到提前量 / 已彻底结束）不排。
             // 这里用 isActive 而不是 isArrived：票面到达时间只是计划值，
             // 车晚点时按它判结束会连「到站收尾」都排不上，实况中途消失。
@@ -103,7 +103,7 @@ object TripAlarmScheduler {
             val trips = collectTrips(context)
             val now = System.currentTimeMillis()
             if (trips.any { trip ->
-                    com.uinnova.trainlive.data.SceneSwitch.isEnabled(trip.kind, context) &&
+                    com.xiaoyu.trainlive.data.SceneSwitch.isEnabled(trip.kind, context) &&
                         trip.isActive(now, trip.leadMinutes())
                 }) {
                 TripMonitorService.start(context)

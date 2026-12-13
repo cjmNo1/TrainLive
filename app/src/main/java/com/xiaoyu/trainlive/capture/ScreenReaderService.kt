@@ -1,15 +1,15 @@
-package com.uinnova.trainlive.capture
+package com.xiaoyu.trainlive.capture
 
 import android.accessibilityservice.AccessibilityService
 import android.util.Log
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
-import com.uinnova.trainlive.data.SceneSwitch
-import com.uinnova.trainlive.data.TripLiveState
-import com.uinnova.trainlive.data.TripPrefs
-import com.uinnova.trainlive.data.TripStore
-import com.uinnova.trainlive.scheduler.TripAlarmScheduler
-import com.uinnova.trainlive.util.LiveTextParser
+import com.xiaoyu.trainlive.data.SceneSwitch
+import com.xiaoyu.trainlive.data.TripLiveState
+import com.xiaoyu.trainlive.data.TripPrefs
+import com.xiaoyu.trainlive.data.TripStore
+import com.xiaoyu.trainlive.scheduler.TripAlarmScheduler
+import com.xiaoyu.trainlive.util.LiveTextParser
 
 /**
  * ★ 识屏核心：无障碍读屏服务。

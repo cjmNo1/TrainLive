@@ -1,4 +1,4 @@
-package com.uinnova.trainlive
+package com.xiaoyu.trainlive
 
 import android.app.Application
 import android.content.Intent

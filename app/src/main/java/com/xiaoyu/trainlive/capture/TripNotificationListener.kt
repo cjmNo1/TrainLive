@@ -1,12 +1,12 @@
-package com.uinnova.trainlive.capture
+package com.xiaoyu.trainlive.capture
 
 import android.app.Notification
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import android.util.Log
-import com.uinnova.trainlive.data.SceneSwitch
-import com.uinnova.trainlive.data.TripStore
-import com.uinnova.trainlive.util.LiveTextParser
+import com.xiaoyu.trainlive.data.SceneSwitch
+import com.xiaoyu.trainlive.data.TripStore
+import com.xiaoyu.trainlive.util.LiveTextParser
 
 /**
  * 后台通知监听：抓 12306 / 智行 / 高铁管家推送的「开始检票」「晚点」等动态通知。

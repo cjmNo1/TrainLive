@@ -1,10 +1,10 @@
-package com.uinnova.trainlive.util
+package com.xiaoyu.trainlive.util
 
 import android.util.Log
-import com.uinnova.trainlive.data.Trip
-import com.uinnova.trainlive.data.TripKind
-import com.uinnova.trainlive.data.TripLiveState
-import com.uinnova.trainlive.data.TripStatus
+import com.xiaoyu.trainlive.data.Trip
+import com.xiaoyu.trainlive.data.TripKind
+import com.xiaoyu.trainlive.data.TripLiveState
+import com.xiaoyu.trainlive.data.TripStatus
 import java.util.Calendar
 
 /**

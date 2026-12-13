@@ -1,4 +1,4 @@
-package com.uinnova.trainlive
+package com.xiaoyu.trainlive
 
 import android.Manifest
 import android.app.AlertDialog
@@ -26,18 +26,18 @@ import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
-import com.uinnova.trainlive.capture.ScreenReaderService
-import com.uinnova.trainlive.capture.TripNotificationListener
-import com.uinnova.trainlive.data.CalendarRepository
-import com.uinnova.trainlive.data.SceneSwitch
-import com.uinnova.trainlive.data.Trip
-import com.uinnova.trainlive.data.TripKind
-import com.uinnova.trainlive.data.TripPrefs
-import com.uinnova.trainlive.data.TripStore
-import com.uinnova.trainlive.net.TrainSchedule
-import com.uinnova.trainlive.notification.LiveCapsule
-import com.uinnova.trainlive.scheduler.TripAlarmScheduler
-import com.uinnova.trainlive.util.TripParser
+import com.xiaoyu.trainlive.capture.ScreenReaderService
+import com.xiaoyu.trainlive.capture.TripNotificationListener
+import com.xiaoyu.trainlive.data.CalendarRepository
+import com.xiaoyu.trainlive.data.SceneSwitch
+import com.xiaoyu.trainlive.data.Trip
+import com.xiaoyu.trainlive.data.TripKind
+import com.xiaoyu.trainlive.data.TripPrefs
+import com.xiaoyu.trainlive.data.TripStore
+import com.xiaoyu.trainlive.net.TrainSchedule
+import com.xiaoyu.trainlive.notification.LiveCapsule
+import com.xiaoyu.trainlive.scheduler.TripAlarmScheduler
+import com.xiaoyu.trainlive.util.TripParser
 
 class MainActivity : AppCompatActivity() {
 

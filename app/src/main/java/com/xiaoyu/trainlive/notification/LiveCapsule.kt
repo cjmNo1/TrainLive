@@ -1,4 +1,4 @@
-package com.uinnova.trainlive.notification
+package com.xiaoyu.trainlive.notification
 
 import android.app.Notification
 import android.app.NotificationChannel
@@ -21,7 +21,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.content.getSystemService
 import androidx.core.graphics.ColorUtils
 import androidx.core.net.toUri
-import com.uinnova.trainlive.R
+import com.xiaoyu.trainlive.R
 import kotlin.math.ceil
 
 /**

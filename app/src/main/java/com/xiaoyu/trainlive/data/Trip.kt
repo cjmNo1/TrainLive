@@ -1,4 +1,4 @@
-package com.uinnova.trainlive.data
+package com.xiaoyu.trainlive.data
 
 /**
  * 一趟行程 / 一个实况事件。

@@ -1,10 +1,10 @@
-package com.uinnova.trainlive.scheduler
+package com.xiaoyu.trainlive.scheduler
 
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.util.Log
-import com.uinnova.trainlive.data.TripStore
+import com.xiaoyu.trainlive.data.TripStore
 
 /** 开机 / 时间变更 / 应用更新后，重排全部闹钟；若当前正处于窗口则立即启动服务 */
 class BootReceiver : BroadcastReceiver() {

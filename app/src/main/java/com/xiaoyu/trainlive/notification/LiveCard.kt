@@ -1,9 +1,9 @@
-package com.uinnova.trainlive.notification
+package com.xiaoyu.trainlive.notification
 
 /**
  * 实况卡片的一次「关键节点快照」。
  *
- * 与 [com.uinnova.trainlive.data.Trip] 解耦：Trip 是数据，LiveCard 是「这一刻要画什么」。
+ * 与 [com.xiaoyu.trainlive.data.Trip] 解耦：Trip 是数据，LiveCard 是「这一刻要画什么」。
  * LiveCapsule 只负责按这个结构渲染，不再关心状态机。
  *
  * 所有字段都是「关键节点才变」的静态值（不含逐秒倒计时），

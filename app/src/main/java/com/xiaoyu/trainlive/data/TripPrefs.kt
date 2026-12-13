@@ -1,4 +1,4 @@
-package com.uinnova.trainlive.data
+package com.xiaoyu.trainlive.data
 
 import android.content.Context
 import android.content.SharedPreferences

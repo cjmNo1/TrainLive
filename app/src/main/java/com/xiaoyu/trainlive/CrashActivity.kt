@@ -1,4 +1,4 @@
-package com.uinnova.trainlive
+package com.xiaoyu.trainlive
 
 import android.content.ClipData
 import android.content.ClipboardManager

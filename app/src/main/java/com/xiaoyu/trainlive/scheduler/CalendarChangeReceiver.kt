@@ -1,14 +1,14 @@
-package com.uinnova.trainlive.scheduler
+package com.xiaoyu.trainlive.scheduler
 
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.util.Log
-import com.uinnova.trainlive.data.TripStore
+import com.xiaoyu.trainlive.data.TripStore
 
 /**
  * 日历 / 行程变化时，重排闹钟。
- * 测试：adb shell am broadcast -a com.uinnova.trainlive.CALENDAR_CHANGED -n 包/.scheduler.CalendarChangeReceiver
+ * 测试：adb shell am broadcast -a com.xiaoyu.trainlive.CALENDAR_CHANGED -n 包/.scheduler.CalendarChangeReceiver
  */
 class CalendarChangeReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {

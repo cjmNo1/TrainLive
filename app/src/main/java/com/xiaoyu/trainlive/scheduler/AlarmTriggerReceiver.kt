@@ -1,10 +1,10 @@
-package com.uinnova.trainlive.scheduler
+package com.xiaoyu.trainlive.scheduler
 
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.util.Log
-import com.uinnova.trainlive.data.TripStore
+import com.xiaoyu.trainlive.data.TripStore
 
 /** 接收精确闹钟：到点唤醒服务，或到站后触发一次扫描 */
 class AlarmTriggerReceiver : BroadcastReceiver() {

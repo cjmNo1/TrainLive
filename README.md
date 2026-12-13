@@ -4,7 +4,7 @@
 > 精确闹钟唤醒 + 三源融合（日历 · 识屏 · 通知），自动生成带状态变色的实况胶囊。
 > 零 API Key、零 root、无广告，没有行程时完全不运行。
 
-![version](https://img.shields.io/badge/version-1.8.1-16181C)
+![version](https://img.shields.io/badge/version-1.9.0-16181C)
 ![platform](https://img.shields.io/badge/Android-8.0%2B-3DDC84)
 ![license](https://img.shields.io/badge/license-MIT-blue)
 
@@ -190,6 +190,7 @@ TrainLive 用系统公开能力把这套体验补回来：读你的行程 → �
 
 | 版本 | 内容 |
 |---|---|
+| 1.9.0 | **包名更换**：`com.uinnova.trainlive` → `com.xiaoyu.trainlive`，去掉公司名；换包名等于全新应用，旧版需手动卸载、权限需重新授予 |
 | 1.8.1 | 卡片「站名 + 时刻」左右同构：站名在前、时刻在后，两侧同字号，只让到达时刻加粗；锁屏通知正文改为「几点到达 · 一句旅途寄语」，按行程阶段稳定随机，不额外打扰 |
 | 1.8.0 | **联网补全到达时刻**：直连 12306 时刻表接口取沿途到发；上车后到达优先 —— 状态显示「运行中 · 17:03 到达」，胶囊显示「17:03 到」 |
 | 1.7.0 | **UI 升级**：实心状态胶囊 + 行程进度轨道 + 状态色图标块；状态色改用更鲜明的品牌色板；全新 App 图标（蓝渐变 · 白轨 · 自适应图标） |

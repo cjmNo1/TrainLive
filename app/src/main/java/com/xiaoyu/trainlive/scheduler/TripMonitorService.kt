@@ -1,4 +1,4 @@
-package com.uinnova.trainlive.scheduler
+package com.xiaoyu.trainlive.scheduler
 
 import android.app.Notification
 import android.app.NotificationChannel
@@ -13,17 +13,17 @@ import android.text.format.DateFormat
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.content.getSystemService
-import com.uinnova.trainlive.R
-import com.uinnova.trainlive.data.CalendarRepository
-import com.uinnova.trainlive.data.SceneSwitch
-import com.uinnova.trainlive.data.Trip
-import com.uinnova.trainlive.data.TripKind
-import com.uinnova.trainlive.data.TripPrefs
-import com.uinnova.trainlive.data.TripStatus
-import com.uinnova.trainlive.data.TripStore
-import com.uinnova.trainlive.notification.LiveCard
-import com.uinnova.trainlive.notification.LiveCapsule
-import com.uinnova.trainlive.net.TrainSchedule
+import com.xiaoyu.trainlive.R
+import com.xiaoyu.trainlive.data.CalendarRepository
+import com.xiaoyu.trainlive.data.SceneSwitch
+import com.xiaoyu.trainlive.data.Trip
+import com.xiaoyu.trainlive.data.TripKind
+import com.xiaoyu.trainlive.data.TripPrefs
+import com.xiaoyu.trainlive.data.TripStatus
+import com.xiaoyu.trainlive.data.TripStore
+import com.xiaoyu.trainlive.notification.LiveCard
+import com.xiaoyu.trainlive.notification.LiveCapsule
+import com.xiaoyu.trainlive.net.TrainSchedule
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
