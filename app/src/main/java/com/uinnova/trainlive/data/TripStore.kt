@@ -77,44 +77,79 @@ object TripStore {
     )
 
     /** 按场景与时间推断基础状态（无动态数据时的兜底） */
-    private fun inferStatus(trip: Trip, now: Long): TripStatus = when (trip.kind) {
-        TripKind.FLIGHT -> when {
-            trip.isArrived(now) -> TripStatus.ARRIVED
-            trip.isDeparted(now) -> TripStatus.TAKEOFF
-            else -> TripStatus.UPCOMING
+    private fun inferStatus(trip: Trip, now: Long): TripStatus {
+        val flight = trip.kind == TripKind.FLIGHT
+        // 1. 终态优先：已到站 / 已落地
+        if (trip.isArrived(now)) return if (flight) TripStatus.LANDED else TripStatus.ARRIVED
+        // 2. 已发车 / 已起飞
+        if (trip.isDeparted(now)) return if (flight) TripStatus.TAKEOFF else TripStatus.DEPARTED
+        // 3. 进入检票/登机窗口 —— 不依赖识屏也能自动推进，这是「开始检票没提醒」的兜底
+        return if (flight) {
+            when {
+                now >= trip.departAt - 40 * 60_000L -> TripStatus.BOARDING // 起飞前 40 分钟内 → 登机
+                now >= trip.departAt - 60 * 60_000L -> TripStatus.WAITING  // 起飞前 60 分钟内 → 候机
+                else -> TripStatus.UPCOMING
+            }
+        } else {
+            when {
+                // 高铁/动车普遍提前 15~20 分钟开始检票，取 20 分钟作为推断阈值
+                now >= trip.departAt - 20 * 60_000L -> TripStatus.CHECKING
+                now >= trip.departAt - 30 * 60_000L -> TripStatus.WAITING
+                else -> TripStatus.UPCOMING
+            }
         }
-        else -> when {
-            trip.isArrived(now) -> TripStatus.ARRIVED
-            trip.isDeparted(now) -> TripStatus.DEPARTED
-            now >= trip.departAt - 30 * 60_000L -> TripStatus.WAITING
-            else -> TripStatus.UPCOMING
-        }
+    }
+
+    /** 状态进度序号：越大越靠后，用于判断「时间推断是否可以推进旧动态状态」 */
+    private fun stage(status: TripStatus): Int = when (status) {
+        TripStatus.UPCOMING -> 0
+        TripStatus.WAITING -> 1
+        TripStatus.CHECKING, TripStatus.CHECKIN -> 2
+        TripStatus.SECURITY, TripStatus.BOARDING -> 3
+        TripStatus.DEPARTED, TripStatus.TAKEOFF -> 4
+        TripStatus.ARRIVED, TripStatus.LANDED, TripStatus.BAGGAGE -> 5
+        TripStatus.DELAYED, TripStatus.CANCELLED -> -1 // 特殊状态不参与推进比较
     }
 
     fun merge(trip: Trip, now: Long = System.currentTimeMillis()): MergedTrip {
         val live = getLiveState(trip.trainNo, now)
-        return if (live != null) {
-            MergedTrip(
-                trip = trip,
-                gate = live.gate.ifBlank { trip.gate },
-                seat = live.seat.ifBlank { trip.seat },
-                status = live.status,
-                delayMinutes = live.delayMinutes,
-                note = live.note,
-                fromSource = live.source,
-            )
-        } else {
+        val inferred = inferStatus(trip, now)
+        if (live == null) {
             // 无动态数据时，按场景 + 时间推断基础状态
-            val status = inferStatus(trip, now)
-            MergedTrip(
+            return MergedTrip(
                 trip = trip,
                 gate = trip.gate,
                 seat = trip.seat,
-                status = status,
+                status = inferred,
                 delayMinutes = 0,
                 note = "",
-                fromSource = "calendar",
+                fromSource = "time",
             )
         }
+        val flight = trip.kind == TripKind.FLIGHT
+        // 动态状态优先，但有两种例外：
+        //  a) 晚点：以「预计发车 +10 分钟」为界，超过才推进为已发车，避免晚点时被时间推断抢跑；
+        //  b) 旧动态停在「候车中」而时间已进入检票窗口 —— 用时间推断推进，否则永远不弹检票提醒。
+        val status = when (live.status) {
+            TripStatus.CANCELLED -> TripStatus.CANCELLED
+            TripStatus.DELAYED -> {
+                val expected = trip.departAt + live.delayMinutes * 60_000L
+                if (now > expected + 10 * 60_000L) {
+                    if (flight) TripStatus.TAKEOFF else TripStatus.DEPARTED
+                } else {
+                    TripStatus.DELAYED
+                }
+            }
+            else -> if (stage(inferred) > stage(live.status)) inferred else live.status
+        }
+        return MergedTrip(
+            trip = trip,
+            gate = live.gate.ifBlank { trip.gate },
+            seat = live.seat.ifBlank { trip.seat },
+            status = status,
+            delayMinutes = live.delayMinutes,
+            note = live.note,
+            fromSource = live.source,
+        )
     }
 }

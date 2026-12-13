@@ -158,11 +158,33 @@ class TripMonitorService : Service() {
             gate = merged.gate.ifBlank { trip.gate },
             gateLabel = if (flight) "登机口" else "检票口",
             statusLabel = statusLabel(trip, merged.status, merged.delayMinutes, merged.note),
+            statusShort = statusShort(merged.status, merged.delayMinutes, flight),
             timeText = hhmm(trip.departAt),
             statusColor = merged.status.color,
             isFlight = flight,
+            fromStation = trip.fromStation,
+            toStation = trip.toStation,
+            arriveTimeText = if (trip.arriveAt > 0) hhmm(trip.arriveAt) else "",
         )
     }
+
+    /** 状态短标签：卡片标题行右侧用，比 statusLabel 更克制 */
+    private fun statusShort(status: TripStatus, delayMinutes: Int, flight: Boolean): String =
+        when (status) {
+            TripStatus.CHECKING -> "正在检票"
+            TripStatus.BOARDING -> "正在登机"
+            TripStatus.CHECKIN -> "值机中"
+            TripStatus.SECURITY -> "已过安检"
+            TripStatus.DEPARTED -> "已发车"
+            TripStatus.TAKEOFF -> "已起飞"
+            TripStatus.ARRIVED -> if (flight) "已到达" else "已到站"
+            TripStatus.LANDED -> "已落地"
+            TripStatus.BAGGAGE -> "提取行李"
+            TripStatus.CANCELLED -> "已取消"
+            TripStatus.DELAYED -> if (delayMinutes > 0) "晚点${delayMinutes}分" else "延误"
+            TripStatus.WAITING -> if (flight) "候机中" else "候车中"
+            TripStatus.UPCOMING -> if (flight) "待起飞" else "待发车"
+        }
 
     /** 状态短标签：只在关键节点变化，驱动卡片颜色与文案 */
     private fun statusLabel(

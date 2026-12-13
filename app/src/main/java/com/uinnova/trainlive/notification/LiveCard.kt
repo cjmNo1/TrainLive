@@ -20,18 +20,27 @@ data class LiveCard(
     val gate: String = "",
     /** 检票口 / 登机口 的称谓 */
     val gateLabel: String = "检票口",
-    /** 状态短标签，如「正在检票 · 尽快进站」 */
+    /** 状态完整文案，如「正在检票 · 尽快进站」 */
     val statusLabel: String = "",
+    /** 状态短标签，如「正在检票」（卡片标题行用） */
+    val statusShort: String = "",
     /** 发车 / 起飞时刻，如「13:02」 */
     val timeText: String = "",
     /** 状态色（ARGB 字符串），驱动胶囊底色 */
     val statusColor: String = "#FF6D00",
     /** true=航班（卡片用飞机图标、登机口称谓），false=火车（火车图标、检票口） */
     val isFlight: Boolean = false,
+    /** 出发站 / 机场，如「唐山」 */
+    val fromStation: String = "",
+    /** 到达站 / 机场，如「天津」 */
+    val toStation: String = "",
+    /** 到达时刻，如「20:30」；为空则只显示出发时间 */
+    val arriveTimeText: String = "",
 ) {
     /** 内容签名：用于「只在关键节点 notify」的去重 */
     fun signature(): String =
-        "$trainNo|$route|$seat|$gate|$statusLabel|$timeText|$statusColor"
+        "$trainNo|$route|$seat|$gate|$statusLabel|$statusShort|$timeText|$statusColor|" +
+            "$fromStation|$toStation|$arriveTimeText"
 
     /** 折叠态单行文案：G2483 北京南→上海虹桥 · 13:02 */
     fun singleLine(): String = buildString {

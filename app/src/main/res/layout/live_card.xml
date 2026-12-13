@@ -1,18 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  展开卡片（AIOS 2 风格 · 两行紧凑版）
+  展开卡片（对齐 Flyme 官方实况的三区块布局）
 
-  高度问题：Flyme 给实况展开卡片的高度是固定的（约 90dp 以内），
-  之前排 3 行（状态 / 车次大字 / 座位）总高超出，座位行被裁掉。
-  现在压到 2 行，实际高度约 62dp，任何机型都能完整显示。
+  官方卡片的信息层级：车次标题 → 座位/检票口 → 起终站大字 + 时间。
+  这版按同样层级排，整体高度约 114dp（比原两行版高，信息更完整）。
 
   背景透明：Flyme 会把 RemoteViews 包进它自己的圆角材质容器，
   再叠一层深色圆角会出现「大圈套小圈」。文字/图标颜色随明暗自适应。
 
-  ┌──────────────────────────────────┐
-  │ [🚄] G2483  北京北 → 包头   13:02 │  场景图标 + 车次 + 区间 + 时刻
-  │      待发车      03车06B号  检票口3│  状态 + 座位 + 检票口
-  └──────────────────────────────────┘
+  ┌────────────────────────────────────┐
+  │ [🚄] G2483                   正在检票 │
+  │      12车019号           检票口 B6,B7 │
+  │ 唐山                    →       天津 │
+  │ 18:23                         20:30 │
+  └────────────────────────────────────┘
 -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/live_root"
@@ -21,11 +22,11 @@
     android:background="@android:color/transparent"
     android:orientation="vertical"
     android:paddingStart="14dp"
-    android:paddingTop="9dp"
+    android:paddingTop="10dp"
     android:paddingEnd="14dp"
-    android:paddingBottom="9dp">
+    android:paddingBottom="10dp">
 
-    <!-- 第一行：场景图标 + 车次 + 区间 + 时刻 -->
+    <!-- 一、标题行：场景图标 + 车次 + 状态 -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -34,8 +35,8 @@
 
         <ImageView
             android:id="@+id/live_icon"
-            android:layout_width="19dp"
-            android:layout_height="19dp"
+            android:layout_width="18dp"
+            android:layout_height="18dp"
             android:contentDescription="@null"
             android:scaleType="fitCenter"
             android:src="@drawable/ic_train_card" />
@@ -48,53 +49,39 @@
             android:ellipsize="end"
             android:maxLines="1"
             android:textColor="#FF16181C"
-            android:textSize="20sp"
+            android:textSize="18sp"
             android:textStyle="bold" />
 
         <TextView
-            android:id="@+id/live_route"
             android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="8dp"
-            android:layout_weight="1"
-            android:ellipsize="end"
-            android:maxLines="1"
-            android:textColor="#FF6B7078"
-            android:textSize="12sp" />
+            android:layout_height="1dp"
+            android:layout_weight="1" />
 
         <TextView
-            android:id="@+id/live_time"
+            android:id="@+id/live_status"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginStart="6dp"
+            android:layout_marginStart="8dp"
+            android:ellipsize="end"
             android:maxLines="1"
-            android:textColor="#FF8A8F98"
+            android:textColor="#FF2E7D32"
             android:textSize="12sp" />
     </LinearLayout>
 
-    <!-- 第二行：状态 + 座位 / 检票口 -->
+    <!-- 二、座位行：座位（左）+ 检票口/登机口（右） -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="5dp"
+        android:layout_marginTop="6dp"
         android:gravity="center_vertical"
         android:orientation="horizontal">
 
         <TextView
-            android:id="@+id/live_status"
+            android:id="@+id/live_seat"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:ellipsize="end"
-            android:maxLines="1"
-            android:textColor="#FF5A6068"
-            android:textSize="11sp" />
-
-        <TextView
-            android:id="@+id/live_seat"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="6dp"
             android:maxLines="1"
             android:textColor="#FF33363B"
             android:textSize="12sp" />
@@ -103,9 +90,83 @@
             android:id="@+id/live_gate"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginStart="10dp"
+            android:layout_marginStart="8dp"
             android:maxLines="1"
             android:textColor="#FF33363B"
             android:textSize="12sp" />
+    </LinearLayout>
+
+    <!-- 三、起终站行：出发站/时间 —— 到达站/时间 -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="9dp"
+        android:baselineAligned="false"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/live_from"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:textColor="#FF16181C"
+                android:textSize="16sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/live_depart_time"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:maxLines="1"
+                android:textColor="#FF6B7078"
+                android:textSize="12sp" />
+        </LinearLayout>
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="10dp"
+            android:layout_marginEnd="10dp"
+            android:text="→"
+            android:textColor="#FFB0B5BD"
+            android:textSize="15sp" />
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:gravity="end"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/live_to"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:gravity="end"
+                android:maxLines="1"
+                android:textColor="#FF16181C"
+                android:textSize="16sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/live_arrive_time"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:gravity="end"
+                android:maxLines="1"
+                android:textColor="#FF6B7078"
+                android:textSize="12sp" />
+        </LinearLayout>
     </LinearLayout>
 </LinearLayout>

@@ -17,6 +17,7 @@ import android.widget.RemoteViews
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import androidx.core.content.getSystemService
+import androidx.core.graphics.ColorUtils
 import androidx.core.net.toUri
 import com.uinnova.trainlive.R
 
@@ -124,32 +125,23 @@ class LiveCapsule(private val context: Context) {
         val night = isNightMode()
         val cPrimary = if (night) Color.WHITE else Color.parseColor("#FF16181C")
         val cSecondary = if (night) Color.parseColor("#FFB9BEC6") else Color.parseColor("#FF5A6068")
-        val cTertiary = if (night) Color.parseColor("#FF9AA0A8") else Color.parseColor("#FF8A8F98")
         val cMeta = if (night) Color.parseColor("#FFE8EAED") else Color.parseColor("#FF33363B")
 
         // 场景图标：火车 / 飞机。颜色由 live_icon_tint 资源随明暗自动切换。
         val iconRes = if (card.isFlight) R.drawable.ic_flight_card else R.drawable.ic_train_card
+        // 状态文字用状态色；深色卡片上偏暗的深绿/深红需要提亮，否则看不清
+        val statusColor = if (night) ColorUtils.blendARGB(rgb, Color.WHITE, 0.35f) else rgb
 
         // 展开卡片 = 自定义 RemoteViews，通过 notification.live.capsule.content.remote.view
-        // 交给 Flyme 渲染。只做排版、不画底，天然贴合系统卡片。
-        // 内容压成 2 行（约 62dp）：系统对展开区域高度有固定上限，行数多就会被裁。
+        // 交给 Flyme 渲染。布局对齐官方实况的三区块：标题行 / 座位检票口 / 起终站大字。
         val big = RemoteViews(context.packageName, R.layout.live_card).apply {
             setImageViewResource(R.id.live_icon, iconRes)
 
             setTextViewText(R.id.live_train, card.trainNo.ifBlank { "行程" })
             setTextColor(R.id.live_train, cPrimary)
 
-            setTextViewText(
-                R.id.live_route,
-                card.route.ifBlank { if (card.trainNo.isBlank()) "" else "行程进行中" },
-            )
-            setTextColor(R.id.live_route, cSecondary)
-
-            setTextViewText(R.id.live_time, card.timeText)
-            setTextColor(R.id.live_time, cTertiary)
-
-            setTextViewText(R.id.live_status, card.statusLabel)
-            setTextColor(R.id.live_status, cSecondary)
+            setTextViewText(R.id.live_status, card.statusShort.ifBlank { card.statusLabel })
+            setTextColor(R.id.live_status, statusColor)
 
             setTextViewText(R.id.live_seat, card.seat.ifBlank { "座位待确认" })
             setTextColor(R.id.live_seat, cMeta)
@@ -159,6 +151,18 @@ class LiveCapsule(private val context: Context) {
                 if (card.gate.isBlank()) "" else "${card.gateLabel} ${card.gate}",
             )
             setTextColor(R.id.live_gate, cMeta)
+
+            setTextViewText(R.id.live_from, card.fromStation.ifBlank { "—" })
+            setTextColor(R.id.live_from, cPrimary)
+
+            setTextViewText(R.id.live_depart_time, card.timeText)
+            setTextColor(R.id.live_depart_time, cSecondary)
+
+            setTextViewText(R.id.live_to, card.toStation.ifBlank { "—" })
+            setTextColor(R.id.live_to, cPrimary)
+
+            setTextViewText(R.id.live_arrive_time, card.arriveTimeText)
+            setTextColor(R.id.live_arrive_time, cSecondary)
         }
 
         // 折叠态：单行，同样带场景图标
