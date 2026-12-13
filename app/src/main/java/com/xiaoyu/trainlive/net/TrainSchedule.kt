@@ -1,6 +1,8 @@
 package com.xiaoyu.trainlive.net
 
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.util.Log
 import org.json.JSONObject
 import java.io.BufferedReader
@@ -65,6 +67,15 @@ object TrainSchedule {
         }
 
         // 2) 车次号 → 内部 train_no
+        //
+        // 联网前先看一眼有没有网：飞行模式、高铁进隧道时根本没信号，
+        // 硬发请求只会白等 8 秒连接超时（弱信号下还可能卡满 8+8 秒）。
+        // 这里直接返回 0，交给调用方的退避逻辑，卡片继续按已知信息渲染。
+        // 缓存命中在上面已经返回了，所以离线时「查过一次」的车次仍然可用。
+        if (!hasNetwork(context)) {
+            Log.d(TAG, "当前无网络，跳过时刻表查询 $code")
+            return 0L
+        }
         val inner = searchTrainNo(code, ymd) ?: run {
             Log.w(TAG, "查不到车次 $code（$ymd）")
             return 0L
@@ -92,6 +103,19 @@ object TrainSchedule {
     }
 
     private data class Stop(val name: String, val arrive: String, val depart: String)
+
+    /**
+     * 当前是否有可用网络。
+     *
+     * 取不到就当成「有网」（返回 true）：权限、ROM 差异、异常都不该把
+     * 正常查询挡掉 —— 真没网时后续请求自己会失败，代价只是多等一次超时。
+     */
+    private fun hasNetwork(context: Context): Boolean = runCatching {
+        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        val network = cm.activeNetwork ?: return@runCatching false
+        val caps = cm.getNetworkCapabilities(network) ?: return@runCatching false
+        caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+    }.getOrDefault(true)
 
     /** 站名比较：忽略「站」后缀与空格 */
     private fun sameStation(a: String, b: String): Boolean {

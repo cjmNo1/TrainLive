@@ -1,7 +1,5 @@
 package com.xiaoyu.trainlive.scheduler
 
-import android.app.Notification
-import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.Service
 import android.content.Context
@@ -11,7 +9,6 @@ import android.os.IBinder
 import android.os.PowerManager
 import android.text.format.DateFormat
 import android.util.Log
-import androidx.core.app.NotificationCompat
 import androidx.core.content.getSystemService
 import com.xiaoyu.trainlive.R
 import com.xiaoyu.trainlive.data.CalendarRepository
@@ -56,8 +53,6 @@ class TripMonitorService : Service() {
 
     companion object {
         private const val TAG = "TripMonitor"
-        private const val FG_CHANNEL_ID = "trip_monitor_fg"
-        private const val FG_NOTIFICATION_ID = 4001
         private const val TICK_MS = 10_000L
         private const val MAX_IDLE_TICKS = 6 // 连续 6 次（1 分钟）无行程就自停，容错闹钟抖动
         /** 连续 3 次（30 秒）都查不到行程才撤胶囊，避免 provider 抖动导致实况闪断 */
@@ -102,8 +97,10 @@ class TripMonitorService : Service() {
         TripStore.init(applicationContext)
         capsule = LiveCapsule(this)
         repo = CalendarRepository(this)
-        createFgChannel()
-        startForeground(FG_NOTIFICATION_ID, buildFgNotification())
+        // 前台服务必须有一条通知，这里直接借用实况的通知位（3001）：
+        // 卡片还没出来时挂静音占位版，[LiveCapsule.show] 之后用同一个 id
+        // 覆盖成实况卡，通知栏始终只有一条。
+        startForeground(LiveCapsule.NOTIFICATION_ID, capsule.quiet())
         acquireWakeLock()
         Log.d(TAG, "限时服务启动（窗口内刷新，结束自停）")
     }
@@ -183,8 +180,10 @@ class TripMonitorService : Service() {
         val now = System.currentTimeMillis()
         val arriveEff = effectiveArrive(trip, merged)
         val dynamicDone = merged.status.isFinished && merged.fromSource != "time"
+        // 没有可用到达时刻时，交给 Trip.tailMs()（6 小时）兜底，
+        // 而不是这里再写死一个数：以前是 2 小时，跨省车次会人还在车上就撤卡。
         val doneAt = if (arriveEff > 0) arriveEff + CLOCK_DONE_MS
-                     else trip.departAt + 2 * 60 * 60_000L
+                     else trip.departAt + trip.tailMs()
         val done = dynamicDone || now >= doneAt
         val shouldCancel = merged.status == TripStatus.CANCELLED ||
             (done && now >= doneAt + DONE_TAIL_MS)
@@ -326,7 +325,12 @@ class TripMonitorService : Service() {
         // 到达前 5 分钟起算「即将到站」：这段时间人还在车上，显示「已发车·途中」
         // 会让人觉得状态没跟上，但也不能直接判「已到站」。
         // 上界到「到点 + 5 分钟」为止 —— 以前给到 +30 分钟，于是 17:14 还在「即将到站」。
-        val nearing = merged.status == TripStatus.DEPARTED && arriveEff > 0 &&
+        //
+        // 必须同时认 DEPARTED（火车）和 TAKEOFF（航班）：之前只判了 DEPARTED，
+        // 而航班推断出来的是 TAKEOFF，于是「即将降落」这个分支永远走不到 ——
+        // 真机上距落地 3 分钟，标签还停在灰色的「飞行中」，落地后直接跳「已到达」。
+        val inTransit = merged.status == TripStatus.DEPARTED || merged.status == TripStatus.TAKEOFF
+        val nearing = inTransit && arriveEff > 0 &&
             now >= arriveEff - 5 * 60_000L &&
             now < arriveEff + CLOCK_DONE_MS
         // 过了到点（+5 分钟容差）就认「已到站」，卡片收尾阶段也要说人话
@@ -362,10 +366,21 @@ class TripMonitorService : Service() {
             fromStation = trip.fromStation,
             toStation = trip.toStation,
             // 到达时间解析不到时显示「—」：日历事件常被写成 1 小时占位，
-            // 与其显示一个错的时刻（13:02 发车却写 14:02 到），不如明确表示未知
-            arriveTimeText = if (trip.arriveAt > 0) hhmm(trip.arriveAt) else "—",
+            // 与其显示一个错的时刻（13:02 发车却写 14:02 到），不如明确表示未知。
+            //
+            // 这里必须用 arriveEff（计划 + 晚点）而不是 trip.arriveAt：
+            // 之前卡片上的到达时刻写计划值，而状态判定和轨道进度用含晚点的时间，
+            // 同一张卡上出现两套时间基准 —— 晚点 30 分时卡片写「19:16 到达」、
+            // 状态却是「运行中」，用户看着到点时间过了卡还没动静。
+            arriveTimeText = when {
+                arriveEff > 0 -> hhmm(arriveEff)
+                // 到达时刻早于发车 = 数据不可用（日历 1 小时占位没解析出结果），
+                // 显示一个过去的时刻比显示「—」更容易误导
+                trip.arriveAt > trip.departAt -> hhmm(trip.arriveAt)
+                else -> "—"
+            },
             progress = progressOf(trip, merged.status, arriveEff, done, now),
-            trailing = if (done) "" else trailingText(trip, merged, now),
+            trailing = if (done) "" else trailingText(trip, merged, arriveEff, now),
         )
     }
 
@@ -380,22 +395,31 @@ class TripMonitorService : Service() {
      * 签名变化会触发一次刷新，弹出通知却什么信息都没有。
      *
      * 现在全程都有数，粒度按「就近」取整：一小时以上 15 分钟一档，
-     * 一小时内 5 分钟一档，误差都在一档之内；三分钟内交给状态里的
-     * 「即将到站」。这样既不会差出十几分钟，也不会每个轮询周期都改一次文案。
+     * 一小时内 5 分钟一档，误差都在一档之内；五分钟内按真实分钟数报
+     * （「还有 3 分钟」），既不留空也不虚报。
      */
-    private fun trailingText(trip: Trip, merged: TripStore.MergedTrip, now: Long): String {
+    private fun trailingText(
+        trip: Trip,
+        merged: TripStore.MergedTrip,
+        arriveEff: Long,
+        now: Long,
+    ): String {
         val departed = now >= trip.departAt
         if (!departed) {
             return if (merged.gate.isBlank()) "" else "${if (isFlight(trip)) "登机口" else "检票口"} ${merged.gate}"
         }
         if (merged.status.isFinished) return ""
-        if (trip.arriveAt <= trip.departAt) return ""
-        val left = trip.arriveAt - now
+        // 用 arriveEff（含晚点）而不是计划的 trip.arriveAt：否则晚点 30 分时
+        // 卡片会把「还有 1 小时 15 分」写死成计划值，到点也清不干净。
+        if (arriveEff <= 0 || arriveEff <= trip.departAt) return ""
+        val left = arriveEff - now
         if (left <= 0) return ""
         val minutes = (left / 60_000L).toInt()
-        // 五分钟内不再报数：状态行这时已经是「即将到站」，两个地方抢着说会重复，
-        // 而且 3 分钟被就近成「5 分钟」反而显得没到就骗人
-        if (minutes <= 5) return ""
+        // 五分钟内按真实分钟报数，不要留空。
+        // 留空的那一刻右上角会空出一块，看起来像渲染缺了一块；而状态行已经是
+        // 「即将到站」，这里补一句确切分钟数正好。
+        // 不足一分钟时向上取成 1，避免出现「还有 0 分钟」。
+        if (minutes <= 5) return "还有 ${minutes.coerceAtLeast(1)} 分钟"
         val step = if (minutes >= 60) 15 else 5
         // 一小时内先就近到 5 分钟，但别让 58 分被就近成「1 小时」
         val q = if (minutes < 60) {
@@ -403,11 +427,15 @@ class TripMonitorService : Service() {
         } else {
             ((minutes + step / 2) / step) * step
         }
-        return when {
+        val remain = when {
             q < 60 -> "还有 $q 分钟"
             q % 60 == 0 -> "还有 ${q / 60} 小时"
             else -> "还有 ${q / 60} 小时 ${q % 60} 分"
         }
+        // 晚点信息在发车后没有别的地方承载（状态标签已经推成「运行中」），
+        // 挂在剩余时长前面，让人知道这个「还有多久」是已经算过晚点的。
+        val delay = merged.delayMinutes
+        return if (delay > 0) "晚点 $delay 分 · $remain" else remain
     }
 
     /**
@@ -507,26 +535,6 @@ class TripMonitorService : Service() {
         )?.apply { acquire(10 * 60 * 1000L) } // 窗口最长 10 分钟持有，超时自动释放兜底
     }
 
-    private fun createFgChannel() {
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
-            nm().createNotificationChannel(
-                NotificationChannel(
-                    FG_CHANNEL_ID,
-                    getString(R.string.channel_foreground_name),
-                    NotificationManager.IMPORTANCE_LOW,
-                ).apply { description = getString(R.string.channel_foreground_desc) },
-            )
-        }
-    }
-
-    private fun buildFgNotification(): Notification =
-        NotificationCompat.Builder(this, FG_CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_stat_train)
-            .setContentTitle("行程实况运行中")
-            .setContentText("行程窗口内显示车次、座位与状态，结束后自动停止")
-            .setOngoing(true)
-            .build()
-
     private fun nm(): NotificationManager = getSystemService<NotificationManager>()!!
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -534,7 +542,7 @@ class TripMonitorService : Service() {
     override fun onDestroy() {
         job.cancel()
         wakeLock?.let { if (it.isHeld) it.release() }
-        capsule.cancel()
+        capsule.remove()
         Log.d(TAG, "服务销毁，WakeLock 已释放")
         super.onDestroy()
     }

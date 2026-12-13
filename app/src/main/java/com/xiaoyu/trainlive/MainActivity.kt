@@ -160,12 +160,17 @@ class MainActivity : AppCompatActivity() {
             tripText.text = t.stackTraceToString().take(1500)
             return
         }
+        // 先刷新状态，才能拿到「下次闹钟」的真实值再决定说什么。
+        // 之前无论有没有排上闹钟都弹「已设置」，而同一屏的「下次闹钟」写着
+        // 「未设置」—— 票已过期时就是这样，用户看到的是一句假话。
+        refreshStatus()
         if (!TripAlarmScheduler.canScheduleExact(this)) {
             Toast.makeText(this, "请先授权精确闹钟，否则无法准时唤醒", Toast.LENGTH_LONG).show()
-        } else {
+        } else if (TripPrefs.getNextAlarmAt(this) > 0) {
             Toast.makeText(this, "已设置，发车前 2 小时自动显示实况", Toast.LENGTH_LONG).show()
+        } else {
+            Toast.makeText(this, "暂时没有待提醒的行程，有票后会自动排上", Toast.LENGTH_LONG).show()
         }
-        refreshStatus()
     }
 
     override fun onRequestPermissionsResult(

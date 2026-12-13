@@ -49,7 +49,19 @@ class LiveCapsule(private val context: Context) {
         private const val CHANNEL_ID = "trip_live_channel"
         /** 非 Flyme 机型的常驻渠道：低优先级，常驻可见但不响不弹 */
         private const val QUIET_CHANNEL_ID = "trip_live_quiet"
-        private const val NOTIFICATION_ID = 3001
+
+        /**
+         * 实况通知的 id，**同时也是前台服务的通知 id**。
+         *
+         * 以前前台服务用自己的 4001、实况用 3001，于是通知栏和锁屏上永远并排
+         * 两条：一条实况卡，一条「行程实况运行中」的说明文字。真机上看着就是
+         * 同一件事提醒两遍。
+         *
+         * Android 要求前台服务必须挂一条通知，绕不开；那就让这条通知**就是**
+         * 实况本身 —— 服务用本 id 起前台，[show] 用同一个 id 反复 notify 覆盖，
+         * 卡片不在时退回 [quiet] 的占位版。
+         */
+        const val NOTIFICATION_ID = 3001
     }
 
     init {
@@ -182,6 +194,7 @@ class LiveCapsule(private val context: Context) {
         val blessing = Blessing.of(
             card.progress,
             "${card.trainNo}|${card.statusShort}|${card.progress / 10}",
+            card.isFlight,
         )
 
         // 展开卡片 = 自定义 RemoteViews，通过 notification.live.capsule.content.remote.view
@@ -217,6 +230,11 @@ class LiveCapsule(private val context: Context) {
             setTextViewText(R.id.live_depart_time, card.timeText)
             setTextColor(R.id.live_depart_time, cSecondary)
 
+            // 方向提示：两侧站名都是粗体黑字，平铺在一起时第一眼要靠字重去猜方向，
+            // 加一个弱化的箭头，视线就能顺着「出发 → 到达」走。
+            setTextViewText(R.id.live_arrow, "→")
+            setTextColor(R.id.live_arrow, cSecondary)
+
             setTextViewText(R.id.live_to, card.toStation.ifBlank { "—" })
             setTextColor(R.id.live_to, cPrimary)
 
@@ -238,17 +256,16 @@ class LiveCapsule(private val context: Context) {
             setTextColor(R.id.live_small_text, cPrimary)
         }
 
-        // 胶囊上的滚动文字：车次 + 时刻，尽量短。
-        // 上车后换成「几点到」—— 人在车上只关心这个。
-        val showArrival = card.progress > 0 && card.arriveTimeText.isNotBlank()
-        val capsuleText = buildString {
-            append(card.trainNo.ifBlank { "行程" })
-            if (showArrival) {
-                append(" ").append(card.arriveTimeText).append(" 到")
-            } else if (card.timeText.isNotBlank()) {
-                append(" ").append(card.timeText)
-            }
-        }
+        // 胶囊文字：只放车次。
+        //
+        // Flyme 的状态栏胶囊是**定宽**的（魅族 22 / Flyme 12.7 实测 76dp × 22dp，
+        // 扣掉左侧图标后只剩约 6 个窄字符的位置），而且不会替我们加省略号 ——
+        // 超出的部分直接被右边缘切掉。
+        //
+        // 之前拼的是「车次 + 时刻」（G9999 19:32，11 个字符），真机上稳定显示成
+        // 「G9999 19」，半截数字比不显示更难看。时刻信息在展开卡片和锁屏正文里都有，
+        // 胶囊只承担两件事：哪趟车、什么状态（靠底色表达）。
+        val capsuleText = card.trainNo.ifBlank { "行程" }
 
         val capsuleBundle = Bundle().apply {
             putInt("notification.live.capsuleStatus", 1) // 1=进行中, 2=结束
@@ -284,8 +301,11 @@ class LiveCapsule(private val context: Context) {
         // 锁屏正文：到达/发车时刻 + 一句旅途寄语。
         // 人坐在车上只想知道「几点到」，路线卡片里有，锁屏这一行留给心情。
         val bodyText = buildString {
+            // 「—」是「到达时刻未知」的占位，直接拼成「— 到达」读着别扭，
+            // 这种情况退回到发车时刻，信息量一样、句子也通顺
+            val hasArrival = card.arriveTimeText.isNotBlank() && card.arriveTimeText != "—"
             val clock = when {
-                card.arriveTimeText.isNotBlank() -> "${card.arriveTimeText} 到达"
+                hasArrival -> "${card.arriveTimeText} 到达"
                 card.timeText.isNotBlank() -> "${card.timeText} 发车"
                 else -> card.route
             }
@@ -332,7 +352,8 @@ class LiveCapsule(private val context: Context) {
      */
     private fun showFallback(card: LiveCard, silent: Boolean) {
         val status = fallbackStatus(card)
-        val arrive = card.arriveTimeText
+        // 「—」是「到达时刻未知」，别让它拼进「— 到达」
+        val arrive = card.arriveTimeText.let { if (it == "—") "" else it }
         val title = "${card.trainNo.ifBlank { "行程" }}　$status"
 
         val detail = buildString {
@@ -349,6 +370,7 @@ class LiveCapsule(private val context: Context) {
             val blessing = Blessing.of(
                 card.progress,
                 "${card.trainNo}|${card.statusShort}|${card.progress / 10}",
+                card.isFlight,
             )
             if (isNotEmpty()) append("　·　")
             append(blessing)
@@ -502,7 +524,32 @@ class LiveCapsule(private val context: Context) {
         return bmp
     }
 
+    /**
+     * 前台服务的占位通知：服务活着但没有卡片可显示时用这条顶着。
+     *
+     * 走静音渠道，不响不弹，文案只说「已开启」，不要写成又一条提醒。
+     */
+    fun quiet(): Notification =
+        NotificationCompat.Builder(context, QUIET_CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_stat_train)
+            .setContentTitle("行程提醒已开启")
+            .setContentText("进入行程窗口后自动显示实况")
+            .setShowWhen(false)
+            .setOngoing(true)
+            .setSilent(true)
+            .build()
+
     fun cancel() {
+        // 不能直接 nm.cancel：这个 id 同时承担前台服务通知，服务还在跑的时候
+        // 把它撤掉，系统会补一条「应用正在运行」的兜底通知，反而更吵。
+        // 这里退回占位版；真正的移除交给服务销毁时的 [remove]。
+        nm.notify(NOTIFICATION_ID, quiet())
+        lastSignature = null
+        lastKeySignature = null
+    }
+
+    /** 服务真正销毁时调用：彻底移除通知 */
+    fun remove() {
         nm.cancel(NOTIFICATION_ID)
         lastSignature = null
         lastKeySignature = null

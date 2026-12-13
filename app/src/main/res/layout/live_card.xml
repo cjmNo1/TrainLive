@@ -151,6 +151,20 @@
                 android:textSize="14sp" />
         </LinearLayout>
 
+        <!-- 方向箭头：两侧站名同为粗体，中间没有连接符时方向要靠猜。
+             弱化成 13sp 次要色，只做视线引导，不抢站名的信息位。 -->
+        <TextView
+            android:id="@+id/live_arrow"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="6dp"
+            android:layout_marginEnd="6dp"
+            android:includeFontPadding="false"
+            android:maxLines="1"
+            android:text="→"
+            android:textColor="#FF6B7078"
+            android:textSize="13sp" />
+
         <!-- 到达侧：包头 17:03（结构与出发侧一致，整体靠右，时刻加粗） -->
         <LinearLayout
             android:layout_width="0dp"
