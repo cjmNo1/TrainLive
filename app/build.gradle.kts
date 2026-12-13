@@ -11,8 +11,8 @@ android {
         applicationId = "com.xiaoyu.trainlive"
         minSdk = 26
         targetSdk = 35
-        versionCode = 29
-        versionName = "1.11.1"
+        versionCode = 31
+        versionName = "1.12.1"
     }
 
     buildTypes {

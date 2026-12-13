@@ -77,6 +77,11 @@ class MainActivity : AppCompatActivity() {
     /** 正在联网查时刻表，避免重入 */
     private var syncing = false
 
+    /** 品牌主色（智行蓝），与实况卡片、主按钮同色；App 内不再跟随行程状态变化 */
+    private val ACCENT = Color.parseColor("#FF2E7BF6")
+    /** 色块的渐变终点：亮一档，和实况卡标题方块同一套画法 */
+    private val ACCENT_LIGHT = Color.parseColor("#FF5A9BFB")
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
@@ -275,8 +280,13 @@ class MainActivity : AppCompatActivity() {
 
         val merged = TripStore.merge(trip)
         val flight = trip.kind == TripKind.FLIGHT
-        val color = runCatching { Color.parseColor(merged.status.color) }
-            .getOrDefault(Color.parseColor("#FF8A3D"))
+        // App 里不跟状态换色（v1.12.1）。
+        //
+        // 通知卡片早就把这个毛病改掉了，首页大卡却还在按状态跳色：同一趟车
+        // 刷新两次，色块从橙变蓝再变绿，看着像换了个应用；而且每次抬眼都得
+        // 重新认一遍「这个色 = 现在什么阶段」。这里和卡片保持同一套分工 ——
+        // 颜色只做品牌，状态交给胶囊里那两个字说。
+        val color = ACCENT
         val d = resources.displayMetrics.density
         val arrEff = if (trip.arriveAt > trip.departAt) trip.arriveAt else 0L
 
@@ -286,10 +296,12 @@ class MainActivity : AppCompatActivity() {
 
         heroTile.setImageResource(if (flight) R.drawable.ic_flight_card else R.drawable.ic_train_card)
         heroTile.imageTintList = ColorStateList.valueOf(Color.WHITE)
-        heroTile.background = GradientDrawable().apply {
+        heroTile.background = GradientDrawable(
+            GradientDrawable.Orientation.TL_BR,
+            intArrayOf(ACCENT_LIGHT, ACCENT),
+        ).apply {
             shape = GradientDrawable.RECTANGLE
             cornerRadius = 11 * d
-            setColor(color)
         }
 
         // 与实况卡同一套措辞：状态机里叫「已发车」，卡片和胶囊上写「运行中」，
@@ -301,10 +313,8 @@ class MainActivity : AppCompatActivity() {
             else -> merged.status.label
         }
         heroStatus.background = pill(color)
-        // 与胶囊同一套判断：中等亮度底色配深墨字，深色底配白字
-        heroStatus.setTextColor(
-            if (ColorUtils.calculateLuminance(color) > 0.36) Color.parseColor("#FF10131A") else Color.WHITE,
-        )
+        // 底色固定是主色，白字永远压得住（4.0:1），不必再按亮度算
+        heroStatus.setTextColor(Color.WHITE)
 
         heroSeat.text = buildList {
             if (trip.seat.isNotBlank()) add(trip.seat)
@@ -514,14 +524,19 @@ class MainActivity : AppCompatActivity() {
         val timeLabel = if (flight) "起飞" else "发车"
         val arriveLabel = "到达"
 
-        // 行首加一枚状态色圆点：一屏好几趟车时，靠颜色就能分出哪趟在进行中
+        // 行首圆点同样只做品牌色（v1.12.1），状态改由浓淡表达：
+        // 进行中的实心、已结束的淡到 25%。一屏好几趟车时照样分得出，
+        // 但不会出现「六种颜色在列表里跳」的局面。
         val dotStart = sb.length
         sb.append("● ")
-        runCatching { Color.parseColor(merged.status.color) }.getOrNull()?.let { c ->
-            sb.setSpan(
-                ForegroundColorSpan(c), dotStart, sb.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE,
-            )
+        val dotColor = if (merged.status.isFinished) {
+            ColorUtils.setAlphaComponent(ACCENT, 60)
+        } else {
+            ACCENT
         }
+        sb.setSpan(
+            ForegroundColorSpan(dotColor), dotStart, sb.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE,
+        )
         sb.append(t.trainNo)
         if (t.fromStation.isNotBlank() && t.toStation.isNotBlank()) {
             sb.append("　").append(t.fromStation).append(" → ").append(t.toStation)

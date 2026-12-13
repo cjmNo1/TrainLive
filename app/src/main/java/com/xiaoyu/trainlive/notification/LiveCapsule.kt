@@ -165,8 +165,14 @@ class LiveCapsule(private val context: Context) {
         }
     }
 
-    /** 卡片主色（品牌靛紫），与「运行中」状态同色，也是进度条的默认色 */
-    private val ACCENT = Color.parseColor("#FF6C5CE7")
+    /**
+     * 卡片主色（智行蓝），与「运行中」状态同色，也是进度条的默认色。
+     *
+     * v1.12：靛紫 → 智行蓝。紫在浅蓝灰的通知底上偏「潮牌」，和车票这件事
+     * 本来没什么关系；智行那颗正蓝更像一张票该有的颜色 —— 冷静、可信、
+     * 白字压得住（对比 4.0:1），也不会和橙色的「待发车」抢眼。
+     */
+    private val ACCENT = Color.parseColor("#FF2E7BF6")
 
     private fun showFlyme(card: LiveCard, silent: Boolean) {
         val rgb = Color.parseColor(card.statusColor)
@@ -190,7 +196,7 @@ class LiveCapsule(private val context: Context) {
         //
         // 一张卡可能在锁屏上待几小时，底色跟着状态一路从橙变紫再变绿，看着像
         // 换了个应用；而且每次刷新都要重新认一遍「这张卡是什么色 = 现在什么状态」，
-        // 反而增加认知负担。所以卡片统一用品牌靛紫，和进度条同色（也就是「在路上」
+        // 反而增加认知负担。所以卡片统一用品牌蓝，和进度条同色（也就是「在路上」
         // 那一档），只有两处小面积元素承担状态表达：
         //   1. 状态胶囊的底色（下面 pillColor）
         //   2. 胶囊里的文字颜色（textOn 按底色取深/浅）
