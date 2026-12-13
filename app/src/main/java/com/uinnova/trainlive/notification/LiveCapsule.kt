@@ -16,6 +16,7 @@ import android.graphics.drawable.Icon
 import android.os.Build
 import android.os.Bundle
 import android.util.Log
+import android.util.TypedValue
 import android.widget.RemoteViews
 import androidx.core.content.ContextCompat
 import androidx.core.content.getSystemService
@@ -187,11 +188,9 @@ class LiveCapsule(private val context: Context) {
             setTextViewText(R.id.live_seat, card.seat.ifBlank { "座位待确认" })
             setTextColor(R.id.live_seat, cMeta)
 
-            setTextViewText(
-                R.id.live_gate,
-                if (card.gate.isBlank()) "" else "${card.gateLabel} ${card.gate}",
-            )
-            setTextColor(R.id.live_gate, cMeta)
+            // 座位行右侧：未发车是检票口，上车后换成剩余时间
+            setTextViewText(R.id.live_trailing, card.trailing)
+            setTextColor(R.id.live_trailing, cMeta)
 
             setTextViewText(R.id.live_from, card.fromStation.ifBlank { "—" })
             setTextColor(R.id.live_from, cPrimary)
@@ -202,10 +201,24 @@ class LiveCapsule(private val context: Context) {
             setTextViewText(R.id.live_to, card.toStation.ifBlank { "—" })
             setTextColor(R.id.live_to, cPrimary)
 
-            setTextViewText(R.id.live_arrive_time, card.arriveTimeText)
-            setTextColor(R.id.live_arrive_time, cSecondary)
+            setTextViewText(R.id.live_arrive_time, card.arriveTimeText.ifBlank { "—" })
+            setTextColor(R.id.live_arrive_time, cPrimary)
 
-            // 行程轨道：起点实心点跟状态色，行进段按 progress 填充
+            // 上车后「几点到」才是主角：到达时刻放大、发车时刻缩小。
+            // 用字号而不是颜色做层级 —— Flyme 会覆盖 setTextColor，字号不受影响。
+            val running = card.trailing.startsWith("还有") || card.progress in 1..99
+            setTextViewTextSize(
+                R.id.live_arrive_time,
+                TypedValue.COMPLEX_UNIT_SP,
+                if (running) 17f else 14f,
+            )
+            setTextViewTextSize(
+                R.id.live_depart_time,
+                TypedValue.COMPLEX_UNIT_SP,
+                if (running) 11f else 13f,
+            )
+
+            // 行程轨道：整宽细条，状态色按 progress 填充
             setImageViewBitmap(R.id.live_track, renderTrack(pillColor, card.progress))
         }
 
@@ -216,10 +229,16 @@ class LiveCapsule(private val context: Context) {
             setTextColor(R.id.live_small_text, cPrimary)
         }
 
-        // 胶囊上的滚动文字：车次 + 时刻，尽量短
+        // 胶囊上的滚动文字：车次 + 时刻，尽量短。
+        // 上车后换成「几点到」—— 人在车上只关心这个。
+        val showArrival = card.progress > 0 && card.arriveTimeText.isNotBlank()
         val capsuleText = buildString {
             append(card.trainNo.ifBlank { "行程" })
-            if (card.timeText.isNotBlank()) append(" ").append(card.timeText)
+            if (showArrival) {
+                append(" ").append(card.arriveTimeText).append(" 到")
+            } else if (card.timeText.isNotBlank()) {
+                append(" ").append(card.timeText)
+            }
         }
 
         val capsuleBundle = Bundle().apply {

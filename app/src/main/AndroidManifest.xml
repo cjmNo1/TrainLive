@@ -5,6 +5,9 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Flyme 实况通知开关读取权限 -->
     <uses-permission android:name="flyme.permission.READ_NOTIFICATION_LIVE_STATE" />
+    <!-- 联网查询 12306 时刻表（补真实到达时刻），失败即回落本地数据 -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- 读取系统日历（订票 App「添加到日历」写入的行程） -->
     <uses-permission android:name="android.permission.READ_CALENDAR" />
     <!-- 开机自启 -->

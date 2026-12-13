@@ -23,11 +23,13 @@ import com.uinnova.trainlive.data.TripStatus
 import com.uinnova.trainlive.data.TripStore
 import com.uinnova.trainlive.notification.LiveCard
 import com.uinnova.trainlive.notification.LiveCapsule
+import com.uinnova.trainlive.net.TrainSchedule
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 
 /**
@@ -45,6 +47,8 @@ class TripMonitorService : Service() {
     private lateinit var repo: CalendarRepository
     private var wakeLock: PowerManager.WakeLock? = null
     private var idleTicks = 0
+    /** 正在查时刻表的行程（车次@发车），避免每个 tick 重复发请求 */
+    private val fetchRequested = mutableSetOf<String>()
     /** 刷新循环只允许起一个：闹钟、MainActivity、日历变化都会 startService，重复起会叠出多个 10s 循环 */
     private var loopStarted = false
 
@@ -139,6 +143,9 @@ class TripMonitorService : Service() {
             return false
         }
 
+        // 到达时刻还缺（日历里只有 1 小时占位）：后台去 12306 时刻表查一次
+        ensureArrival(trip)
+
         val merged = TripStore.merge(trip)
         val card = buildCard(trip, merged)
 
@@ -215,6 +222,39 @@ class TripMonitorService : Service() {
     private fun isFlight(trip: Trip): Boolean =
         FLIGHT_NO.matches(trip.trainNo) || trip.kind == TripKind.FLIGHT
 
+    /**
+     * 到达时刻缺失时，去 12306 官方时刻表查一次（只查火车）。
+     *
+     * 查到的值写进 TripPrefs.arrive_auto，之后 [TripStore.withOverride] 会自动贴上，
+     * 闹钟窗口、收尾时间、「即将到站」判断全部跟着变准。
+     * 同一趟车一次运行内只查一次，失败则允许 10 秒后重试。
+     */
+    private fun ensureArrival(trip: Trip) {
+        if (trip.kind != TripKind.TRAIN || trip.arriveAt > 0L) return
+        val key = "${trip.trainNo}@${trip.departAt}"
+        synchronized(fetchRequested) {
+            if (!fetchRequested.add(key)) return
+        }
+        scope.launch {
+            val t = withContext(Dispatchers.IO) {
+                TrainSchedule.lookupArrival(
+                    this@TripMonitorService,
+                    trip.trainNo,
+                    trip.toStation,
+                    trip.departAt,
+                )
+            }
+            if (t > 0L) {
+                TripPrefs.setArriveAuto(trip, t, this@TripMonitorService)
+                Log.d(TAG, "查到到达时刻：${trip.trainNo} ${trip.toStation} ${hhmm(t)}")
+                TripAlarmScheduler.rescheduleAll(this@TripMonitorService)
+                tick() // 立刻按真实到达时刻重画一次（含进度条与剩余时间）
+            } else {
+                synchronized(fetchRequested) { fetchRequested.remove(key) }
+            }
+        }
+    }
+
     /** 把一趟行程 + 融合状态，装成卡片快照 */
     private fun buildCard(trip: Trip, merged: TripStore.MergedTrip): LiveCard {
         val flight = isFlight(trip)
@@ -255,8 +295,31 @@ class TripMonitorService : Service() {
             // 到达时间解析不到时显示「—」：日历事件常被写成 1 小时占位，
             // 与其显示一个错的时刻（13:02 发车却写 14:02 到），不如明确表示未知
             arriveTimeText = if (trip.arriveAt > 0) hhmm(trip.arriveAt) else "—",
-            progress = if (nearing) 85 else progressOf(merged.status),
+            progress = if (nearing) 92 else progressOf(merged.status, trip, now),
+            trailing = trailingText(trip, merged, now),
         )
+    }
+
+    /**
+     * 座位行右侧文案。
+     *
+     * 未发车：检票口（此刻唯一想知道的是去哪个口）。
+     * 上车后：检票口已无用，换成「还有几小时」——但**按小时取整**，
+     * 一天只变几次，不会每个周期都改内容、把通知刷成弹窗。
+     */
+    private fun trailingText(trip: Trip, merged: TripStore.MergedTrip, now: Long): String {
+        val departed = now >= trip.departAt
+        if (!departed) {
+            return if (merged.gate.isBlank()) "" else "${if (isFlight(trip)) "登机口" else "检票口"} ${merged.gate}"
+        }
+        if (merged.status.isFinished) return ""
+        if (trip.arriveAt <= trip.departAt) return ""
+        val left = trip.arriveAt - now
+        return when {
+            left <= 30 * 60_000L -> ""              // 交给「即将到站」
+            left < 60 * 60_000L -> "还有半小时"
+            else -> "还有 ${left / (60 * 60_000L)} 小时"
+        }
     }
 
     /**
@@ -266,9 +329,15 @@ class TripMonitorService : Service() {
      * 就退回到「每个轮询周期弹一次」的老问题。轨道在这里的作用是
      * 「表达走到哪一段了」，而不是精确里程表。
      */
-    private fun progressOf(status: TripStatus): Int = when (status) {
-        TripStatus.DEPARTED, TripStatus.TAKEOFF -> 50
-        TripStatus.ARRIVED, TripStatus.LANDED, TripStatus.BAGGAGE -> 100
+    private fun progressOf(status: TripStatus, trip: Trip, now: Long): Int = when {
+        status == TripStatus.ARRIVED || status == TripStatus.LANDED ||
+            status == TripStatus.BAGGAGE -> 100
+        trip.arriveAt > trip.departAt && now > trip.departAt -> {
+            // 有真实到达时刻时按时间线性推算，进度条才像「走到哪了」而不是跳一下到一半
+            val total = (trip.arriveAt - trip.departAt).toFloat()
+            (((now - trip.departAt) / total) * 100f).toInt().coerceIn(2, 99)
+        }
+        status == TripStatus.DEPARTED || status == TripStatus.TAKEOFF -> 50
         else -> 0
     }
 
@@ -279,8 +348,8 @@ class TripMonitorService : Service() {
             TripStatus.BOARDING -> "正在登机"
             TripStatus.CHECKIN -> "值机中"
             TripStatus.SECURITY -> "已过安检"
-            TripStatus.DEPARTED -> "已发车"
-            TripStatus.TAKEOFF -> "已起飞"
+            TripStatus.DEPARTED -> "运行中"
+            TripStatus.TAKEOFF -> "飞行中"
             TripStatus.ARRIVED -> if (flight) "已到达" else "已到站"
             TripStatus.LANDED -> "已落地"
             TripStatus.BAGGAGE -> "提取行李"
@@ -303,8 +372,17 @@ class TripMonitorService : Service() {
             TripStatus.BOARDING -> "正在登机 · 前往登机口"
             TripStatus.CHECKIN -> "值机中 · 请提前办理"
             TripStatus.SECURITY -> "已过安检 · 前往登机口"
-            TripStatus.DEPARTED -> "已发车 · 途中"
-            TripStatus.TAKEOFF -> "已起飞 · 途中"
+            // 上车之后唯一关心的是「几点到」，状态文案直接带上到达时刻
+            TripStatus.DEPARTED -> if (trip.arriveAt > trip.departAt) {
+                "运行中 · ${hhmm(trip.arriveAt)} 到达"
+            } else {
+                "已发车 · 途中"
+            }
+            TripStatus.TAKEOFF -> if (trip.arriveAt > trip.departAt) {
+                "飞行中 · ${hhmm(trip.arriveAt)} 降落"
+            } else {
+                "已起飞 · 途中"
+            }
             TripStatus.ARRIVED -> if (flight) "已到达" else "已到站"
             TripStatus.LANDED -> "已落地"
             TripStatus.BAGGAGE -> "行李转盘提取"

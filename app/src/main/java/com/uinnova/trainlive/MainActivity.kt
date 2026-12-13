@@ -34,6 +34,7 @@ import com.uinnova.trainlive.data.Trip
 import com.uinnova.trainlive.data.TripKind
 import com.uinnova.trainlive.data.TripPrefs
 import com.uinnova.trainlive.data.TripStore
+import com.uinnova.trainlive.net.TrainSchedule
 import com.uinnova.trainlive.notification.LiveCapsule
 import com.uinnova.trainlive.scheduler.TripAlarmScheduler
 import com.uinnova.trainlive.util.TripParser
@@ -50,6 +51,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var sceneSwitches: Map<TripKind, Switch>
     /** 避免初始化时触发开关监听导致重复重排闹钟 */
     private var switchesInitializing = true
+    /** 正在联网查时刻表，避免重入 */
+    private var syncing = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -105,6 +108,7 @@ class MainActivity : AppCompatActivity() {
         // 降级成宽松闹钟，但「窗口内立刻拉起服务」这条不能被一起跳过。
         TripAlarmScheduler.rescheduleAll(this)
         TripAlarmScheduler.startIfActive(this)
+        syncArrivals()
         refreshStatus()
     }
 
@@ -258,6 +262,43 @@ class MainActivity : AppCompatActivity() {
             appendTrip(sb, t, rawById[t.eventId])
         }
         tripText.text = sb
+    }
+
+    /**
+     * 联网补全到达时刻。
+     *
+     * 日历里的「1 小时占位」不含真实到达，这里用 12306 官方时刻表补上（只查火车）。
+     * 放在后台线程，拿到结果后重排闹钟并刷新界面。
+     */
+    private fun syncArrivals() {
+        if (syncing) return
+        syncing = true
+        Thread {
+            var changed = false
+            try {
+                val (all, _) = loadTrips()
+                all.filter { it.kind == TripKind.TRAIN && it.arriveAt <= 0L }
+                    .take(3)
+                    .forEach { t ->
+                        val at = TrainSchedule.lookupArrival(
+                            applicationContext, t.trainNo, t.toStation, t.departAt,
+                        )
+                        if (at > 0L) {
+                            TripPrefs.setArriveAuto(t, at, applicationContext)
+                            changed = true
+                        }
+                    }
+            } catch (t: Throwable) {
+                Log.w("MainActivity", "联网补到达时间失败: ${t.javaClass.simpleName}", t)
+            } finally {
+                syncing = false
+            }
+            if (changed) runOnUiThread {
+                TripAlarmScheduler.rescheduleAll(this)
+                TripAlarmScheduler.startIfActive(this)
+                refreshStatus()
+            }
+        }.start()
     }
 
     /** 读日历 + 抓拍，去重并贴上手动补的到达时间 */

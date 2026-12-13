@@ -1,22 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  展开卡片 —— A2「醒目版」：实心状态胶囊 + 行程进度轨道
+  展开卡片 —— A2+「到达优先」
 
   设计要点：
-  1. 状态不再是一行裸文字。Flyme 渲染展开卡片时会覆盖单个 TextView 的
-     setTextColor，无论我们设成什么颜色，都会被系统抹成同一个色。
-     所以状态胶囊（圆角底 + 白字）整块绘制成 Bitmap 交给 ImageView 显示，
-     颜色由像素承载，系统改不动。
-  2. 起终站之间是一条行程轨道：起点实心点跟状态色，行进段按进度填充，
-     终点空心环。一眼看出「还没走 / 走了一半」。
-  3. 标题行左侧场景图标同样是「色块 + 白图标」的一张位图，与胶囊同色系。
+  1. 状态胶囊、场景图标块、进度条全部绘制成 Bitmap 交给 ImageView 显示。
+     Flyme 渲染展开卡片时会覆盖单个 TextView 的 setTextColor，颜色只写在
+     TextView 上会被系统抹平；位图由像素承载，系统改不动。
+  2. 站名与时刻合并成一行：左「北京北 13:02」、右「17:03 包头」，
+     省掉一整行高度，进度条才不会被系统限高裁掉。
+  3. 上车之后（已发车/已起飞）到达时刻自动放大、发车时刻缩小 ——
+     人在车上只关心几点到。
 
-  ┌──────────────────────────────────┐
-  │ [▣] G2483              ( 正在检票 ) │
-  │     12车019号            检票口 B6,B7 │
-  │ 唐山 ●━━━━━━━○ 天津              │
-  │ 13:02 开                  15:30 到 │
-  └──────────────────────────────────┘
+  ┌────────────────────────────────────┐
+  │ [▣] G2483                ( 运行中 ) │
+  │     03车06B号          还有 2 小时   │
+  │ 北京北 13:02         17:03 包头      │
+  │ ████████████░░░░░░░░░░░░░░░░░░░░░ │
+  └────────────────────────────────────┘
 
   背景透明：Flyme 会把 RemoteViews 包进它自己的圆角容器，
   再叠一层深色圆角就会出现「大圈套小圈」。
@@ -28,9 +28,9 @@
     android:background="@android:color/transparent"
     android:orientation="vertical"
     android:paddingStart="14dp"
-    android:paddingTop="11dp"
+    android:paddingTop="10dp"
     android:paddingEnd="14dp"
-    android:paddingBottom="11dp">
+    android:paddingBottom="10dp">
 
     <!-- 一、标题行：场景色块 + 车次 + 状态胶囊 -->
     <LinearLayout
@@ -41,8 +41,8 @@
 
         <ImageView
             android:id="@+id/live_tile"
-            android:layout_width="24dp"
-            android:layout_height="24dp"
+            android:layout_width="23dp"
+            android:layout_height="23dp"
             android:contentDescription="@null"
             android:scaleType="fitCenter" />
 
@@ -54,7 +54,7 @@
             android:ellipsize="end"
             android:maxLines="1"
             android:textColor="#FF16181C"
-            android:textSize="18sp"
+            android:textSize="17sp"
             android:textStyle="bold" />
 
         <TextView
@@ -71,11 +71,11 @@
             android:scaleType="fitCenter" />
     </LinearLayout>
 
-    <!-- 二、座位行：座位（左）+ 检票口/登机口（右） -->
+    <!-- 二、座位行：座位（左）+ 检票口 / 剩余时间（右） -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
+        android:layout_marginTop="7dp"
         android:gravity="center_vertical"
         android:orientation="horizontal">
 
@@ -90,7 +90,7 @@
             android:textSize="12sp" />
 
         <TextView
-            android:id="@+id/live_gate"
+            android:id="@+id/live_trailing"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginStart="8dp"
@@ -99,24 +99,25 @@
             android:textSize="12sp" />
     </LinearLayout>
 
-    <!-- 三、起终站行：站名大字，左右两端对齐 -->
+    <!-- 三、站名 + 时刻：左右各一组，时刻紧跟站名 -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="10dp"
+        android:layout_marginTop="9dp"
         android:baselineAligned="false"
+        android:gravity="bottom"
         android:orientation="horizontal">
 
-        <!-- 出发侧 -->
+        <!-- 出发侧：北京北 13:02 -->
         <LinearLayout
-            android:layout_width="0dp"
+            android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:orientation="vertical">
+            android:gravity="bottom"
+            android:orientation="horizontal">
 
             <TextView
                 android:id="@+id/live_from"
-                android:layout_width="match_parent"
+                android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:ellipsize="end"
                 android:maxLines="1"
@@ -126,57 +127,55 @@
 
             <TextView
                 android:id="@+id/live_depart_time"
-                android:layout_width="match_parent"
+                android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="2dp"
+                android:layout_marginStart="5dp"
                 android:maxLines="1"
                 android:textColor="#FF6B7078"
                 android:textSize="12sp" />
         </LinearLayout>
 
         <TextView
-            android:layout_width="16dp"
-            android:layout_height="1dp" />
-
-        <!-- 到达侧 -->
-        <LinearLayout
             android:layout_width="0dp"
-            android:layout_height="wrap_content"
+            android:layout_height="1dp"
             android:layout_weight="1"
-            android:gravity="end"
-            android:orientation="vertical">
+            android:minWidth="10dp" />
+
+        <!-- 到达侧：17:03 包头（到达时刻更大，上车后先看到它） -->
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:gravity="bottom"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/live_arrive_time"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="5dp"
+                android:maxLines="1"
+                android:textColor="#FF16181C"
+                android:textSize="14sp"
+                android:textStyle="bold" />
 
             <TextView
                 android:id="@+id/live_to"
-                android:layout_width="match_parent"
+                android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:ellipsize="end"
-                android:gravity="end"
                 android:maxLines="1"
                 android:textColor="#FF16181C"
                 android:textSize="17sp"
                 android:textStyle="bold" />
-
-            <TextView
-                android:id="@+id/live_arrive_time"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="2dp"
-                android:gravity="end"
-                android:maxLines="1"
-                android:textColor="#FF6B7078"
-                android:textSize="12sp" />
         </LinearLayout>
     </LinearLayout>
 
-    <!-- 四、行程进度条：贯穿整行宽度，状态色从左向右填充。
-         之前塞在两段站名中间的那根 64dp 短线，又短又细、还夹在两行字之间，
-         视觉上像根扁担；改成底部整宽条后，和卡片左右边距对齐，节奏才稳。 -->
+    <!-- 四、行程进度条：整宽，状态色从左向右填充 -->
     <ImageView
         android:id="@+id/live_track"
         android:layout_width="match_parent"
-        android:layout_height="5dp"
-        android:layout_marginTop="11dp"
+        android:layout_height="4dp"
+        android:layout_marginTop="9dp"
         android:contentDescription="@null"
         android:scaleType="fitXY" />
 </LinearLayout>

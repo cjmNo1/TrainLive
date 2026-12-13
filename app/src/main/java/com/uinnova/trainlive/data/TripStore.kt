@@ -71,8 +71,12 @@ object TripStore {
      */
     fun withOverride(trip: Trip): Trip {
         val ctx = appContext ?: return trip
+        // 优先级：手动补的 > 联网查到的（12306 时刻表）> 日历解析出来的
         val minutes = TripPrefs.getArriveOverride(trip, ctx)
-        if (minutes < 0) return trip
+        if (minutes < 0) {
+            val auto = TripPrefs.getArriveAuto(trip, ctx)
+            return if (auto > 0L) trip.copy(arriveAt = auto) else trip
+        }
         val cal = java.util.Calendar.getInstance().apply {
             timeInMillis = trip.departAt
             set(java.util.Calendar.HOUR_OF_DAY, minutes / 60)

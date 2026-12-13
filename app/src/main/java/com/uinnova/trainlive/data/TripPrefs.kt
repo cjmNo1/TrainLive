@@ -14,6 +14,7 @@ object TripPrefs {
     private const val KEY_SCHEDULED = "scheduled_event_ids"
     private const val KEY_NEXT_ALARM = "next_alarm_at"
     private const val KEY_ARRIVE = "arrive_override"
+    private const val KEY_ARRIVE_AUTO = "arrive_auto"
     private const val SEP = "\u001f" // 单元分隔符，正常文本不会出现
 
     private fun sp(context: Context): SharedPreferences =
@@ -128,6 +129,23 @@ object TripPrefs {
         val updated: Set<String> =
             if (minutesOfDay < 0) others.toSet() else others.toSet() + enc(key, minutesOfDay)
         sp(context).edit().putStringSet(KEY_ARRIVE, updated).apply()
+    }
+
+    /** 联网查到的到达时刻（毫秒）；没有返回 0 */
+    fun getArriveAuto(trip: Trip, context: Context): Long {
+        val key = tripKey(trip)
+        val raw = (sp(context).getStringSet(KEY_ARRIVE_AUTO, emptySet()) ?: emptySet())
+            .firstOrNull { it.substringBefore(SEP) == key } ?: return 0L
+        return raw.split(SEP).getOrNull(1)?.toLongOrNull() ?: 0L
+    }
+
+    fun setArriveAuto(trip: Trip, arriveAt: Long, context: Context) {
+        val key = tripKey(trip)
+        val others = (sp(context).getStringSet(KEY_ARRIVE_AUTO, emptySet()) ?: emptySet())
+            .filterNot { it.substringBefore(SEP) == key }
+        val updated: Set<String> =
+            if (arriveAt <= 0L) others.toSet() else others.toSet() + enc(key, arriveAt)
+        sp(context).edit().putStringSet(KEY_ARRIVE_AUTO, updated).apply()
     }
 
     // ---------- 闹钟记账 ----------

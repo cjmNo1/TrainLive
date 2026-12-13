@@ -44,11 +44,16 @@ data class LiveCard(
      * 这里只做阶段量化（未发车 0 / 途中 50 / 到站 100）。
      */
     val progress: Int = 0,
+    /**
+     * 座位行右侧的补充文案：未发车时是「检票口 3」，上车后换成「还有 2 小时 13 分」。
+     * 上车后检票口已经没有意义，剩余时间才是唯一关心的信息。
+     */
+    val trailing: String = "",
 ) {
     /** 内容签名：用于「只在关键节点 notify」的去重 */
     fun signature(): String =
         "$trainNo|$route|$seat|$gate|$statusLabel|$statusShort|$timeText|$statusColor|" +
-            "$fromStation|$toStation|$arriveTimeText"
+            "$fromStation|$toStation|$arriveTimeText|$trailing|${progress / 10}"
 
     /** 折叠态单行文案：G2483 北京南→上海虹桥 · 13:02 */
     fun singleLine(): String = buildString {
@@ -57,9 +62,15 @@ data class LiveCard(
             if (isNotEmpty()) append("  ")
             append(route)
         }
-        if (timeText.isNotBlank()) {
+        // 上车后优先显示到达时刻
+        val clock = if (progress > 0 && arriveTimeText.isNotBlank()) {
+            "$arriveTimeText 到"
+        } else {
+            timeText
+        }
+        if (clock.isNotBlank()) {
             if (isNotEmpty()) append(" · ")
-            append(timeText)
+            append(clock)
         }
     }
 }
