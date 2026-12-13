@@ -1,21 +1,24 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 折叠态 / 状态栏：单行，圆点 + 车次区间 + 时刻 -->
+<!--
+  折叠态 / 状态栏：同样透明背景，只留内容，避免二次圆角。
+  文字颜色由代码按明暗模式自适应。
+-->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/live_small_root"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:background="@drawable/bg_live_card_small"
+    android:background="@android:color/transparent"
     android:gravity="center_vertical"
     android:orientation="horizontal"
-    android:paddingStart="14dp"
-    android:paddingTop="9dp"
-    android:paddingEnd="14dp"
-    android:paddingBottom="9dp">
+    android:paddingStart="12dp"
+    android:paddingTop="6dp"
+    android:paddingEnd="12dp"
+    android:paddingBottom="6dp">
 
     <ImageView
         android:id="@+id/live_small_dot"
-        android:layout_width="7dp"
-        android:layout_height="7dp"
+        android:layout_width="6dp"
+        android:layout_height="6dp"
         android:contentDescription="@null" />
 
     <TextView
@@ -25,7 +28,7 @@
         android:layout_marginStart="8dp"
         android:ellipsize="end"
         android:maxLines="1"
-        android:textColor="#FFFFFFFF"
+        android:textColor="#FF16181C"
         android:textSize="13sp"
         android:textStyle="bold" />
 </LinearLayout>
