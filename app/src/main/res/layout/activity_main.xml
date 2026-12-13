@@ -569,25 +569,6 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical" />
-
-            <androidx.appcompat.widget.AppCompatButton
-                android:id="@+id/btn_arrive"
-                android:layout_width="match_parent"
-                android:layout_height="46dp"
-                android:layout_marginTop="12dp"
-                android:layout_marginBottom="6dp"
-                android:background="@drawable/bg_btn_secondary"
-                android:backgroundTint="@null"
-                android:drawableStart="@drawable/ic_seat"
-                android:drawablePadding="10dp"
-                android:drawableTint="#FF00C2A8"
-                android:gravity="start|center_vertical"
-                android:paddingStart="14dp"
-                android:paddingEnd="14dp"
-                android:text="补到达时间（日历里没有时用）"
-                android:textAllCaps="false"
-                android:textColor="#FF33363B"
-                android:textSize="13sp" />
         </LinearLayout>
 
         <TextView

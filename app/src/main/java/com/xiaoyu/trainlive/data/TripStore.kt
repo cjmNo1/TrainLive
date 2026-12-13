@@ -73,29 +73,15 @@ object TripStore {
     }
 
     /**
-     * 贴上「手动补的到达时间」（如果有）。
+     * 贴上 12306 时刻表查到的「计划到达时刻」（如果有）。
      *
-     * 优先级最高：12306 写进日历的那个「1 小时占位」不可信，用户在 App 里补过的
-     * 才是准的。补的值按「发车当天」解释，早于发车则视为次日到达（跨零点车次）。
+     * 12306 写进日历的那个「1 小时占位」不可信，核对过官方时刻表的值才准。
+     * 用户不再需要手动补到达时间 —— 查不到就退回日历解析值，宁可显示占位也不瞎猜。
      */
     fun withOverride(trip: Trip): Trip {
         val ctx = appContext ?: return trip
-        // 优先级：手动补的 > 联网查到的（12306 时刻表）> 日历解析出来的
-        val minutes = TripPrefs.getArriveOverride(trip, ctx)
-        if (minutes < 0) {
-            val auto = TripPrefs.getArriveAuto(trip, ctx)
-            return if (auto > 0L) trip.copy(arriveAt = auto) else trip
-        }
-        val cal = java.util.Calendar.getInstance().apply {
-            timeInMillis = trip.departAt
-            set(java.util.Calendar.HOUR_OF_DAY, minutes / 60)
-            set(java.util.Calendar.MINUTE, minutes % 60)
-            set(java.util.Calendar.SECOND, 0)
-            set(java.util.Calendar.MILLISECOND, 0)
-        }
-        var arrive = cal.timeInMillis
-        if (arrive <= trip.departAt) arrive += 24 * 60 * 60_000L
-        return trip.copy(arriveAt = arrive)
+        val auto = TripPrefs.getArriveAuto(trip, ctx)
+        return if (auto > 0L) trip.copy(arriveAt = auto) else trip
     }
 
     /**

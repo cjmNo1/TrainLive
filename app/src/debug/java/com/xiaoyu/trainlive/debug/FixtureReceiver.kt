@@ -194,7 +194,6 @@ class FixtureReceiver : BroadcastReceiver() {
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .remove(KEY_TRIPS)
             .remove(KEY_LIVE)
-            .remove(KEY_ARRIVE)
             .remove(KEY_ARRIVE_AUTO)
             .apply()
         // 内存里的单例也要压住。
@@ -240,7 +239,6 @@ class FixtureReceiver : BroadcastReceiver() {
         private const val PREFS = "trainlive_prefs"
         private const val KEY_TRIPS = "captured_trips"
         private const val KEY_LIVE = "live_states"
-        private const val KEY_ARRIVE = "arrive_override"
         private const val KEY_ARRIVE_AUTO = "arrive_auto"
     }
 }

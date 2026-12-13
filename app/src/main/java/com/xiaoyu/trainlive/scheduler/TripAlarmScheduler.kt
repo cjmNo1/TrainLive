@@ -128,7 +128,7 @@ object TripAlarmScheduler {
         TripPrefs.pruneCapturedTrips(context)
         result.addAll(TripPrefs.loadCapturedTrips(context)
             .filter { (it.trainNo to it.departAt) !in seen })
-        // 用户手动补的到达时间要参与窗口计算与收尾闹钟
+        // 12306 自动查到的到达时间要参与窗口计算与收尾闹钟
         return result.map { TripStore.withOverride(it) }
     }
 

@@ -301,7 +301,7 @@ class TripMonitorService : Service() {
         val capturedOnly = realCaptured.filter { c ->
             merged.none { it.trainNo.equals(c.trainNo, ignoreCase = true) }
         }
-        // 用户手动补过到达时间的话，以补的为准（日历里可能只有 1 小时占位）
+        // 12306 时刻表查到的计划到达时刻覆盖日历里的 1 小时占位（如果有）
         return (demos + merged + capturedOnly)
             .map { TripStore.withOverride(it) }
             .firstOrNull { it.isActive(now) }
@@ -337,7 +337,7 @@ class TripMonitorService : Service() {
      *  - 日历里那个「1 小时占位」偶尔不是整一小时，也不会被识别成占位。
      *
      * 现在改成：只要这趟车还没查过 12306，就查一次，并以时刻表为准覆盖日历值。
-     * 用户手动补过的优先，不再联网。查到的值写进 TripPrefs.arrive_auto，
+     * 查到的值写进 TripPrefs.arrive_auto，
      * 之后 [TripStore.withOverride] 会一直贴在行程上，闹钟窗口、收尾时间、
      * 「即将到站」判断全部跟着变准。
      */
@@ -346,8 +346,6 @@ class TripMonitorService : Service() {
         // 演示行程自带到达时刻，不能拿去查 12306：查回来的是这趟车**今天**的
         // 真实时刻（比如 17:03），会把演示的 23:21 盖掉，卡片上就变成「还有 19 小时」
         if (trip.eventId < 0) return
-        // 手动补过的以用户为准
-        if (TripPrefs.getArriveOverride(trip, this) >= 0) return
         // arrive_auto 只有本方法会写，有值即「这趟车已经核对过计划时刻」
         if (TripPrefs.getArriveAuto(trip, this) > 0L) return
         val key = "${trip.trainNo}@${trip.departAt}"
