@@ -43,6 +43,32 @@ object TripParser {
         """([\u4e00-\u9fa5]{2,8})(?:站|机场|国际机场)?\s*(?:→|->|—|－|-|至|到|飞往|开往)\s*([\u4e00-\u9fa5]{2,8})(?:站|机场|国际机场)?"""
     )
 
+    // —— 电影 / 演出 ——
+    // 只在没有车次号、航班号时才认这些词，避免火车行程描述里提一句「看演出」被误判
+    private val SHOW_HINT_REGEX = rx(
+        """电影|影票|观影|演唱会|音乐会|话剧|舞台剧|音乐剧|歌剧|演出|脱口秀|相声|Livehouse""",
+        RegexOption.IGNORE_CASE,
+    )
+    /** 影厅：3号厅 / 12厅 / IMAX厅 / VIP厅 */
+    private val HALL_REGEX = rx(
+        """([0-9]{1,2}\s*号?\s*(?:影厅|厅)|IMAX\s*厅|VIP\s*厅|激光厅)""",
+        RegexOption.IGNORE_CASE,
+    )
+    /** 场馆：万达影城 / 国家大剧院 / XX演艺中心 */
+    private val VENUE_REGEX = rx(
+        """([\u4e00-\u9fa5]{2,12}(?:影城|影院|剧院|剧场|音乐厅|演艺中心|体育馆|展览馆))""",
+    )
+    /** 排座：8排12座（火车那套「08车12A号」不适用于影厅） */
+    private val ROW_SEAT_REGEX = rx("""([0-9]{1,2})\s*排\s*([0-9]{1,3})\s*座?""")
+    /** 片名前缀：「电影《封神》」「演出：XXX」 */
+    private val TITLE_PREFIX_REGEX = rx(
+        """^(?:电影|观影|演出|演唱会|音乐会|话剧|舞台剧|音乐剧|脱口秀|相声)\s*[：:·\-—]?\s*""",
+    )
+    /** 「21:40 散场」这类明确结束时刻 */
+    private val SHOW_END_REGEX = rx(
+        """(?:散场|终场|结束)\s*(?:时间)?\s*(?::|：)?[^0-9]{0,6}?([01]?[0-9]|2[0-3])(?::|：)([0-5][0-9])""",
+    )
+
     /**
      * 带车厢的座位：08车12A号 / 02车厢05F / 加1车12A / 12车12A号
      * 分组：1=车厢号（可能带「加」），2=排号，3=座号字母
@@ -127,9 +153,14 @@ object TripParser {
             .filter { it.isNotEmpty() }
             .joinToString(" ")
 
-        // 车次优先于航班号：火车正则用单字母、航班用双字母，G1234 只会命中火车
+        // 电影/演出先判：这类日历事件里没有车次号，靠关键词识别。
+        // 且必须先于车次/航班判断 —— 演出标题里若恰好出现「G2483」之类的串，
+        // 也应该按演出处理（场馆、影厅、排座那套解析和火车完全不同）。
         val trainNo: String? = TRAIN_NO_REGEX.find(allText)?.groupValues?.get(1)
             ?: FLIGHT_NO_REGEX.find(allText)?.groupValues?.get(1)
+        if (trainNo == null && SHOW_HINT_REGEX.containsMatchIn(allText)) {
+            return parseShow(eventId, title, location, begin, end, allText)
+        }
         if (trainNo == null) {
             Log.d(TAG, "跳过事件 $eventId：未识别到车次/航班 ($title)")
             return null
@@ -195,6 +226,76 @@ object TripParser {
         } catch (e: Throwable) {
             Log.e(TAG, "解析事件 $eventId 失败: ${e.javaClass.simpleName}: ${e.message}", e)
             return null
+        }
+    }
+
+    /**
+     * 电影票 / 演出票的解析。
+     *
+     * 与车票不同的地方：标题是片名而不是车次号，地点是影院/场馆而不是车站，
+     * 座位是「8排12座」而不是「08车12A号」，结束时刻是散场而不是到站。
+     * 日历事件里的 DTEND 对演出票通常是准的（购票时就知道时长），直接使用。
+     */
+    private fun parseShow(
+        eventId: Long,
+        title: String?,
+        location: String?,
+        begin: Long,
+        end: Long,
+        allText: String,
+    ): Trip? {
+        if (begin <= 0) {
+            Log.d(TAG, "跳过演出事件 $eventId：无开场时间")
+            return null
+        }
+        return try {
+        // 片名：去掉「电影：」「《》」「票」这些包装，超长的截断，
+        // 卡片标题行只有一小块地方，放不下完整的演出全名。
+        val name = TITLE_PREFIX_REGEX.replace(title?.trim().orEmpty(), "")
+            .replace(rx("""票\s*$"""), "")
+            .trim()
+            .trim('《', '》', ' ', '-', '—', ':', '：')
+            .take(14)
+            .ifBlank { "电影演出" }
+        val venue = location?.takeIf { it.isNotBlank() }?.trim()
+            ?: VENUE_REGEX.find(allText)?.groupValues?.get(1)?.trim().orEmpty()
+        val hall = HALL_REGEX.find(allText)?.groupValues?.get(1)
+            ?.replace(rx("""\s+"""), "")?.trim().orEmpty()
+        val rowSeat = ROW_SEAT_REGEX.find(allText)?.let { m ->
+            "${m.groupValues[1]}排${m.groupValues[2]}座"
+        }.orEmpty()
+        val seat = rowSeat.ifBlank { extractSeat(allText) }
+
+        // 散场时刻：文本里明写的「21:40 散场」最可信，其次用日历 DTEND。
+        // 演出票的日历事件时长一般就是真实片长，不像 12306 那样写 1 小时占位。
+        val labeled = SHOW_END_REGEX.find(allText)?.let { m ->
+            clockAt(begin, m.groupValues[1].toInt(), m.groupValues[2].toInt())
+        } ?: 0L
+        val span = end - begin
+        val endAt = when {
+            labeled > begin + 30 * 60_000L -> labeled
+            span in 30 * 60_000L..5 * 60 * 60_000L -> end
+            else -> 0L
+        }
+        Log.d(
+            TAG,
+            "解析演出成功: $name $venue $hall begin=$begin end=$endAt seat=$seat",
+        )
+        Trip(
+            eventId = eventId,
+            trainNo = name,
+            fromStation = venue,
+            toStation = "散场",
+            departAt = begin,
+            arriveAt = endAt,
+            seat = seat,
+            gate = hall,
+            rawTitle = title.orEmpty(),
+            kind = TripKind.SHOW,
+        )
+        } catch (e: Throwable) {
+            Log.e(TAG, "解析演出事件 $eventId 失败: ${e.javaClass.simpleName}: ${e.message}", e)
+            null
         }
     }
 

@@ -133,6 +133,11 @@ object TripStore {
 
     /** 按场景与时间推断基础状态（无动态数据时的兜底） */
     private fun inferStatus(trip: Trip, now: Long): TripStatus {
+        // 电影/演出没有「检票口」「登机口」这些状态，别套火车的检票推断，
+        // 否则首页会显示「正在检票」。真正的措辞在 LiveCard 构建处按场景给。
+        if (trip.kind == TripKind.SHOW) {
+            return if (trip.isDeparted(now)) TripStatus.DEPARTED else TripStatus.UPCOMING
+        }
         val flight = trip.kind == TripKind.FLIGHT
         // 票面到达时间不可信 —— 晚点是常态，所以时间本身**不判「已到站」**。
         // 真到站/落地由识屏、通知确认（12306 会推）。到点前 5 分钟起，

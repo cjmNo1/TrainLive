@@ -108,6 +108,8 @@ class MainActivity : AppCompatActivity() {
         sceneSwitches = mapOf(
             TripKind.TRAIN to findViewById(R.id.switch_train),
             TripKind.FLIGHT to findViewById(R.id.switch_flight),
+            TripKind.SHOW to findViewById(R.id.switch_show),
+            TripKind.CHARGING to findViewById(R.id.switch_charging),
         )
         heroCard = findViewById(R.id.hero_card)
         heroIcon = findViewById(R.id.hero_icon)
@@ -135,6 +137,14 @@ class MainActivity : AppCompatActivity() {
             SceneSwitch.setEnabled(kind, checked, this)
             // 开关变化后重排闹钟：关掉的场景不再唤醒
             TripAlarmScheduler.rescheduleAll(this)
+            // 充电不靠闹钟：开关打开立刻读一次当前电量，关掉立刻撤卡片。
+            // 否则「开关开了但正在充电也不显示」，要等下一次插拔才生效。
+            if (kind == TripKind.CHARGING) {
+                runCatching {
+                    if (checked) TrainLiveApp.charging.refresh()
+                    else TrainLiveApp.charging.stop()
+                }
+            }
             Toast.makeText(this, "${kind.label}提醒已${if (checked) "开启" else "关闭"}", Toast.LENGTH_SHORT).show()
             refreshStatus()
         }
@@ -296,6 +306,7 @@ class MainActivity : AppCompatActivity() {
 
         val merged = TripStore.merge(trip)
         val flight = trip.kind == TripKind.FLIGHT
+        val show = trip.kind == TripKind.SHOW
         // App 里不跟状态换色（v1.12.1）。
         //
         // 通知卡片早就把这个毛病改掉了，首页大卡却还在按状态跳色：同一趟车
@@ -307,18 +318,24 @@ class MainActivity : AppCompatActivity() {
         val arrEff = if (trip.arriveAt > trip.departAt) trip.arriveAt else 0L
 
         heroNo.text = trip.trainNo.ifBlank { "行程" }
-        heroKind.text = (if (flight) "航班" else "火车") +
+        heroKind.text = (if (show) "电影演出" else if (flight) "航班" else "火车") +
             " · " + DateFormat.format("MM-dd", trip.departAt)
 
         heroCard.setBackgroundResource(
             if (flight) R.drawable.bg_hero_flight else R.drawable.bg_hero,
         )
-        heroIcon.setImageResource(if (flight) R.drawable.ic_flight_card else R.drawable.ic_train_card)
+        heroIcon.setImageResource(
+            if (show) R.drawable.ic_movie_card
+            else if (flight) R.drawable.ic_flight_card
+            else R.drawable.ic_train_card,
+        )
         heroIcon.imageTintList = ColorStateList.valueOf(Color.parseColor("#CCFFFFFF"))
 
         // 与实况卡同一套措辞：状态机里叫「已发车」，卡片和胶囊上写「运行中」，
         // 首页也跟着写「运行中」，免得同一趟车在两个地方叫两个名字
-        heroStatus.text = when (merged.status) {
+        heroStatus.text = if (show) {
+            showStatus(trip, now)
+        } else when (merged.status) {
             TripStatus.DEPARTED -> "运行中"
             TripStatus.TAKEOFF -> "飞行中"
             TripStatus.ARRIVED -> if (flight) "已落地" else "已到站"
@@ -327,9 +344,9 @@ class MainActivity : AppCompatActivity() {
         // 票头是蓝底，状态标签固定成白色玻璃片：底色不动，只换那两个字
         heroStatus.setTextColor(Color.WHITE)
 
-        heroSeatLabel.text = if (flight) "座位" else "车厢 · 座位"
+        heroSeatLabel.text = if (show || flight) "座位" else "车厢 · 座位"
         heroSeat.text = prettySeat(trip.seat)
-        heroGateLabel.text = if (flight) "登机口" else "检票口"
+        heroGateLabel.text = if (show) "影厅" else if (flight) "登机口" else "检票口"
         heroGate.text = merged.gate.ifBlank { "—" }
 
         heroFrom.text = trip.fromStation.ifBlank { "—" }
@@ -352,17 +369,32 @@ class MainActivity : AppCompatActivity() {
         // 那看着像渲染失败 —— 直接说「已过点」，把判断交回给人。
         val overSchedule = arrEff in 1..now
         heroRemainLabel.text = when {
+            show -> if (now < trip.departAt) "距开场" else "距散场"
             now < trip.departAt -> "距发车"
             overSchedule && !merged.status.isFinished -> "到达"
             else -> "剩余"
         }
         heroRemain.text = when {
+            show -> when {
+                arrEff in 1..now -> "已散场"
+                now < trip.departAt -> humanLeft(trip.departAt - now)
+                arrEff > now -> humanLeft(arrEff - now)
+                else -> "—"
+            }
             merged.status.isFinished -> "已结束"
             now < trip.departAt -> humanLeft(trip.departAt - now)
             overSchedule -> "已过点"
             arrEff > now -> humanLeft(arrEff - now)
             else -> "—"
         }
+    }
+
+    /** 演出场景的状态词，与实况卡片保持同一套说法 */
+    private fun showStatus(t: Trip, now: Long): String = when {
+        t.arriveAt in 1..now -> "已散场"
+        t.arriveAt > 0 && now >= t.arriveAt - 10 * 60_000L -> "即将散场"
+        now < t.departAt -> "待开场"
+        else -> "观影中"
     }
 
     /** `08车12A号` → `08 车 12A`：票面上车厢与座位是两段信息 */
@@ -570,10 +602,12 @@ class MainActivity : AppCompatActivity() {
     private fun buildStub(t: Trip, raw: CalendarRepository.RawEvent?): View {
         val merged = TripStore.merge(t)
         val flight = t.kind == TripKind.FLIGHT
+        val show = t.kind == TripKind.SHOW
         val v = layoutInflater.inflate(R.layout.item_trip_stub, tripList, false)
 
         v.findViewById<TextView>(R.id.stub_no).text = t.trainNo
-        v.findViewById<TextView>(R.id.stub_kind).text = if (flight) "航班" else "列车"
+        v.findViewById<TextView>(R.id.stub_kind).text =
+            if (show) "演出" else if (flight) "航班" else "列车"
 
         // 票根和状态字跟着票种走：火车品牌蓝、航班航司红，已结束的淡下去
         val tint = when {
@@ -585,7 +619,7 @@ class MainActivity : AppCompatActivity() {
         }
         v.findViewById<View>(R.id.stub_bar).backgroundTintList = ColorStateList.valueOf(tint)
         v.findViewById<TextView>(R.id.stub_status).apply {
-            text = merged.status.label
+            text = if (show) showStatus(t, System.currentTimeMillis()) else merged.status.label
             setTextColor(tint)
         }
 
@@ -613,7 +647,9 @@ class MainActivity : AppCompatActivity() {
         }
         if (merged.seat.isNotBlank()) detail.append(" · ").append(prettySeat(merged.seat))
         if (merged.gate.isNotBlank()) {
-            detail.append(" · ").append(if (flight) "登机口 " else "检票口 ").append(merged.gate)
+            detail.append(" · ")
+                .append(if (show) "影厅 " else if (flight) "登机口 " else "检票口 ")
+                .append(merged.gate)
         }
         v.findViewById<TextView>(R.id.stub_detail).text = detail
 

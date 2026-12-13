@@ -31,8 +31,13 @@ data class Trip(
     /** 是否已开始（发车/起飞） */
     fun isDeparted(now: Long = System.currentTimeMillis()): Boolean = now >= departAt
 
-    /** 火车/航班统一提前 2 小时进入窗口 */
-    fun leadMinutes(): Int = 120
+    /**
+     * 提前多久进入展示窗口。
+     *
+     * 火车/航班 2 小时（要留出路上时间）；电影/演出 30 分钟
+     * —— 提前太久挂一张卡没意义，太晚又来不及提醒取票找厅。
+     */
+    fun leadMinutes(): Int = if (kind == TripKind.SHOW) 30 else 120
 
     /**
      * 是否处于「活跃展示窗口」：开始前 [leadMinutes] 分钟内 ~ 票面到达后 [TAIL_AFTER_ARRIVE_MS]。
@@ -50,8 +55,12 @@ data class Trip(
         return now in windowStart..windowEnd
     }
 
-    /** 没有到达时间时，发车/起飞后 6 小时内算进行中（跨省高铁常有 5h+） */
-    fun tailMs(): Long = 6 * 60 * 60_000L
+    /**
+     * 没有结束时间时，开始后多久算结束。
+     * 火车/航班 6 小时（跨省高铁常有 5h+），电影/演出 3 小时。
+     */
+    fun tailMs(): Long =
+        if (kind == TripKind.SHOW) 3 * 60 * 60_000L else 6 * 60 * 60_000L
 
     companion object {
         /**

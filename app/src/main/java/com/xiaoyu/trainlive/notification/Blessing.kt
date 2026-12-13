@@ -1,5 +1,6 @@
 package com.xiaoyu.trainlive.notification
 
+import com.xiaoyu.trainlive.data.TripKind
 import kotlin.math.abs
 
 /**
@@ -66,18 +67,43 @@ object Blessing {
         "好好休息一下",
     )
 
+    /** 观影 / 观演：说「一路顺风」显然不对，换成看戏的说法 */
+    private val SHOW_BEFORE = arrayOf("好好享受", "开场在即", "票拿好了吗")
+    private val SHOW_RUNNING = arrayOf("沉浸此刻", "别看手机啦", "这场值得")
+    private val SHOW_ENDING = arrayOf("准备散场", "慢慢起身", "别忘了带走东西")
+    private val SHOW_DONE = arrayOf("散场了，路上小心", "好看吗", "下一场见")
+
+    /** 充电：说「到站」不对，这里关心的是电量和出发 */
+    private val CHARGING = arrayOf("电量慢慢涨", "充着呢，不着急", "顺便歇一会儿")
+    private val CHARGING_DONE = arrayOf("电量满满", "可以出发了", "拔电走人啦")
+
     /**
      * @param stage 行程进度 0..100
      * @param seed  同一趟车同一阶段固定不变的种子
      * @param flight 航班：只有「已抵达」这一档需要换措辞（到站 / 落地）
+     * @param scene 场景：演出与充电各有一套措辞，避免车票用语串场
      */
-    fun of(stage: Int, seed: String, flight: Boolean = false): String {
-        val pool = when {
-            stage >= 100 && flight -> ARRIVED_FLIGHT
-            stage >= 100 -> ARRIVED
-            stage >= 80 -> ARRIVING
-            stage >= 10 -> RUNNING
-            else -> BEFORE
+    fun of(
+        stage: Int,
+        seed: String,
+        flight: Boolean = false,
+        scene: TripKind = TripKind.TRAIN,
+    ): String {
+        val pool = when (scene) {
+            TripKind.CHARGING -> if (stage >= 100) CHARGING_DONE else CHARGING
+            TripKind.SHOW -> when {
+                stage >= 100 -> SHOW_DONE
+                stage >= 80 -> SHOW_ENDING
+                stage >= 10 -> SHOW_RUNNING
+                else -> SHOW_BEFORE
+            }
+            else -> when {
+                stage >= 100 && flight -> ARRIVED_FLIGHT
+                stage >= 100 -> ARRIVED
+                stage >= 80 -> ARRIVING
+                stage >= 10 -> RUNNING
+                else -> BEFORE
+            }
         }
         // hashCode 可能为负，取绝对值前先规避 Int.MIN_VALUE
         val h = seed.hashCode().let { if (it == Int.MIN_VALUE) 0 else it }

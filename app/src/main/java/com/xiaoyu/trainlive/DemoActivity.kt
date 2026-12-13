@@ -1,6 +1,7 @@
 package com.xiaoyu.trainlive
 
 import android.os.Bundle
+import android.text.format.DateFormat
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
@@ -10,6 +11,9 @@ import com.xiaoyu.trainlive.data.TripLiveState
 import com.xiaoyu.trainlive.data.TripPrefs
 import com.xiaoyu.trainlive.data.TripStatus
 import com.xiaoyu.trainlive.data.TripStore
+import com.xiaoyu.trainlive.notification.ChargingLive
+import com.xiaoyu.trainlive.notification.LiveCapsule
+import com.xiaoyu.trainlive.notification.LiveCard
 import com.xiaoyu.trainlive.scheduler.TripMonitorService
 
 /**
@@ -42,10 +46,21 @@ class DemoActivity : AppCompatActivity() {
         click(R.id.demo_flight_takeoff) { flight(-40, 60, null) }
         click(R.id.demo_flight_landed) { flight(-150, -8, TripStatus.LANDED) }
 
+        // —— 电影演出 ——
+        // 演示行程用负 eventId，不受「电影演出」开关默认关闭的影响：
+        // 用户主动点预览就是想看，哪怕他还没在首页打开这个场景。
+        click(R.id.demo_show_before) { show(20, 140) }
+        click(R.id.demo_show_running) { show(-30, 90) }
+        click(R.id.demo_show_ending) { show(-110, 8) }
+        click(R.id.demo_show_done) { show(-140, -6) }
+        click(R.id.demo_charging) { chargingPreview() }
+
         findViewById<TextView>(R.id.demo_stop).setOnClickListener {
             TripPrefs.removeDemoTrips(this)
             TripStore.clearLiveState(TRAIN_NO)
             TripStore.clearLiveState(FLIGHT_NO)
+            TripStore.clearLiveState(SHOW_NO)
+            runCatching { LiveCapsule(this, ChargingLive.NOTIFICATION_ID, false).cancel() }
             TripMonitorService.start(this) // 让服务下一拍发现没行程，顺手撤下实况与小组件
             toast("演示已结束，行程已清掉")
         }
@@ -72,6 +87,50 @@ class DemoActivity : AppCompatActivity() {
             depMin = depMin, arrMin = arrMin, override = override,
             label = "航班",
         )
+
+    private fun show(depMin: Long, arrMin: Long) {
+        val now = System.currentTimeMillis()
+        val trip = Trip(
+            eventId = -now,
+            trainNo = SHOW_NAME,
+            fromStation = "万达影城",
+            toStation = "散场",
+            departAt = now + depMin * 60_000L,
+            arriveAt = now + arrMin * 60_000L,
+            seat = "8排12座",
+            gate = "3号厅",
+            rawTitle = "电影《封神第二部》",
+            kind = TripKind.SHOW,
+        )
+        TripPrefs.addDemoTrip(trip, this)
+        TripStore.clearLiveState(SHOW_NO)
+        TripMonitorService.start(this)
+        TripMonitorService.refresh(this)
+        toast("已生成「电影演出」演示，下拉通知栏看看")
+    }
+
+    /** 充电只需一张静态快照就能看清卡片长什么样；真机插电会自动换成真实电量 */
+    private fun chargingPreview() {
+        val card = LiveCard(
+            trainNo = "充电",
+            route = "当前 62% → 满电",
+            seat = "电量 62%",
+            gate = "快充",
+            gateLabel = "方式",
+            statusLabel = "充电中 · 62%",
+            statusShort = "充电中",
+            timeText = DateFormat.format("HH:mm", System.currentTimeMillis()).toString(),
+            statusColor = TripStatus.DEPARTED.color,
+            fromStation = "当前 62%",
+            toStation = "满电",
+            arriveTimeText = "100%",
+            progress = 62,
+            trailing = "还差 38%",
+            scene = TripKind.CHARGING,
+        )
+        runCatching { LiveCapsule(this, ChargingLive.NOTIFICATION_ID, false).show(card, false) }
+        toast("充电预览已显示，点「结束演示」清掉")
+    }
 
     /**
      * 注入一趟演示行程。
@@ -134,5 +193,7 @@ class DemoActivity : AppCompatActivity() {
     companion object {
         private const val TRAIN_NO = "G2561"
         private const val FLIGHT_NO = "MU5108"
+        private const val SHOW_NO = "封神第二部"
+        private const val SHOW_NAME = "封神第二部"
     }
 }

@@ -139,6 +139,66 @@
                 android:text="已落地" />
         </LinearLayout>
 
+        <!-- ================= 电影演出 ================= -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="22dp"
+            android:orientation="horizontal">
+
+            <ImageView
+                android:layout_width="16dp"
+                android:layout_height="16dp"
+                android:contentDescription="@null"
+                android:src="@drawable/ic_movie_card"
+                android:tint="#FF2E7BF6" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="7dp"
+                android:text="电影演出 · 封神第二部 万达影城"
+                android:textColor="#FF10131A"
+                android:textSize="13.5sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/demo_show_before"
+                style="@style/DemoChip"
+                android:text="待开场" />
+
+            <TextView
+                android:id="@+id/demo_show_running"
+                style="@style/DemoChip"
+                android:text="观影中" />
+
+            <TextView
+                android:id="@+id/demo_show_ending"
+                style="@style/DemoChip"
+                android:text="即将散场" />
+
+            <TextView
+                android:id="@+id/demo_show_done"
+                style="@style/DemoChip"
+                android:text="已散场" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/demo_charging"
+            style="@style/DemoChip"
+            android:layout_width="match_parent"
+            android:layout_height="44dp"
+            android:layout_marginTop="10dp"
+            android:layout_weight="0"
+            android:text="充电预览（插电时会自动显示真实电量）" />
+
         <!-- ================= 去哪看 ================= -->
         <TextView
             android:layout_width="match_parent"

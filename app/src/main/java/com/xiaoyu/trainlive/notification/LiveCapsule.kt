@@ -28,6 +28,7 @@ import androidx.core.content.getSystemService
 import androidx.core.graphics.ColorUtils
 import androidx.core.net.toUri
 import com.xiaoyu.trainlive.R
+import com.xiaoyu.trainlive.data.TripKind
 import kotlin.math.ceil
 
 /**
@@ -40,7 +41,13 @@ import kotlin.math.ceil
  *
  * 降级策略：非 Flyme / 实况关闭 → 普通常驻通知，保证任何机型都能看到提醒。
  */
-class LiveCapsule(private val context: Context) {
+class LiveCapsule(
+    private val context: Context,
+    /** 通知 id：充电场景用自己的 id，避免和前台服务的实况通知互相覆盖 */
+    private val notificationId: Int = NOTIFICATION_ID,
+    /** true=这条通知同时顶着前台服务，撤下时退回静音占位；false=撤下时直接 cancel */
+    private val foreground: Boolean = true,
+) {
 
     private val nm = context.getSystemService<NotificationManager>()!!
     private val capsuleColor = "#FF6D00" // 默认橙色胶囊
@@ -103,6 +110,14 @@ class LiveCapsule(private val context: Context) {
             }
             nm.createNotificationChannel(quiet)
         }
+    }
+
+    /** 按场景挑图标：火车 / 飞机 / 电影 / 电池 */
+    private fun iconRes(card: LiveCard): Int = when (card.scene) {
+        TripKind.FLIGHT -> R.drawable.ic_flight_card
+        TripKind.SHOW -> R.drawable.ic_movie_card
+        TripKind.CHARGING -> R.drawable.ic_battery_card
+        else -> R.drawable.ic_train_card
     }
 
     /** 检测 Flyme 实况通知是否可用 */
@@ -231,7 +246,7 @@ class LiveCapsule(private val context: Context) {
         val tileColor = if (night) ColorUtils.blendARGB(ACCENT, Color.BLACK, 0.20f) else ACCENT
 
         // 场景图标：火车 / 飞机
-        val iconRes = if (card.isFlight) R.drawable.ic_flight_card else R.drawable.ic_train_card
+        val icon = iconRes(card)
 
         // 旅途寄语：同一趟车同一阶段固定一句，阶段推进才换，不会逐次亮屏。
         // 必须同时画进卡片（锁屏看的是 RemoteViews）和通知正文（下拉面板 / 标准机型）。
@@ -239,6 +254,7 @@ class LiveCapsule(private val context: Context) {
             card.progress,
             "${card.trainNo}|${card.statusShort}|${card.progress / 10}",
             card.isFlight,
+            scene = card.scene,
         )
 
         // 展开卡片 = 自定义 RemoteViews，通过 notification.live.capsule.content.remote.view
@@ -248,7 +264,7 @@ class LiveCapsule(private val context: Context) {
         // 原因是 Flyme 渲染展开卡片时会覆盖对单个 TextView 的 setTextColor，
         // 纯文字状态永远只有一个颜色；而位图是像素，系统改不动。
         val view = RemoteViews(context.packageName, R.layout.live_card).apply {
-            setImageViewBitmap(R.id.live_tile, renderTile(iconRes, tileColor))
+            setImageViewBitmap(R.id.live_tile, renderTile(icon, tileColor))
 
             setTextViewText(R.id.live_train, card.trainNo.ifBlank { "行程" })
             setTextColor(R.id.live_train, cPrimary)
@@ -293,7 +309,7 @@ class LiveCapsule(private val context: Context) {
             // 合成一张位图时，只要 ImageView 的实际尺寸和位图比例不一致，
             // fitXY 就会把圆点拉成椭圆（卡片可用高度比预期矮，纵向被压 30%）。
             // 拆开后轨道随便拉伸，圆点用 centerInside 等比缩放，怎么压都是正圆。
-            val dotIcon = if (card.progress >= 100) R.drawable.ic_check_card else iconRes
+            val dotIcon = if (card.progress >= 100) R.drawable.ic_check_card else icon
             setImageViewBitmap(R.id.live_track, renderRail(tileColor, card.progress, night))
             setImageViewBitmap(R.id.live_dot, renderDot(tileColor, dotIcon))
             setFloat(R.id.live_dot, "setTranslationX", dotOffset(card.progress))
@@ -305,7 +321,7 @@ class LiveCapsule(private val context: Context) {
         val rgb = Color.parseColor(card.statusColor)
         val night = isNightMode()
         val cPrimary = if (night) Color.WHITE else Color.parseColor("#FF16181C")
-        val iconRes = if (card.isFlight) R.drawable.ic_flight_card else R.drawable.ic_train_card
+        val icon = iconRes(card)
 
         val big = buildBigViews(card, night)
 
@@ -314,6 +330,7 @@ class LiveCapsule(private val context: Context) {
             card.progress,
             "${card.trainNo}|${card.statusShort}|${card.progress / 10}",
             card.isFlight,
+            scene = card.scene,
         )
 
         // 折叠态：单行，同样带场景图标
@@ -321,7 +338,7 @@ class LiveCapsule(private val context: Context) {
             // 图标画成位图再给，别用 setImageViewResource —— 资源里的
             // fillColor 走 values-night，而本应用资源被钉在浅色，
             // 深色卡片上会留一枚黑图标（见 isNightMode 注释）。
-            setImageViewBitmap(R.id.live_small_icon, drawTypeIcon(iconRes, cPrimary))
+            setImageViewBitmap(R.id.live_small_icon, drawTypeIcon(icon, cPrimary))
             setTextViewText(R.id.live_small_text, card.singleLine().ifBlank { "行程进行中" })
             setTextColor(R.id.live_small_text, cPrimary)
         }
@@ -348,7 +365,7 @@ class LiveCapsule(private val context: Context) {
             val onCapsule = textOn(rgb)
             putParcelable(
                 "notification.live.capsuleIcon",
-                Icon.createWithBitmap(drawTypeIcon(iconRes, onCapsule)),
+                Icon.createWithBitmap(drawTypeIcon(icon, onCapsule)),
             )
             putInt("notification.live.capsuleBgColor", rgb)
             putInt("notification.live.capsuleContentColor", onCapsule)
@@ -370,21 +387,28 @@ class LiveCapsule(private val context: Context) {
         val headline = buildString {
             append(card.trainNo.ifBlank { "行程" })
             val st = fallbackStatus(card)
-            if (st.isNotBlank()) append(" ").append(st)
+            // 「充电 充电中」重复一遍很蠢：状态已包含标题时就不拼
+            if (st.isNotBlank() && !st.contains(card.trainNo)) append(" ").append(st)
         }
         // 锁屏正文：到达/发车时刻 + 一句旅途寄语。
         // 人坐在车上只想知道「几点到」，路线卡片里有，锁屏这一行留给心情。
         val bodyText = buildString {
-            // 「—」是「到达时刻未知」的占位，直接拼成「— 到达」读着别扭，
-            // 这种情况退回到发车时刻，信息量一样、句子也通顺
-            val hasArrival = card.arriveTimeText.isNotBlank() && card.arriveTimeText != "—"
-            val clock = when {
-                hasArrival -> "${card.arriveTimeText} ${card.arriveVerb}"
-                card.timeText.isNotBlank() ->
-                    "${card.timeText} ${if (card.isFlight) "起飞" else "发车"}"
-                else -> card.route
+            if (card.scene == TripKind.CHARGING) {
+                // 充电没有「几点到」，这一行直接说电量与还差多少
+                append(card.seat.ifBlank { "充电中" })
+                if (card.trailing.isNotBlank()) append(" · ").append(card.trailing)
+            } else {
+                // 「—」是「到达时刻未知」的占位，直接拼成「— 到达」读着别扭，
+                // 这种情况退回到发车时刻，信息量一样、句子也通顺
+                val hasArrival = card.arriveTimeText.isNotBlank() && card.arriveTimeText != "—"
+                val clock = when {
+                    hasArrival -> "${card.arriveTimeText} ${card.arriveVerb}"
+                    card.timeText.isNotBlank() ->
+                        "${card.timeText} ${if (card.isFlight) "起飞" else "发车"}"
+                    else -> card.route
+                }
+                if (clock.isNotBlank()) append(clock)
             }
-            if (clock.isNotBlank()) append(clock)
             if (isNotEmpty()) append(" · ")
             append(blessing)
         }
@@ -394,7 +418,7 @@ class LiveCapsule(private val context: Context) {
         // 只有剩余时长/进度变化的更新会 setSilent(true)，响铃与震动的通道保留给状态推进。
         // 不调用 setCustomHeadsUpContentView —— 避免每次刷新弹 heads-up 横幅。
         val builder = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(if (card.isFlight) R.drawable.ic_flight_card else R.drawable.ic_train_card)
+            .setSmallIcon(iconRes(card))
             .setContentTitle(headline)
             .setContentText(bodyText.ifBlank { card.statusLabel })
             .setVisibility(Notification.VISIBILITY_PUBLIC)
@@ -408,7 +432,7 @@ class LiveCapsule(private val context: Context) {
         val notification = builder.build()
 
         try {
-            nm.notify(NOTIFICATION_ID, notification)
+            nm.notify(notificationId, notification)
         } catch (e: Throwable) {
             Log.e(TAG, "发送 Flyme 实况失败: ${e.message}")
             showFallback(card, silent)
@@ -429,7 +453,8 @@ class LiveCapsule(private val context: Context) {
         val status = fallbackStatus(card)
         // 「—」是「到达时刻未知」，别让它拼进「— 到达」
         val arrive = card.arriveTimeText.let { if (it == "—") "" else it }
-        val title = "${card.trainNo.ifBlank { "行程" }}　$status"
+        val title = if (status.contains(card.trainNo)) status
+                    else "${card.trainNo.ifBlank { "行程" }}　$status"
 
         val detail = buildString {
             if (arrive.isNotBlank()) append("$arrive ${card.arriveVerb}")
@@ -446,6 +471,7 @@ class LiveCapsule(private val context: Context) {
                 card.progress,
                 "${card.trainNo}|${card.statusShort}|${card.progress / 10}",
                 card.isFlight,
+                scene = card.scene,
             )
             if (isNotEmpty()) append("　·　")
             append(blessing)
@@ -461,7 +487,7 @@ class LiveCapsule(private val context: Context) {
         }
 
         val builder = NotificationCompat.Builder(context, QUIET_CHANNEL_ID)
-            .setSmallIcon(if (card.isFlight) R.drawable.ic_flight_card else R.drawable.ic_train_card)
+            .setSmallIcon(iconRes(card))
             .setContentTitle(title)
             .setContentText(detail.ifBlank { card.route })
             .setSubText(card.route.ifBlank { null })
@@ -481,20 +507,24 @@ class LiveCapsule(private val context: Context) {
             }
         }
         if (silent) builder.setSilent(true)
-        runCatching { nm.notify(NOTIFICATION_ID, builder.build()) }
+        runCatching { nm.notify(notificationId, builder.build()) }
             .onFailure { Log.e(TAG, "降级通知发送失败: ${it.message}") }
     }
 
     /** 降级通知里的动作词：比卡片更口语一些 */
-    private fun fallbackStatus(card: LiveCard): String = when (card.statusShort) {
-        // 火车说「已发车」、飞机说「已起飞」，在通知标题里统一成一个动作词；
-        // 航班保留「飞行中」，比「运行中」更贴场景，也和胶囊一致
-        "已发车" -> "运行中"
-        "已起飞" -> "飞行中"
-        "即将到站" -> "即将到达"
-        // 「即将降落」原样保留：航班上没有「到站」这回事
-        "" -> card.statusLabel
-        else -> card.statusShort
+    private fun fallbackStatus(card: LiveCard): String = when (card.scene) {
+        // 充电、演出没有「发车/到站」这套动作，状态短标签本身就是人话
+        TripKind.CHARGING, TripKind.SHOW -> card.statusShort.ifBlank { card.statusLabel }
+        else -> when (card.statusShort) {
+            // 火车说「已发车」、飞机说「已起飞」，在通知标题里统一成一个动作词；
+            // 航班保留「飞行中」，比「运行中」更贴场景，也和胶囊一致
+            "已发车" -> "运行中"
+            "已起飞" -> "飞行中"
+            "即将到站" -> "即将到达"
+            // 「即将降落」原样保留：航班上没有「到站」这回事
+            "" -> card.statusLabel
+            else -> card.statusShort
+        }
     }
 
     /**
@@ -518,6 +548,18 @@ class LiveCapsule(private val context: Context) {
         // 火车的「到」只有一个字，留空格读着松快；航班两个字的，空格必须省
         val arriveWord = if (flight) "落地" else "到"
         val gap = if (flight) "" else " "
+        // 充电 / 演出：胶囊只放得下四五个字，状态词比时刻更有用
+        if (card.scene == TripKind.CHARGING) {
+            return if (card.progress >= 100) "已充满" else "充电中"
+        }
+        if (card.scene == TripKind.SHOW) {
+            return when (card.statusShort) {
+                "即将散场" -> "快散场"
+                "已散场" -> "已散场"
+                "" -> card.trainNo.take(5).ifBlank { "演出" }
+                else -> card.statusShort
+            }
+        }
         return when (card.statusShort) {
             "已到站" -> "已到站"
             "已到达", "已落地" -> "已落地"
@@ -818,17 +860,18 @@ class LiveCapsule(private val context: Context) {
             .build()
 
     fun cancel() {
-        // 不能直接 nm.cancel：这个 id 同时承担前台服务通知，服务还在跑的时候
-        // 把它撤掉，系统会补一条「应用正在运行」的兜底通知，反而更吵。
-        // 这里退回占位版；真正的移除交给服务销毁时的 [remove]。
-        nm.notify(NOTIFICATION_ID, quiet())
+        // 前台服务那条不能 nm.cancel：id 同时顶着服务通知，撤掉后系统会补一条
+        // 「应用正在运行」的兜底通知，反而更吵。退回静音占位；真正的移除交给
+        // 服务销毁时的 [remove]。充电场景不占服务位，直接 cancel 即可。
+        if (foreground) nm.notify(notificationId, quiet())
+        else runCatching { nm.cancel(notificationId) }
         lastSignature = null
         lastKeySignature = null
     }
 
     /** 服务真正销毁时调用：彻底移除通知 */
     fun remove() {
-        nm.cancel(NOTIFICATION_ID)
+        runCatching { nm.cancel(notificationId) }
         lastSignature = null
         lastKeySignature = null
     }

@@ -1,5 +1,7 @@
 package com.xiaoyu.trainlive.notification
 
+import com.xiaoyu.trainlive.data.TripKind
+
 /**
  * 实况卡片的一次「关键节点快照」。
  *
@@ -50,11 +52,16 @@ data class LiveCard(
      * 不再用「还有半小时」这种和实际对不上的笼统说法。
      */
     val trailing: String = "",
+    /**
+     * 场景类型：决定图标（火车/飞机/电影/电池）与文案里的动词。
+     * 充电不走日历，但也用这张卡片渲染，所以一并放进同一个模型。
+     */
+    val scene: TripKind = TripKind.TRAIN,
 ) {
     /** 内容签名：用于「只在关键节点 notify」的去重 */
     fun signature(): String =
         "$trainNo|$route|$seat|$gate|$statusLabel|$statusShort|$timeText|$statusColor|" +
-            "$fromStation|$toStation|$arriveTimeText|$trailing|${progress / 10}"
+            "$fromStation|$toStation|$arriveTimeText|$trailing|${progress / 10}|${scene.name}"
 
     /**
      * 关键信息签名：状态、车次、座位、检票口、到达时刻。
@@ -64,7 +71,7 @@ data class LiveCard(
      * 只有进出站、开车、到站这类真变化才正常提醒。
      */
     fun keySignature(): String =
-        "$trainNo|$route|$seat|$gate|$statusLabel|$statusShort|$timeText|$arriveTimeText"
+        "$trainNo|$route|$seat|$gate|$statusLabel|$statusShort|$timeText|$arriveTimeText|${scene.name}"
 
     /**
      * 「几点到」里那个动词。
@@ -73,8 +80,15 @@ data class LiveCard(
      * 乘客真正在等的那一刻（滑行、靠桥都还在后面）；这个 App 其它地方
      * 已经在用「即将降落 / 已落地」，这里跟着统一，免得同一趟航班上
      * 状态叫「即将降落」、时间却写「21:37 到」。
+     *
+     * 演出是「散场」，充电是「充满」，跟各自场景的说法保持一致。
      */
-    val arriveVerb: String get() = if (isFlight) "落地" else "到达"
+    val arriveVerb: String get() = when (scene) {
+        TripKind.FLIGHT -> "落地"
+        TripKind.SHOW -> "散场"
+        TripKind.CHARGING -> "充满"
+        else -> "到达"
+    }
 
     /** 折叠态单行文案：G2483 北京南→上海虹桥 · 13:02 */
     fun singleLine(): String = buildString {

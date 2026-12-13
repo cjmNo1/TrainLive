@@ -275,7 +275,11 @@ class TripMonitorService : Service() {
         val calendarTrips = if (checkSelfPermission(android.Manifest.permission.READ_CALENDAR)
             == PackageManager.PERMISSION_GRANTED
         ) {
-            runCatching { repo.loadUpcomingTrips() }.getOrDefault(emptyList())
+            runCatching { repo.loadUpcomingTrips() }
+                .getOrDefault(emptyList())
+                // 日历里的行程也要过开关：关掉「电影演出」后，日历票不该还弹出来。
+                // 演示行程（eventId<0）走下面 captured 那条，不受此限制。
+                .filter { SceneSwitch.isEnabled(it.kind, this) }
         } else {
             emptyList()
         }
@@ -385,6 +389,11 @@ class TripMonitorService : Service() {
         val now = System.currentTimeMillis()
         val arriveEff = effectiveArrive(trip, merged)
 
+        // 电影/演出有自己一套措辞：没有检票口、没有到达站的动词，
+        // 状态是「待开场 / 观影中 / 即将散场 / 已散场」。进度与收尾时间
+        // 仍走同一条链路（散场 +5 分钟认结束、+15 分钟撤卡片）。
+        if (trip.kind == TripKind.SHOW) return buildShowCard(trip, merged, now)
+
         // 到达前 5 分钟起算「即将到站」：这段时间人还在车上，显示「已发车·途中」
         // 会让人觉得状态没跟上，但也不能直接判「已到站」。
         // 上界到「到点 + 5 分钟」为止 —— 以前给到 +30 分钟，于是 17:14 还在「即将到站」。
@@ -444,6 +453,65 @@ class TripMonitorService : Service() {
             },
             progress = progressOf(trip, merged.status, arriveEff, done, now),
             trailing = if (done) "" else trailingText(trip, merged, arriveEff, now),
+        )
+    }
+
+    /** 电影 / 演出的卡片：把车票那套「检票口 / 到站」换成「影厅 / 散场」 */
+    private fun buildShowCard(trip: Trip, merged: TripStore.MergedTrip, now: Long): LiveCard {
+        val start = trip.departAt
+        val end = trip.arriveAt
+        val hasEnd = end > start
+        val progress = when {
+            hasEnd && now >= end -> 100
+            hasEnd && now > start ->
+                (((now - start).toFloat() / (end - start)) * 100).toInt().coerceIn(2, 99)
+            now > start -> 50
+            else -> 0
+        }
+        val done = hasEnd && now >= end
+        val ending = hasEnd && now >= end - 10 * 60_000L && !done
+        val seat = merged.seat.ifBlank { trip.seat }
+        val hall = merged.gate.ifBlank { trip.gate }
+
+        return LiveCard(
+            trainNo = trip.trainNo.ifBlank { "电影演出" },
+            route = "${trip.fromStation} → ${trip.toStation}",
+            seat = seat.ifBlank { "座位待确认" },
+            gate = hall,
+            gateLabel = "影厅",
+            statusLabel = when {
+                done -> "已散场 · 辛苦了"
+                ending -> "即将散场 · 请整理好随身物品"
+                now < start -> "即将开场 · 请提前入场"
+                else -> if (hasEnd) "观影中 · ${hhmm(end)} 散场" else "观影中"
+            },
+            statusShort = when {
+                done -> "已散场"
+                ending -> "即将散场"
+                now < start -> "待开场"
+                else -> "观影中"
+            },
+            timeText = hhmm(start),
+            statusColor = when {
+                done -> TripStatus.ARRIVED.color
+                ending -> NEARING_RED
+                now < start -> TripStatus.UPCOMING.color
+                else -> TripStatus.DEPARTED.color
+            },
+            fromStation = trip.fromStation.ifBlank { "影院" },
+            toStation = trip.toStation.ifBlank { "散场" },
+            arriveTimeText = if (hasEnd) hhmm(end) else "—",
+            progress = progress,
+            trailing = when {
+                done -> ""
+                now < start -> if (hall.isNotBlank()) "影厅 $hall" else ""
+                hasEnd -> {
+                    val minutes = ((end - now) / 60_000L).toInt().coerceAtLeast(1)
+                    "距散场 $minutes 分钟"
+                }
+                else -> ""
+            },
+            scene = TripKind.SHOW,
         )
     }
 
