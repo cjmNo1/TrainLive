@@ -28,7 +28,6 @@ object TripAlarmScheduler {
     const val EXTRA_EVENT_ID = "event_id"
     const val EXTRA_LEAD_MIN = "lead_min"
     private const val LEAD_MIN = 120 // 提前 2 小时
-    private const val END_DELAY = 30 * 60_000L // 到站后再留 30 分钟缓冲
 
     /** 系统是否允许精确闹钟（Android 12+ 需用户授权「闹钟和提醒」权限） */
     fun canScheduleExact(context: Context): Boolean {
@@ -50,19 +49,22 @@ object TripAlarmScheduler {
         var nextAlarm = Long.MAX_VALUE
 
         trips.forEach { trip ->
-            // 已关闭的场景、已结束的行程不排闹钟
+            // 已关闭的场景不排
             if (!com.uinnova.trainlive.data.SceneSwitch.isEnabled(trip.kind, context)) return@forEach
-            if (trip.isArrived(now)) return@forEach
+            // 窗口外（还没到提前量 / 已彻底结束）不排。
+            // 这里用 isActive 而不是 isArrived：票面到达时间只是计划值，
+            // 车晚点时按它判结束会连「到站收尾」都排不上，实况中途消失。
+            if (!trip.isActive(now)) return@forEach
             val startAt = trip.departAt - trip.leadMinutes() * 60_000L
-            val endAt = if (trip.arriveAt > 0) trip.arriveAt + END_DELAY
-                        else trip.departAt + 3 * 60 * 60_000L
+            val endAt = if (trip.arriveAt > 0) trip.arriveAt + Trip.TAIL_AFTER_ARRIVE_MS
+                        else trip.departAt + trip.tailMs()
 
             if (startAt > now) {
                 setAlarm(context, am, startAt, ACTION_START, trip.eventId)
                 ids.add(trip.eventId)
                 nextAlarm = minOf(nextAlarm, startAt)
-            } else if (now in startAt..endAt) {
-                // 现在正处于窗口内：立即启动服务
+            } else {
+                // 现在正处于窗口内：立即启动服务（装新包后闹钟被系统清空也靠这条兜住）
                 TripMonitorService.start(context)
             }
             if (endAt > now) {

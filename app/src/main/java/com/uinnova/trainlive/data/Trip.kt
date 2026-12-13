@@ -31,27 +31,32 @@ data class Trip(
     /** 是否已开始（发车/起飞） */
     fun isDeparted(now: Long = System.currentTimeMillis()): Boolean = now >= departAt
 
-    /** 是否已结束（有结束时间时） */
-    fun isArrived(now: Long = System.currentTimeMillis()): Boolean =
-        arriveAt > 0 && now >= arriveAt
-
     /** 火车/航班统一提前 2 小时进入窗口 */
     fun leadMinutes(): Int = 120
 
     /**
-     * 是否处于「活跃展示窗口」：开始前 [leadMinutes] 分钟内 ~ 结束后 30 分钟内。
+     * 是否处于「活跃展示窗口」：开始前 [leadMinutes] 分钟内 ~ 票面到达后 [TAIL_AFTER_ARRIVE_MS]。
+     *
+     * 窗口末端特意留得很宽：票面到达时间只是**计划值**，实际列车晚点 20~40 分钟很常见。
+     * 按它一到点就关窗口，会在人还在车上时把实况撤掉（13:02 发车 / 票面 14:02 到 /
+     * 14:42 人没下车、实况先没了，就是这么来的）。
      */
     fun isActive(
         now: Long = System.currentTimeMillis(),
         lead: Int = leadMinutes(),
     ): Boolean {
         val windowStart = departAt - lead * 60_000L
-        val windowEnd = if (arriveAt > 0) arriveAt + 30 * 60_000L else departAt + tailMs()
+        val windowEnd = if (arriveAt > 0) arriveAt + TAIL_AFTER_ARRIVE_MS else departAt + tailMs()
         return now in windowStart..windowEnd
     }
 
-    /** 没有到达时间时，发车/起飞后 3 小时内算进行中 */
-    fun tailMs(): Long = 3 * 60 * 60_000L
+    /** 没有到达时间时，发车/起飞后 6 小时内算进行中（跨省高铁常有 5h+） */
+    fun tailMs(): Long = 6 * 60 * 60_000L
+
+    companion object {
+        /** 窗口末端：票面到达后还能挂多久（动态始终没确认到站时的兜底） */
+        const val TAIL_AFTER_ARRIVE_MS = 90 * 60_000L
+    }
 
     /** 距开始还有多少毫秒（已开始返回 0） */
     fun millisUntilDepart(now: Long = System.currentTimeMillis()): Long =

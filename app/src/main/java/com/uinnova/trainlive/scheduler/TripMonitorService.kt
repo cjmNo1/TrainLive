@@ -45,6 +45,8 @@ class TripMonitorService : Service() {
     private lateinit var repo: CalendarRepository
     private var wakeLock: PowerManager.WakeLock? = null
     private var idleTicks = 0
+    /** 刷新循环只允许起一个：闹钟、MainActivity、日历变化都会 startService，重复起会叠出多个 10s 循环 */
+    private var loopStarted = false
 
     companion object {
         private const val TAG = "TripMonitor"
@@ -54,8 +56,8 @@ class TripMonitorService : Service() {
         private const val MAX_IDLE_TICKS = 6 // 连续 6 次（1 分钟）无行程就自停，容错闹钟抖动
         /** 连续 3 次（30 秒）都查不到行程才撤胶囊，避免 provider 抖动导致实况闪断 */
         private const val CANCEL_AFTER_EMPTY_TICKS = 3
-        /** 到站后的收尾展示期：票面时间不准时不至于半路把实况撤掉 */
-        private const val ARRIVE_GRACE_MS = 15 * 60_000L
+        /** 动态（识屏/通知）确认到站后，再挂这么久做收尾展示 */
+        private const val ARRIVED_TAIL_MS = 20 * 60_000L
 
         fun start(context: Context) {
             val intent = Intent(context, TripMonitorService::class.java)
@@ -75,6 +77,11 @@ class TripMonitorService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (loopStarted) {
+            Log.d(TAG, "服务已在运行，忽略重复启动")
+            return START_STICKY
+        }
+        loopStarted = true
         scope.launch {
             while (isActive) {
                 try {
@@ -132,13 +139,21 @@ class TripMonitorService : Service() {
         val merged = TripStore.merge(trip)
         val card = buildCard(trip, merged)
 
-        // 到站不立刻消失。
-        // 票面到达时间只是计划值，列车晚点时按它判到站会在半路把实况撤掉；
-        // 留 15 分钟收尾期，先显示「已到站」再自然撤下。取消则立即消失。
+        // 结束判定：只信「动态确认」，不信票面时间。
+        //
+        // 票面到达时间只是计划值，实际晚点 20~40 分钟很常见。旧逻辑到点就撤，
+        // 于是出现「人还在车上、实况先没了」（13:02 发车 / 票面 14:02 到 / 14:42 消失）。
+        // 现在：识屏或通知明确说到站 → 再挂 20 分钟收尾；只有时间推断的「到站」→ 不撤，
+        // 状态继续显示，直到窗口彻底失效（arriveAt + 90min）由 findActiveTrip 兜底退出。
+        val now = System.currentTimeMillis()
+        val liveArrived = merged.status.isFinished && merged.fromSource != "time"
         val shouldCancel = when {
             merged.status == TripStatus.CANCELLED -> true
-            merged.status.isFinished ->
-                trip.arriveAt > 0 && System.currentTimeMillis() >= trip.arriveAt + ARRIVE_GRACE_MS
+            liveArrived -> {
+                val anchor = if (trip.arriveAt > 0) trip.arriveAt
+                             else trip.departAt + 2 * 60 * 60_000L
+                now >= anchor + ARRIVED_TAIL_MS
+            }
             else -> false
         }
         capsule.show(card, shouldCancel)
@@ -202,21 +217,34 @@ class TripMonitorService : Service() {
         } else {
             ""
         }
+        // 票面到达前 5 分钟起算「即将到站」：这段时间人还在车上，
+        // 显示「已发车·途中」会让人觉得状态没跟上，但也不能直接判「已到站」。
+        val nearing = merged.status == TripStatus.DEPARTED && trip.arriveAt > 0 &&
+            System.currentTimeMillis() >= trip.arriveAt - 5 * 60_000L
+
         return LiveCard(
             trainNo = trip.trainNo,
             route = route,
             seat = merged.seat.ifBlank { trip.seat },
             gate = merged.gate.ifBlank { trip.gate },
             gateLabel = if (flight) "登机口" else "检票口",
-            statusLabel = statusLabel(trip, merged.status, merged.delayMinutes, merged.note),
-            statusShort = statusShort(merged.status, merged.delayMinutes, flight),
+            statusLabel = if (nearing) {
+                if (flight) "即将降落 · 请系好安全带" else "即将到站 · 请提前整理行李"
+            } else {
+                statusLabel(trip, merged.status, merged.delayMinutes, merged.note)
+            },
+            statusShort = if (nearing) {
+                if (flight) "即将降落" else "即将到站"
+            } else {
+                statusShort(merged.status, merged.delayMinutes, flight)
+            },
             timeText = hhmm(trip.departAt),
             statusColor = merged.status.color,
             isFlight = flight,
             fromStation = trip.fromStation,
             toStation = trip.toStation,
             arriveTimeText = if (trip.arriveAt > 0) hhmm(trip.arriveAt) else "",
-            progress = progressOf(merged.status),
+            progress = if (nearing) 85 else progressOf(merged.status),
         )
     }
 

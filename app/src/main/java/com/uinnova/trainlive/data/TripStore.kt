@@ -96,13 +96,14 @@ object TripStore {
         return if (a.length >= b.length) a else b
     }
 
-    /** 按场景与时间推断基础状态（无动态数据时的兜底） */    private fun inferStatus(trip: Trip, now: Long): TripStatus {
+    /** 按场景与时间推断基础状态（无动态数据时的兜底） */
+    private fun inferStatus(trip: Trip, now: Long): TripStatus {
         val flight = trip.kind == TripKind.FLIGHT
-        // 1. 终态优先：已到站 / 已落地
-        if (trip.isArrived(now)) return if (flight) TripStatus.LANDED else TripStatus.ARRIVED
-        // 2. 已发车 / 已起飞
+        // 票面到达时间不可信 —— 晚点是常态，所以时间本身**不判「已到站」**。
+        // 真到站/落地由识屏、通知确认（12306 会推）。到点前 5 分钟起，
+        // 卡片文案会切到「即将到站」，窗口末端自然收尾，不会中途消失。
         if (trip.isDeparted(now)) return if (flight) TripStatus.TAKEOFF else TripStatus.DEPARTED
-        // 3. 进入检票/登机窗口 —— 不依赖识屏也能自动推进，这是「开始检票没提醒」的兜底
+        // 进入检票/登机窗口 —— 不依赖识屏也能自动推进，这是「开始检票没提醒」的兜底
         return if (flight) {
             when {
                 now >= trip.departAt - 40 * 60_000L -> TripStatus.BOARDING // 起飞前 40 分钟内 → 登机
