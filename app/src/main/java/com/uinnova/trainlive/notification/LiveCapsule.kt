@@ -139,9 +139,20 @@ class LiveCapsule(private val context: Context) {
         statusColor: String = capsuleColor,
     ) {
         val rgb = Color.parseColor(statusColor)
-        // 胶囊在彩色底上 → 白字；展开卡片是 Flyme 系统自己的浅色模板 → 必须深色字才看得清
         val capsuleTextColor = Color.WHITE
-        val cardTextColor = Color.parseColor("#FF1A1A1A")
+
+        // 展开卡片 = 我们的自定义 RemoteViews（深色圆角、层级清晰），通过
+        // notification.live.capsule.content.remote.view 交给 Flyme 渲染，
+        // 这样样式完全可控，不会再被系统浅色模板盖成「白底白字」。
+        val card = RemoteViews(context.packageName, R.layout.live_card).apply {
+            setTextViewText(R.id.live_title, title)
+            setTextViewText(R.id.live_subtitle, subtitle)
+            setTextViewText(R.id.live_countdown, countdown)
+        }
+        // 折叠态 / 状态栏上的一行简约视图
+        val small = RemoteViews(context.packageName, R.layout.live_card_small).apply {
+            setTextViewText(R.id.live_small_text, "$title · $countdown")
+        }
 
         // 胶囊小图标（圆环），用代码画一个，避免引入 drawable 资源
         val iconBitmap = drawRingIcon(capsuleTextColor)
@@ -149,42 +160,33 @@ class LiveCapsule(private val context: Context) {
             putInt("notification.live.capsuleStatus", 1) // 1=进行中, 2=结束
             putInt("notification.live.capsuleType", 1)
             putString("notification.live.capsuleContent", countdown) // 胶囊上滚动的文字
-            putString("notification.live.capsuleTitle", countdown)
+            putString("notification.live.capsuleTitle", title)
             putParcelable("notification.live.capsuleIcon", Icon.createWithBitmap(iconBitmap))
             putInt("notification.live.capsuleBgColor", rgb)
             putInt("notification.live.capsuleContentColor", capsuleTextColor)
+            // ★ 关键：把自定义 RemoteViews 作为展开卡片交还 Flyme，样式完全由我们掌控
+            putParcelable("notification.live.capsule.content.remote.view", card)
         }
         val liveExtras = Bundle().apply {
             putBoolean("is_live", true)
             putInt("notification.live.operation", 0) // 0=创建/更新
             putInt("notification.live.type", 10)
             putBundle("notification.live.capsule", capsuleBundle)
-            // 关键：展开卡片由系统浅色模板渲染，文字用深色；之前用白色导致白底白字看不清
-            putInt("notification.live.contentColor", cardTextColor)
-        }
-
-        // 展开后的大卡片：标题 / 副标题 / 倒计时
-        // 背景色在 XML 里写死深色，白字始终清晰；状态色由 notification.live 胶囊本身呈现。
-        // 结构保持简单（根布局 + 3 个 TextView），避免复杂嵌套影响 Flyme 实况渲染。
-        val big = RemoteViews(context.packageName, R.layout.live_card).apply {
-            setTextViewText(R.id.live_title, title)
-            setTextViewText(R.id.live_subtitle, subtitle)
-            setTextViewText(R.id.live_countdown, countdown)
         }
 
         // 注意：不设置 setOnlyAlertOnce —— Flyme 依靠通知持续处于「活跃提醒」态来识别实况通知，
-        // 一旦置位该 flag，系统会不再渲染实况胶囊。减少弹窗改由「内容去重」+「不设 heads-up 横幅」实现。
-        // 关键：不调用 setCustomHeadsUpContentView —— 之前每 10 秒出现的白色弹窗正是 heads-up 横幅，
-        // 移除后通知仍会在状态栏/锁屏以胶囊实时更新，但不再弹横幅打扰。
+        // 一旦置位该 flag，系统会不再渲染实况胶囊。减少弹窗改由「内容去重」实现（见 show()）。
+        // 不调用 setCustomHeadsUpContentView —— 避免每次刷新弹 heads-up 横幅。
         val notification = Notification.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_train)
             .setContentTitle(title)
-            .setContentText(countdown)
+            .setContentText(subtitle)
             .setOngoing(true)
             .setAutoCancel(false)
             .addExtras(liveExtras)
-            .setCustomContentView(big)
-            .setCustomBigContentView(big)
+            // 标准通知栏兜底：折叠看 small，展开看 card
+            .setCustomContentView(small)
+            .setCustomBigContentView(card)
             .build()
 
         try {

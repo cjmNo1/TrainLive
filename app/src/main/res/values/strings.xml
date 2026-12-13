@@ -5,5 +5,5 @@
     <string name="channel_live_desc">行程实时卡片</string>
     <string name="channel_foreground_name">行程监听服务</string>
     <string name="channel_foreground_desc">行程窗口内刷新实况卡片，结束自动停止</string>
-    <string name="accessibility_desc">实况提醒需要读取订票App的车次/检票口、微信企业微信里的会议消息、以及快递App的派送信息，用于在锁屏生成实况胶囊。仅在白名单App页面工作时读取，不上传、不截图。各类提醒可在首页单独开关。</string>
+    <string name="accessibility_desc">实况提醒需要读取订票 App 的车次、座位、检票口等信息，用于在锁屏生成实况胶囊。仅在白名单 App 页面工作时读取，不上传、不截图。火车/航班提醒可在首页单独开关。</string>
 </resources>

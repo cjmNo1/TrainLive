@@ -3,19 +3,21 @@ package com.uinnova.trainlive.data
 /**
  * 实况动态状态 —— 由「无障碍读屏」或「通知监听」抓取，按票号与基础事件关联。
  *
- * 日历/抓拍给的是死数据（车次、时间），这里给的是活数据（检票口、开始检票、派送中）。
+ * 日历/抓拍给的是死数据（车次、时间、座位），这里给的是活数据（检票口、开始检票、晚点）。
  * 两路融合后，实况胶囊就能随状态变色、变文案。
  */
 data class TripLiveState(
-    /** 关联的票号：车次 / 航班 / 会议号 / 快递单号 */
+    /** 关联的票号：车次 / 航班 */
     val trainNo: String,
-    /** 实时检票口/登机口/会议室/取件码 */
+    /** 实时检票口/登机口 */
     val gate: String = "",
+    /** 抓到的座位号（订单页/通知里有则更新静态票面座位） */
+    val seat: String = "",
     /** 晚点/延误分钟数，0 表示准点 */
     val delayMinutes: Int = 0,
     /** 当前状态 */
     val status: TripStatus = TripStatus.UPCOMING,
-    /** 附加文案（如「预计14:30发车」「会议主题」） */
+    /** 附加文案（如「预计14:30发车」） */
     val note: String = "",
     /** 数据来源标注：screen / notification */
     val source: String = "",
@@ -52,22 +54,9 @@ enum class TripStatus(
     TAKEOFF("#616161", "已起飞"),     // 灰
     LANDED("#7B1FA2", "已落地"),      // 紫
     BAGGAGE("#009688", "行李转盘"),   // 青
-
-    // —— 会议 ——
-    MEETING_SOON("#FF6D00", "会议即将开始"), // 橙
-    MEETING_ON("#2E7D32", "会议进行中"),     // 绿
-    MEETING_END("#9E9E9E", "会议已结束"),    // 浅灰
-
-    // —— 快递 ——
-    EXPRESS_PICKED("#1976D2", "已揽收"),     // 蓝
-    EXPRESS_TRANSIT("#0288D1", "运输中"),    // 浅蓝
-    EXPRESS_DELIVERING("#2E7D32", "派送中"), // 绿
-    EXPRESS_DELIVERED("#9E9E9E", "已签收"),  // 浅灰
     ;
 
     /** 该状态是否代表事件已终结（胶囊应消失） */
     val isFinished: Boolean
-        get() = this in setOf(
-            ARRIVED, LANDED, BAGGAGE, CANCELLED, MEETING_END, EXPRESS_DELIVERED
-        )
+        get() = this in setOf(ARRIVED, LANDED, BAGGAGE, CANCELLED)
 }

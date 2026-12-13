@@ -2,6 +2,7 @@ package com.uinnova.trainlive.util
 
 import android.util.Log
 import com.uinnova.trainlive.data.Trip
+import com.uinnova.trainlive.data.TripKind
 
 /**
  * 把 12306「添加到日历」写入的日历事件解析成 [Trip]。
@@ -24,15 +25,19 @@ object TripParser {
         """([\u4e00-\u9fa5]{2,8})(?:站|机场|国际机场)?\s*(?:→|->|—|－|-|至|到|飞往|开往)\s*([\u4e00-\u9fa5]{2,8})(?:站|机场|国际机场)?"""
     )
 
-    // 座位：08车12A号 / 8车12A / 二等座 08车12A号
-    private val SEAT_REGEX = Regex("""(\d{1,2}\s*车\s*\d{1,3}\s*[A-F]?\s*号?)""")
+    // 座位号：覆盖多种票面写法
+    //  08车12A号 / 08车012A号 / 8车12A / 二等座08车12A号 / 03车07A / 12A座
+    //  部分日历把座位写成「座位号：08车12A」或「座位 08车12A号」
+    private val SEAT_REGEX = Regex(
+        """(\d{1,2}\s*车\s*\d{1,3}\s*[A-F]?\s*号?|\d{1,3}\s*[A-F]\s*座)""",
+        RegexOption.IGNORE_CASE,
+    )
 
     // 检票口：检票口A12 / A12检票口 / 检票口: 12
-    private val GATE_REGEX = Regex("""(?:检票口[:：]?\s*)([A-Za-z0-9]{1,4})|([A-Za-z0-9]{1,4})\s*检票口""", RegexOption.IGNORE_CASE)
-
-    // 会议：腾讯会议号 / 日历里的「XX会议」字样
-    private val MEETING_NO_REGEX = Regex("""(?:会议号|会议ID|入会号)[:：]?\s*(\d{6,12})""", RegexOption.IGNORE_CASE)
-    private val MEETING_WORD_REGEX = Regex("""会议|腾讯会议|视频会议|线上会议""")
+    private val GATE_REGEX = Regex(
+        """(?:检票口[:：]?\s*)([A-Za-z0-9]{1,4})|([A-Za-z0-9]{1,4})\s*检票口""",
+        RegexOption.IGNORE_CASE,
+    )
 
     /**
      * @param eventId 日历事件 ID
@@ -52,23 +57,14 @@ object TripParser {
     ): Trip? {
         val allText = listOfNotNull(title, description, location).joinToString(" ")
 
-        // 判定场景：火车 > 航班 > 会议。会议需有「会议」字样 + 会议号或时间。
-        val isMeeting = TRAIN_NO_REGEX.find(allText) == null
-            && FLIGHT_NO_REGEX.find(allText) == null
-            && MEETING_WORD_REGEX.containsMatchIn(allText)
+        // 车次优先于航班号：火车正则用单字母、航班用双字母，G1234 只会命中火车
         val trainNo: String? = TRAIN_NO_REGEX.find(allText)?.groupValues?.get(1)
             ?: FLIGHT_NO_REGEX.find(allText)?.groupValues?.get(1)
-            ?: MEETING_NO_REGEX.find(allText)?.groupValues?.get(1)
-            ?: (if (isMeeting) "会议${eventId}" else null)
         if (trainNo == null) {
-            Log.d(TAG, "跳过事件 $eventId：未识别到车次/航班/会议 ($title)")
+            Log.d(TAG, "跳过事件 $eventId：未识别到车次/航班 ($title)")
             return null
         }
-        val kind = when {
-            isMeeting -> com.uinnova.trainlive.data.TripKind.MEETING
-            FLIGHT_NO_REGEX.matches(trainNo) -> com.uinnova.trainlive.data.TripKind.FLIGHT
-            else -> com.uinnova.trainlive.data.TripKind.TRAIN
-        }
+        val kind = if (FLIGHT_NO_REGEX.matches(trainNo)) TripKind.FLIGHT else TripKind.TRAIN
 
         // 时间：必须有开始时间
         if (begin <= 0) {
@@ -82,7 +78,7 @@ object TripParser {
         val to = stationMatch?.groupValues?.get(2)?.trim().orEmpty()
 
         // 座位、检票口
-        val seat = SEAT_REGEX.find(allText)?.groupValues?.get(1)?.trim().orEmpty()
+        val seat = extractSeat(allText)
         val gateMatch = GATE_REGEX.find(allText)
         val gate = (gateMatch?.groupValues?.get(1)?.takeIf { it.isNotBlank() }
             ?: gateMatch?.groupValues?.get(2)?.takeIf { it.isNotBlank() })?.trim().orEmpty()
@@ -100,5 +96,14 @@ object TripParser {
             rawTitle = title.orEmpty(),
             kind = kind,
         )
+    }
+
+    /** 座位号提取：先按「座位[:：]?」定位，找不到再全局找车+座格式 */
+    fun extractSeat(text: String): String {
+        val labeled = Regex("""座位(?:号)?[:：]?\s*([^\s,，;；]{2,12})""")
+            .find(text)?.groupValues?.get(1)
+        val candidate = labeled?.takeIf { SEAT_REGEX.containsMatchIn(it) }
+            ?: SEAT_REGEX.find(text)?.groupValues?.get(1)
+        return candidate?.trim().orEmpty()
     }
 }

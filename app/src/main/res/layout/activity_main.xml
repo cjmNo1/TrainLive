@@ -69,22 +69,6 @@
                 android:text="✈️ 航班提醒"
                 android:textSize="15sp"
                 android:checked="true" />
-
-            <Switch
-                android:id="@+id/switch_meeting"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="💼 会议提醒（微信/企微）"
-                android:textSize="15sp"
-                android:checked="true" />
-
-            <Switch
-                android:id="@+id/switch_express"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="📦 快递派送提醒"
-                android:textSize="15sp"
-                android:checked="true" />
         </LinearLayout>
 
         <Button
@@ -138,7 +122,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="16dp"
-            android:text="使用方法：\n1. 授权「精确闹钟」（否则无法到点唤醒）\n2. 开关选好要提醒的场景（火车/航班/会议/快递）\n3. 火车机票：智行/航旅纵横把行程「添加到日历」，或打开订单页自动抓拍\n4. 会议：打开微信/企微里的会议消息或链接，App 自动抓拍会议号与时间\n5. 快递：快递 App 派送通知会被监听，无需手动同步日历\n6. 授权「无障碍读屏」和「通知使用权」\n7. 点「启用行程提醒」设置闹钟；到点锁屏出胶囊，结束后自动停止\n\n提示：不想提醒某类，直接关掉上面的开关即可。"
+            android:text="使用方法：\n1. 授权「精确闹钟」（否则无法到点唤醒）\n2. 开关选好要提醒的场景（火车/航班）\n3. 智行/航旅纵横把行程「添加到日历」，或打开订单页自动抓拍\n4. 授权「无障碍读屏」和「通知使用权」\n5. 点「启用行程提醒」设置闹钟；发车前 2 小时锁屏出胶囊，结束后自动停止\n\n提示：不想提醒某类，直接关掉上面的开关即可。"
             android:textSize="13sp"
             android:textColor="#8A6E5E"
             android:lineSpacingExtra="4dp" />

@@ -4,7 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 
 /**
- * 场景开关 —— 四类实况（火车/航班/会议/快递）可各自独立启停。
+ * 场景开关 —— 火车 / 航班两类实况可各自独立启停。
  *
  * 关闭某类后：
  *  - 抓拍层不再写入该类的行程/动态状态

@@ -17,6 +17,7 @@ import com.uinnova.trainlive.data.CalendarRepository
 import com.uinnova.trainlive.data.SceneSwitch
 import com.uinnova.trainlive.data.Trip
 import com.uinnova.trainlive.data.TripKind
+import com.uinnova.trainlive.data.TripPrefs
 import com.uinnova.trainlive.data.TripStatus
 import com.uinnova.trainlive.data.TripStore
 import com.uinnova.trainlive.notification.LiveCapsule
@@ -30,9 +31,9 @@ import kotlinx.coroutines.launch
 /**
  * 限时前台服务：只在「行程展示窗口」内运行。
  *
- * 由精确闹钟唤醒（TripAlarmScheduler），窗口内每 10 秒刷新胶囊倒计时；
- * 一旦没有活跃行程（到站或全部结束），立即 stopSelf() + 释放 WakeLock，
- * 之后进程不再常驻、不再轮询，直到下一个闹钟再次唤醒。
+ * 由精确闹钟唤醒（TripAlarmScheduler），窗口内每 10 秒检测一次状态变化；
+ * 只有关键节点（检票/发车/晚点等）变化才 notify 刷新胶囊，平时静止常驻。
+ * 一旦没有活跃行程（到站或全部结束），立即 stopSelf() + 释放 WakeLock。
  */
 class TripMonitorService : Service() {
 
@@ -115,10 +116,10 @@ class TripMonitorService : Service() {
 
         val merged = TripStore.merge(trip)
         val title = buildTitle(trip)
-        val subtitle = buildSubtitle(trip, merged.gate, merged.note, merged.delayMinutes)
+        val subtitle = buildSubtitle(trip, merged.seat, merged.gate, merged.note, merged.delayMinutes)
         val countdown = buildCountdown(trip, merged.status)
 
-        // 到站/落地/会议结束/签收/取消：胶囊消失
+        // 到站/落地/停运：胶囊消失
         capsule.show(
             title = title,
             subtitle = subtitle,
@@ -126,7 +127,7 @@ class TripMonitorService : Service() {
             statusColor = merged.status.color,
             arrived = merged.status.isFinished,
         )
-        Log.d(TAG, "刷新胶囊: $title [$countdown] src=${merged.fromSource}")
+        Log.d(TAG, "刷新胶囊: $title [$subtitle][$countdown] src=${merged.fromSource}")
         return true
     }
 
@@ -141,44 +142,34 @@ class TripMonitorService : Service() {
             .firstOrNull { it.isActive(now) }
     }
 
-    private fun buildTitle(trip: Trip): String = when (trip.kind) {
-        TripKind.MEETING -> "会议 · ${trip.fromStation.ifBlank { trip.trainNo }}"
-        TripKind.EXPRESS -> "快递 ${trip.trainNo}"
-        else -> if (trip.fromStation.isNotBlank() && trip.toStation.isNotBlank()) {
+    /** 第一行：车次 + 区间（简约，去掉多余空格） */
+    private fun buildTitle(trip: Trip): String =
+        if (trip.fromStation.isNotBlank() && trip.toStation.isNotBlank()) {
             "${trip.trainNo} ${trip.fromStation}→${trip.toStation}"
         } else {
             "${trip.trainNo} 行程"
         }
-    }
 
+    /**
+     * 第二行：座位号 + 检票口/登机口 + 备注（简约、信息密度高）。
+     * 座位号放最前，用户一眼能看到；没有则只剩检票口。
+     */
     private fun buildSubtitle(
         trip: Trip,
+        liveSeat: String,
         liveGate: String,
         note: String,
         delayMinutes: Int,
-    ): String = when (trip.kind) {
-        TripKind.MEETING -> buildString {
-            append(trip.gate.ifBlank { "会议提醒" }) // gate 复用为会议平台
-            if (trip.seat.isNotBlank()) append(" · ${trip.seat}")
-            if (note.isNotBlank()) append(" · $note")
-        }
-        TripKind.EXPRESS -> buildString {
-            if (trip.toStation.isNotBlank()) append(trip.toStation)
-            if (liveGate.isNotBlank()) {
+    ): String {
+        val isFlight = Regex("""^[A-Z]{2}\d""").matches(trip.trainNo)
+        val gateLabel = if (isFlight) "登机口" else "检票口"
+        val seat = liveSeat.ifBlank { trip.seat }
+        val gate = liveGate.ifBlank { trip.gate }
+        return buildString {
+            if (seat.isNotBlank()) append(seat)
+            if (gate.isNotBlank()) {
                 if (isNotBlank()) append(" · ")
-                append("取件码 $liveGate")
-            }
-            if (note.isNotBlank()) {
-                if (isNotBlank()) append(" · ")
-                append(note)
-            }
-            if (isEmpty()) append("包裹动态")
-        }
-        else -> buildString {
-            if (trip.seat.isNotBlank()) append(trip.seat)
-            if (liveGate.isNotBlank()) {
-                if (isNotBlank()) append(" · ")
-                append("检票口 $liveGate")
+                append("$gateLabel $gate")
             }
             if (note.isNotBlank()) {
                 if (isNotBlank()) append(" · ")
@@ -191,24 +182,8 @@ class TripMonitorService : Service() {
         }
     }
 
+    /** 第三行大字：关键节点状态文案 / 静态发车时刻（不做周期倒计时） */
     private fun buildCountdown(trip: Trip, status: TripStatus): String {
-        val now = System.currentTimeMillis()
-        when (trip.kind) {
-            TripKind.MEETING -> return when (status) {
-                TripStatus.MEETING_ON -> "会议进行中 · 请及时入会"
-                TripStatus.MEETING_END -> "会议已结束"
-                TripStatus.MEETING_SOON -> "会议即将开始"
-                else -> staticTime(trip, "开会")
-            }
-            TripKind.EXPRESS -> return when (status) {
-                TripStatus.EXPRESS_DELIVERED -> "已签收"
-                TripStatus.EXPRESS_DELIVERING -> "派送中 · 请留意电话"
-                TripStatus.EXPRESS_TRANSIT -> "运输中"
-                else -> "包裹运输中"
-            }
-            else -> Unit
-        }
-        // 火车 / 航班
         val isFlight = Regex("""^[A-Z]{2}\d""").matches(trip.trainNo)
         val departureWord = if (isFlight) "起飞" else "发车"
         when (status) {
@@ -223,23 +198,17 @@ class TripMonitorService : Service() {
             TripStatus.BAGGAGE -> return "已落地 · 前往行李转盘"
             TripStatus.CANCELLED -> return if (isFlight) "航班已取消" else "列车已停运"
             TripStatus.DELAYED -> {
-                val base = if (trip.millisUntilDepart(now) > 0) {
-                    "原定 ${String.format("%02d:%02d", (trip.departAt / 3600000) % 24, (trip.departAt / 60000) % 60)} · "
-                } else ""
+                val base = "原定 ${hhmm(trip.departAt)} · "
                 return "${base}${if (isFlight) "航班" else "列车"}延误"
             }
             else -> Unit
         }
-        // 不做动态倒计时：胶囊显示静态发车时刻，避免周期性刷新弹窗。
-        // 只有上面的状态分支（检票/发车/晚点等）变化时才算关键节点、才会弹一次。
-        return staticTime(trip, departureWord)
+        // 静态发车时刻，避免周期性刷新弹窗
+        return "$departureWord ${hhmm(trip.departAt)}"
     }
 
-    /** 静态时刻文案，如「发车 13:02」——不含秒、不随时间变化，避免周期 notify */
-    private fun staticTime(trip: Trip, word: String): String {
-        val time = String.format("%02d:%02d", (trip.departAt / 3_600_000) % 24, (trip.departAt / 60_000) % 60)
-        return "$word $time"
-    }
+    private fun hhmm(ts: Long): String =
+        String.format("%02d:%02d", (ts / 3_600_000) % 24, (ts / 60_000) % 60)
 
     private fun acquireWakeLock() {
         val pm = getSystemService<PowerManager>()
@@ -265,7 +234,7 @@ class TripMonitorService : Service() {
         NotificationCompat.Builder(this, FG_CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_train)
             .setContentTitle("行程实况运行中")
-            .setContentText("行程窗口内实时显示车次与倒计时，结束后自动停止")
+            .setContentText("行程窗口内显示车次、座位与状态，结束后自动停止")
             .setOngoing(true)
             .build()
 

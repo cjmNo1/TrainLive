@@ -9,7 +9,7 @@ import com.uinnova.trainlive.data.TripStore
 import com.uinnova.trainlive.util.LiveTextParser
 
 /**
- * 后台通知监听：抓 12306 / 高铁管家推送的「开始检票」「晚点」等动态通知。
+ * 后台通知监听：抓 12306 / 智行 / 高铁管家推送的「开始检票」「晚点」等动态通知。
  *
  * 与无障碍读屏互补：
  *  - 读屏：用户主动打开 App 看页面时触发（前台、主动查看）
@@ -33,7 +33,7 @@ class TripNotificationListener : NotificationListenerService() {
         val state = LiveTextParser.parse(content, SOURCE)
         if (state != null && SceneSwitch.isEnabled(state.kind, this)) {
             TripStore.putLiveState(state)
-            Log.d(TAG, "通知更新 [$pkg]: ${state.kind} ${state.trainNo} ${state.status.label}")
+            Log.d(TAG, "通知更新 [$pkg]: ${state.kind} ${state.trainNo} ${state.status.label} seat=${state.seat}")
         } else if (state != null) {
             Log.d(TAG, "场景 ${state.kind.label} 已关闭，忽略通知 [$pkg]")
         }
@@ -45,35 +45,20 @@ class TripNotificationListener : NotificationListenerService() {
     override fun onListenerConnected() {
         super.onListenerConnected()
         TripStore.init(applicationContext)
-        Log.d(TAG, "通知监听服务已连接（智行/12306/高铁管家等）")
+        Log.d(TAG, "通知监听服务已连接（智行/12306/高铁管家/航旅纵横等）")
     }
 
     companion object {
         private const val TAG = "TripNotificationListener"
         private const val SOURCE = "notification"
-        // 智行为主 + 12306/高铁管家等常见订票 App（子串匹配，大小写无关）
+        // 智行为主 + 12306/高铁管家/航旅纵横/携程/去哪儿（子串匹配，大小写无关）
         private val WATCHED_PACKAGES = listOf(
-            // 交通
-            "yipiao",     // com.yipiao 智行火车票（用户主用）
+            "yipiao",       // com.yipiao 智行火车票（用户主用）
             "mobileticket", // com.MobileTicket 铁路12306
-            "gtgj",       // 高铁管家
-            "umetrip",    // 航旅纵横 com.umetrip.android.msky.app（子串匹配）
-            "ctrip",      // 携程
-            "qunar",      // 去哪儿
-            // 会议：微信 / 企业微信 / 腾讯会议
-            "com.tencent.mm",       // 微信
-            "com.tencent.wework",   // 企业微信
-            "com.tencent.wemeet",   // 腾讯会议 App
-            // 快递
-            "sf-express",   // 顺丰 com.sf.activity 等
-            "com.sf",
-            "jd",           // 京东 / 京东物流
-            "cainiao",      // 菜鸟
-            "zto",          // 中通
-            "yunda",        // 韵达
-            "sto",          // 申通
-            "yto",          // 圆通
-            "jtexpress",    // 极兔
+            "gtgj",         // 高铁管家
+            "umetrip",      // 航旅纵横 com.umetrip.android.msky.app（子串匹配）
+            "ctrip",        // 携程
+            "qunar",        // 去哪儿
         )
     }
 }

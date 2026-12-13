@@ -10,11 +10,9 @@ import java.util.Calendar
 /**
  * 从「屏幕文字」或「通知文字」中解析实况动态 / 完整事件。
  *
- * 一套解析器按号段格式自动分流四类场景：
+ * 一套解析器按号段格式自动分流两类场景：
  *   - 火车：G/D/C/Z/T/S/K + 数字（G1234）
  *   - 航班：2 位航司代码 + 数字（CA1234 / MU5678）
- *   - 会议：腾讯会议号（9~11 位纯数字，带"会议/入会"上下文）或 meeting.tencent.com/xxx 链接
- *   - 快递：SF/JD/YT/ZTO 等 2 字母前缀 + 8~14 位数字（SF1234567890）
  *
  * 全部本地正则，不联网、不调 AI、零 Key。
  */
@@ -26,20 +24,7 @@ object LiveTextParser {
     private val TRAIN_NO_REGEX = Regex("""\b([GDCZTSK]\d{1,4})\b""", RegexOption.IGNORE_CASE)
     private val FLIGHT_NO_REGEX = Regex("""\b([A-Z]{2}\d{2,4})\b""", RegexOption.IGNORE_CASE)
 
-    // —— 会议：腾讯会议链接 meeting.tencent.com/dm/xxx 或 /p/xxx；会议号 9~11 位 ——
-    private val MEETING_LINK_REGEX = Regex("""meeting\.tencent\.com/(?:dm|p|web)/?(\d{6,12})""", RegexOption.IGNORE_CASE)
-    private val MEETING_ID_REGEX = Regex("""(?:会议号|会议ID|入会号|meeting\s*id)[:：]?\s*(\d{6,12})""", RegexOption.IGNORE_CASE)
-    // 上下文含"会议"时的 9~11 位数字串（微信/企微卡片常见「xxx 的腾讯会议 123456789」）
-    private val MEETING_CTX_REGEX = Regex("""(?:腾讯会议|企业微信会议|视频会议|线上会议)[^\d]{0,12}(\d{9,11})""")
-
-    // —— 快递单号：SF / JD / YT / ZTO / YD / STO / JT / EMS + 数字，或纯 12~14 位数字 ——
-    private val EXPRESS_NO_REGEX = Regex(
-        """\b((?:SF|JD|YT|ZTO|YD|STO|JT|EMS|YT|DBL|HTKY)\d{8,14})\b""",
-        RegexOption.IGNORE_CASE,
-    )
-    private val EXPRESS_PLAIN_REGEX = Regex("""(?<!\d)(\d{12,14})(?!\d)""")
-
-    // —— 交通状态 ——
+    // —— 状态 ——
     private val GATE_REGEX = Regex(
         """(?:检票口[号]?|登机口|登机门)[:：]?\s*([A-Za-z0-9]{1,5})|([A-Za-z0-9]{1,5})\s*(?:检票口|登机口)""",
         RegexOption.IGNORE_CASE,
@@ -55,50 +40,34 @@ object LiveTextParser {
     private val TAKEOFF_REGEX = Regex("""已起飞|已经起飞|起飞了|航班起飞""")
     private val LANDED_REGEX = Regex("""已落地|已经落地|航班到达|已到达""")
     private val BAGGAGE_STATUS_REGEX = Regex("""行李转盘|行李提取|取行李""")
-    private val CANCELLED_REGEX = Regex("""航班取消|列车停运|已取消|取消航班|取消乘车|会议取消""")
+    private val CANCELLED_REGEX = Regex("""航班取消|列车停运|已取消|取消航班|取消乘车|车次停运""")
     private val DEPARTED_REGEX = Regex("""已发车|列车已开|已开车|停止检票|已出站""")
     private val WAITING_REGEX = Regex("""候车|待检票|正在候车|候机|正在候机""")
 
-    // —— 会议状态 ——
-    private val MEETING_END_REGEX = Regex("""会议结束|已结束|会议已结束|散会""")
-    private val MEETING_ON_REGEX = Regex("""会议进行中|正在开会|会议已开始|已入会|会议开始""")
-    private val MEETING_SOON_REGEX = Regex("""会议即将开始|即将开会|会议马上开始|准备入会""")
-
-    // —— 快递状态 ——
-    private val EXP_DELIVERED_REGEX = Regex("""已签收|签收成功|已投递|已取件|签收人""")
-    private val EXP_DELIVERING_REGEX = Regex("""派送中|正在派送|派件中|快递员.{0,6}派送|正在配送|配送中""")
-    private val EXP_TRANSIT_REGEX = Regex("""运输中|已发出|在途|转运中|已揽收|已收件|到达.{0,4}网点""")
-    private val PICKUP_CODE_REGEX = Regex("""(?:取件码|取货码|提取码)[:：]?\s*([A-Za-z0-9]{4,8})""")
-
-    // —— 时间/地点解析 ——
+    // —— 时间/地点/座位解析 ——
     private val STATION_PAIR_REGEX = Regex(
         """([\u4e00-\u9fa5]{2,8})(?:站|机场)?\s*(?:→|->|—|－|至|到|发往|开往|飞往)\s*([\u4e00-\u9fa5]{2,8})(?:站|机场)?"""
     )
     private val TIME_REGEX = Regex("""(\d{1,2})[:：](\d{2})|(\d{1,2})点(\d{2})分?""")
     private val DATE_REGEX = Regex("""(\d{1,2})[月/-](\d{1,2})[日]?""")
-    private val SEAT_REGEX = Regex("""(\d{1,2}\s*车\s*\d{1,3}\s*[A-F]?\s*号?|\d{1,2}[A-F]\s*座?)""")
+    private val SEAT_REGEX = Regex(
+        """(\d{1,2}\s*车\s*\d{1,3}\s*[A-F]?\s*号?|\d{1,3}\s*[A-F]\s*座|座位(?:号)?[:：]?\s*[^\s,，;；]{2,12})""",
+        RegexOption.IGNORE_CASE,
+    )
 
-    /** 识别到的号 + 场景：按「交通 → 会议 → 快递」优先级，避免互相误吞 */
+    /** 识别到的号 + 场景：交通两类 */
     private data class Code(val no: String, val kind: TripKind)
 
     private fun findCode(compact: String): Code? {
         TRAIN_NO_REGEX.find(compact)?.groupValues?.get(1)?.uppercase()?.let { return Code(it, TripKind.TRAIN) }
         FLIGHT_NO_REGEX.find(compact)?.groupValues?.get(1)?.uppercase()?.let { return Code(it, TripKind.FLIGHT) }
-        MEETING_LINK_REGEX.find(compact)?.groupValues?.get(1)?.let { return Code(it, TripKind.MEETING) }
-        MEETING_ID_REGEX.find(compact)?.groupValues?.get(1)?.let { return Code(it, TripKind.MEETING) }
-        MEETING_CTX_REGEX.find(compact)?.groupValues?.get(1)?.let { return Code(it, TripKind.MEETING) }
-        EXPRESS_NO_REGEX.find(compact)?.groupValues?.get(1)?.uppercase()?.let { return Code(it, TripKind.EXPRESS) }
-        // 纯数字快递单号需谨慎：仅在含快递上下文时才认
-        if (compact.contains("快递") || compact.contains("包裹") || compact.contains("运单")) {
-            EXPRESS_PLAIN_REGEX.find(compact)?.groupValues?.get(1)?.let { return Code(it, TripKind.EXPRESS) }
-        }
         return null
     }
 
     private fun isFlight(code: String) = FLIGHT_NO_REGEX.matches(code)
 
     /**
-     * 解析动态状态：屏幕/通知文字 → 结构化状态（四类通用）。
+     * 解析动态状态：屏幕/通知文字 → 结构化状态。
      * @return 连票号都抓不到返回 null
      */
     fun parse(text: String, source: String): TripLiveState? {
@@ -110,16 +79,13 @@ object LiveTextParser {
             return null
         }
 
-        val (status, gate, delay, note) = when (code.kind) {
-            TripKind.TRAIN, TripKind.FLIGHT -> parseTransport(compact, code)
-            TripKind.MEETING -> parseMeetingState(compact)
-            TripKind.EXPRESS -> parseExpressState(compact)
-        }
+        val (status, gate, seat, delay, note) = parseTransport(compact, code)
 
-        Log.d(TAG, "解析成功 [${code.kind}][$source]: ${code.no} status=$status gate=$gate")
+        Log.d(TAG, "解析成功 [${code.kind}][$source]: ${code.no} status=$status gate=$gate seat=$seat")
         return TripLiveState(
             trainNo = code.no,
             gate = gate,
+            seat = seat,
             delayMinutes = delay,
             status = status,
             note = note,
@@ -138,6 +104,7 @@ object LiveTextParser {
         val baggage = BAGGAGE_REGEX.find(compact)?.groupValues?.get(1)?.uppercase().orEmpty()
         val delay = DELAY_REGEX.find(compact)?.groupValues?.get(1)?.toIntOrNull() ?: 0
         val hasDelayWord = compact.contains("晚点") || compact.contains("延误") || compact.contains("推迟")
+        val seat = extractSeat(compact)
 
         val status = when {
             CANCELLED_REGEX.containsMatchIn(compact) -> TripStatus.CANCELLED
@@ -161,54 +128,31 @@ object LiveTextParser {
             delay > 0 -> "晚点约${delay}分"
             else -> ""
         }
-        return Parsed(status, gate, if (delay > 0) delay else 0, note)
-    }
-
-    /** 会议状态解析 */
-    private fun parseMeetingState(compact: String): Parsed {
-        val status = when {
-            MEETING_END_REGEX.containsMatchIn(compact) -> TripStatus.MEETING_END
-            MEETING_ON_REGEX.containsMatchIn(compact) -> TripStatus.MEETING_ON
-            MEETING_SOON_REGEX.containsMatchIn(compact) -> TripStatus.MEETING_SOON
-            else -> TripStatus.UPCOMING
-        }
-        // 平台：gate 复用为「腾讯会议 / 企业微信」
-        val platform = when {
-            compact.contains("腾讯会议") || compact.contains("meeting.tencent", true) -> "腾讯会议"
-            compact.contains("企业微信") || compact.contains("企微") -> "企业微信会议"
-            compact.contains("钉钉") -> "钉钉会议"
-            else -> ""
-        }
-        return Parsed(status, platform, 0, "")
-    }
-
-    /** 快递状态解析 */
-    private fun parseExpressState(compact: String): Parsed {
-        val status = when {
-            EXP_DELIVERED_REGEX.containsMatchIn(compact) -> TripStatus.EXPRESS_DELIVERED
-            EXP_DELIVERING_REGEX.containsMatchIn(compact) -> TripStatus.EXPRESS_DELIVERING
-            EXP_TRANSIT_REGEX.containsMatchIn(compact) -> TripStatus.EXPRESS_TRANSIT
-            else -> TripStatus.UPCOMING
-        }
-        val pickup = PICKUP_CODE_REGEX.find(compact)?.groupValues?.get(1)?.uppercase().orEmpty()
-        return Parsed(status, pickup, 0, "")
+        return Parsed(status, gate, seat, if (delay > 0) delay else 0, note)
     }
 
     private data class Parsed(
         val status: TripStatus,
         val gate: String,
+        val seat: String,
         val delay: Int,
         val note: String,
     )
 
+    /** 座位号提取：先按「座位[:：]」定位，再按车+座格式全局找 */
+    private fun extractSeat(compact: String): String {
+        val labeled = Regex("""座位(?:号)?[:：]?\s*([^\s,，;；]{2,12})""")
+            .find(compact)?.groupValues?.get(1)
+        return (labeled?.takeIf { SEAT_REGEX.containsMatchIn(it) }
+            ?: SEAT_REGEX.find(compact)?.groupValues?.get(1))?.trim().orEmpty()
+    }
+
     /**
-     * 从整段文字解析「完整事件」（号 + 时间 + 地点）。
-     * 交通/会议能解析出时间，快递一般不解析完整事件（靠通知即时触发）。
+     * 从整段文字解析「完整事件」（号 + 时间 + 地点 + 座位）。
      */
     fun parseFullTrip(text: String, source: String): Trip? {
         val compact = text.replace(Regex("\\s+"), " ")
         val code = findCode(compact) ?: return null
-        if (code.kind == TripKind.EXPRESS) return null // 快递不走闹钟行程
 
         val timeM = TIME_REGEX.find(compact) ?: return null
         val hour = (timeM.groupValues[1].ifBlank { timeM.groupValues[3] }).toIntOrNull() ?: return null
@@ -241,26 +185,18 @@ object LiveTextParser {
         val stationM = STATION_PAIR_REGEX.find(compact)
         val from = stationM?.groupValues?.get(1)?.trim().orEmpty()
         val to = stationM?.groupValues?.get(2)?.trim().orEmpty()
-        val seat = SEAT_REGEX.find(compact)?.groupValues?.get(1)?.trim().orEmpty()
-        val gate = if (code.kind == TripKind.MEETING) {
-            when {
-                compact.contains("腾讯会议") || compact.contains("meeting.tencent", true) -> "腾讯会议"
-                compact.contains("企业微信") || compact.contains("企微") -> "企业微信会议"
-                else -> ""
-            }
-        } else {
-            GATE_REGEX.find(compact)?.let {
-                (it.groupValues[1].takeIf { s -> s.isNotBlank() } ?: it.groupValues[2]).uppercase()
-            }.orEmpty()
-        }
+        val seat = extractSeat(compact)
+        val gate = GATE_REGEX.find(compact)?.let {
+            (it.groupValues[1].takeIf { s -> s.isNotBlank() } ?: it.groupValues[2]).uppercase()
+        }.orEmpty()
 
         val syntheticId = -(code.no + departAt).hashCode().toLong()
-        Log.d(TAG, "抓拍完整事件 [${code.kind}][$source]: ${code.no} @$departAt")
+        Log.d(TAG, "抓拍完整事件 [${code.kind}][$source]: ${code.no} @$departAt seat=$seat")
         return Trip(
             eventId = syntheticId,
             trainNo = code.no,
-            fromStation = from.ifEmpty { if (code.kind == TripKind.MEETING) "会议" else "出发地" },
-            toStation = to.ifEmpty { if (code.kind == TripKind.MEETING) "" else "到达地" },
+            fromStation = from.ifEmpty { "出发地" },
+            toStation = to.ifEmpty { "到达地" },
             departAt = departAt,
             arriveAt = 0L,
             seat = seat,

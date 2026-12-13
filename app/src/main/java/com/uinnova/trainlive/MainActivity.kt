@@ -55,8 +55,6 @@ class MainActivity : AppCompatActivity() {
         sceneSwitches = mapOf(
             TripKind.TRAIN to findViewById(R.id.switch_train),
             TripKind.FLIGHT to findViewById(R.id.switch_flight),
-            TripKind.MEETING to findViewById(R.id.switch_meeting),
-            TripKind.EXPRESS to findViewById(R.id.switch_express),
         )
         // 先恢复上次的开关状态，再挂监听
         sceneSwitches.forEach { (kind, sw) -> sw.isChecked = SceneSwitch.isEnabled(kind, this) }
@@ -204,30 +202,21 @@ class MainActivity : AppCompatActivity() {
             // 只展示已开启场景的行程
             val enabledTrips = trips.filter { SceneSwitch.isEnabled(it.kind, this) }
             tripText.text = if (enabledTrips.isEmpty()) {
-                "未识别到已开启场景的行程。\n火车/机票：智行/航旅纵横「添加到日历」或打开订单页自动抓拍\n会议：打开微信/企微会议消息\n快递：等派送通知即可"
+                "未识别到行程。\n火车/机票：智行/航旅纵横「添加到日历」，或打开订单页自动抓拍"
             } else {
                 buildString {
                     append("识别到 ${enabledTrips.size} 个行程：\n\n")
                     enabledTrips.sortedBy { it.departAt }.take(5).forEach { t ->
                         val merged = TripStore.merge(t)
-                        val timeLabel = when (t.kind) {
-                            com.uinnova.trainlive.data.TripKind.MEETING -> "开会"
-                            com.uinnova.trainlive.data.TripKind.EXPRESS -> "派送"
-                            else -> "发车"
-                        }
+                        val isFlight = t.kind == TripKind.FLIGHT
                         append("• [${t.kind.label}] ${t.trainNo}")
                         if (t.fromStation.isNotBlank()) append(" ${t.fromStation}${if (t.toStation.isNotBlank()) "→${t.toStation}" else ""}")
                         append("\n  状态 ${merged.status.label}")
-                        append("\n  $timeLabel ${android.text.format.DateFormat.format("MM-dd HH:mm", t.departAt)}")
+                        append("\n  ${if (isFlight) "起飞" else "发车"} ${android.text.format.DateFormat.format("MM-dd HH:mm", t.departAt)}")
+                        if (merged.seat.isNotBlank()) append("\n  座位 ${merged.seat}")
                         if (merged.gate.isNotBlank()) {
-                            val gateLabel = when (t.kind) {
-                                com.uinnova.trainlive.data.TripKind.MEETING -> "平台"
-                                com.uinnova.trainlive.data.TripKind.EXPRESS -> "取件码"
-                                else -> "检票口"
-                            }
-                            append("\n  $gateLabel ${merged.gate}")
+                            append("\n  ${if (isFlight) "登机口" else "检票口"} ${merged.gate}")
                         }
-                        if (t.seat.isNotBlank()) append("\n  ${t.seat}")
                         if (merged.fromSource != "calendar") append("\n  ↳ 动态来源: ${merged.fromSource}")
                         append("\n")
                     }

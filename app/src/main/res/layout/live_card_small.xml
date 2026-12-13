@@ -1,10 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- 胶囊小卡片：单行简约文案 -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/live_small_root"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:background="#FF202124"
-    android:padding="10dp">
+    android:background="@drawable/bg_live_card"
+    android:paddingStart="14dp"
+    android:paddingEnd="14dp"
+    android:paddingTop="8dp"
+    android:paddingBottom="8dp">
 
     <TextView
         android:id="@+id/live_small_text"
@@ -12,6 +16,7 @@
         android:layout_height="wrap_content"
         android:textColor="#FFFFFF"
         android:textSize="14sp"
+        android:textStyle="bold"
         android:maxLines="1"
         android:ellipsize="end" />
 </FrameLayout>

@@ -25,7 +25,8 @@ object TripPrefs {
 
     fun saveLiveStates(states: Collection<TripLiveState>, context: Context) {
         val set = states.map { s ->
-            enc(s.trainNo, s.gate, s.delayMinutes, s.status.name, s.note, s.source, s.updatedAt, s.kind.name)
+            // seat 追加在末尾，兼容旧数据（旧记录无第 9 段）
+            enc(s.trainNo, s.gate, s.delayMinutes, s.status.name, s.note, s.source, s.updatedAt, s.kind.name, s.seat)
         }.toSet()
         sp(context).edit().putStringSet(KEY_LIVE, set).apply()
     }
@@ -44,6 +45,7 @@ object TripPrefs {
                     source = p[5],
                     updatedAt = p[6].toLongOrNull() ?: 0L,
                     kind = if (p.size >= 8) TripKind.from(p[7]) else TripKind.TRAIN,
+                    seat = if (p.size >= 9) p[8] else "",
                 )
             } catch (e: Exception) {
                 null
