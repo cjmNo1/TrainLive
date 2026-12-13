@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  两站之间的航线。
+  原本想用描边虚线做「虚线」，但 1dp 高的矩形上下两条边会重叠成一条实线，
+  反而不如直接给一条 30% 白的细线干净 —— 虚线只在票根撕线上才有意义。
+-->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="#59FFFFFF" />
+    <corners android:radius="0.5dp" />
+    <size android:height="1dp" />
+</shape>

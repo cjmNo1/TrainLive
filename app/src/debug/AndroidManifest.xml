@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  仅 debug 变体：测试注入通道。
-  release 包里不存在这个 receiver，所以正式包零暴露面。
+  仅 debug 变体：测试注入通道 + 小组件离屏渲染。
+  release 包里不存在这两样东西，所以正式包零暴露面。
 -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
@@ -13,5 +13,11 @@
                 <action android:name="com.xiaoyu.trainlive.DEBUG_FIXTURE" />
             </intent-filter>
         </receiver>
+
+        <!-- 把小组件的 RemoteViews 画成 PNG：桌面进程渲染的卡片 adb 截不到 -->
+        <activity
+            android:name=".debug.WidgetPreviewActivity"
+            android:exported="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
     </application>
 </manifest>

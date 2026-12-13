@@ -46,6 +46,15 @@ object TripStore {
     }
 
     /** 取某趟行程的动态状态（过期返回 null） */
+    /** 清掉某趟车的动态状态（演示结束时用，避免残留状态压住真实行程） */
+    fun clearLiveState(trainNo: String) {
+        synchronized(lock) {
+            if (liveStates.remove(trainNo) != null) {
+                appContext?.let { TripPrefs.saveLiveStates(liveStates.values, it) }
+            }
+        }
+    }
+
     fun getLiveState(trainNo: String, now: Long = System.currentTimeMillis()): TripLiveState? =
         synchronized(lock) {
             liveStates[trainNo]?.takeIf { it.isFresh(now) }

@@ -17,7 +17,6 @@ import android.text.Spannable
 import android.text.SpannableStringBuilder
 import android.text.format.DateFormat
 import android.text.style.ForegroundColorSpan
-import android.text.style.RelativeSizeSpan
 import android.util.Log
 import android.view.View
 import android.view.accessibility.AccessibilityManager
@@ -51,6 +50,8 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var statusText: TextView
     private lateinit var tripText: TextView
+    private lateinit var tripCount: TextView
+    private lateinit var tripList: LinearLayout
     private lateinit var startButton: Button
     private lateinit var a11yButton: Button
     private lateinit var notifListenerButton: Button
@@ -60,12 +61,16 @@ class MainActivity : AppCompatActivity() {
 
     // —— 首页「当前行程」大卡 ——
     private lateinit var heroCard: LinearLayout
-    private lateinit var heroTile: ImageView
+    private lateinit var heroIcon: ImageView
     private lateinit var heroNo: TextView
     private lateinit var heroKind: TextView
     private lateinit var heroStatus: TextView
     private lateinit var heroSeat: TextView
+    private lateinit var heroSeatLabel: TextView
     private lateinit var heroRemain: TextView
+    private lateinit var heroRemainLabel: TextView
+    private lateinit var heroGate: TextView
+    private lateinit var heroGateLabel: TextView
     private lateinit var heroFrom: TextView
     private lateinit var heroDep: TextView
     private lateinit var heroTo: TextView
@@ -79,6 +84,9 @@ class MainActivity : AppCompatActivity() {
 
     /** 品牌主色（智行蓝），与实况卡片、主按钮同色；App 内不再跟随行程状态变化 */
     private val ACCENT = Color.parseColor("#FF2E7BF6")
+
+    /** 航班的票根色：跟票头同一个红，列表里也能一眼分出飞机和火车 */
+    private val FLIGHT_RED = Color.parseColor("#FFB33A33")
     /** 色块的渐变终点：亮一档，和实况卡标题方块同一套画法 */
     private val ACCENT_LIGHT = Color.parseColor("#FF5A9BFB")
 
@@ -89,6 +97,8 @@ class MainActivity : AppCompatActivity() {
 
         statusText = findViewById(R.id.status_text)
         tripText = findViewById(R.id.trip_text)
+        tripCount = findViewById(R.id.trip_count)
+        tripList = findViewById(R.id.trip_list)
         startButton = findViewById(R.id.start_button)
         a11yButton = findViewById(R.id.btn_a11y)
         notifListenerButton = findViewById(R.id.btn_notif_listener)
@@ -100,12 +110,16 @@ class MainActivity : AppCompatActivity() {
             TripKind.FLIGHT to findViewById(R.id.switch_flight),
         )
         heroCard = findViewById(R.id.hero_card)
-        heroTile = findViewById(R.id.hero_tile)
+        heroIcon = findViewById(R.id.hero_icon)
         heroNo = findViewById(R.id.hero_no)
         heroKind = findViewById(R.id.hero_kind)
         heroStatus = findViewById(R.id.hero_status)
         heroSeat = findViewById(R.id.hero_seat)
+        heroSeatLabel = findViewById(R.id.hero_seat_label)
         heroRemain = findViewById(R.id.hero_remain)
+        heroRemainLabel = findViewById(R.id.hero_remain_label)
+        heroGate = findViewById(R.id.hero_gate)
+        heroGateLabel = findViewById(R.id.hero_gate_label)
         heroFrom = findViewById(R.id.hero_from)
         heroDep = findViewById(R.id.hero_dep)
         heroTo = findViewById(R.id.hero_to)
@@ -127,6 +141,10 @@ class MainActivity : AppCompatActivity() {
         sceneSwitches.values.forEach { it.setOnCheckedChangeListener(switchListener) }
 
         startButton.setOnClickListener { onStartClicked() }
+        // 演示入口：没有真实行程的人也能先看到状态栏、通知卡、小组件长什么样
+        findViewById<TextView>(R.id.demo_button).setOnClickListener {
+            startActivity(Intent(this, DemoActivity::class.java))
+        }
         a11yButton.setOnClickListener { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
         notifListenerButton.setOnClickListener {
             val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -198,7 +216,7 @@ class MainActivity : AppCompatActivity() {
                 Toast.LENGTH_LONG,
             ).show()
             statusText.text = "启动失败：${t.javaClass.simpleName}: ${t.message}"
-            tripText.text = t.stackTraceToString().take(1500)
+            showTripHint(t.stackTraceToString().take(1500))
             return
         }
         // 先刷新状态，才能拿到「下次闹钟」的真实值再决定说什么。
@@ -263,16 +281,14 @@ class MainActivity : AppCompatActivity() {
         if (trip == null) {
             heroEmpty.visibility = View.VISIBLE
             heroStatus.text = "空闲"
-            heroStatus.background = pill(null)
-            heroStatus.setTextColor(Color.parseColor("#FF6B7280"))
             heroNo.text = "—"
             heroKind.text = ""
             heroSeat.text = "—"
-            heroRemain.text = ""
+            heroGate.text = "—"
+            heroRemain.text = "—"
             heroFrom.text = "—"; heroTo.text = "—"
             heroDep.text = "--:--"; heroArr.text = "--:--"
-            heroTile.setImageDrawable(null)
-            heroTile.background = null
+            heroIcon.setImageDrawable(null)
             heroTrack.progress = 0
             return
         }
@@ -294,15 +310,11 @@ class MainActivity : AppCompatActivity() {
         heroKind.text = (if (flight) "航班" else "火车") +
             " · " + DateFormat.format("MM-dd", trip.departAt)
 
-        heroTile.setImageResource(if (flight) R.drawable.ic_flight_card else R.drawable.ic_train_card)
-        heroTile.imageTintList = ColorStateList.valueOf(Color.WHITE)
-        heroTile.background = GradientDrawable(
-            GradientDrawable.Orientation.TL_BR,
-            intArrayOf(ACCENT_LIGHT, ACCENT),
-        ).apply {
-            shape = GradientDrawable.RECTANGLE
-            cornerRadius = 11 * d
-        }
+        heroCard.setBackgroundResource(
+            if (flight) R.drawable.bg_hero_flight else R.drawable.bg_hero,
+        )
+        heroIcon.setImageResource(if (flight) R.drawable.ic_flight_card else R.drawable.ic_train_card)
+        heroIcon.imageTintList = ColorStateList.valueOf(Color.parseColor("#CCFFFFFF"))
 
         // 与实况卡同一套措辞：状态机里叫「已发车」，卡片和胶囊上写「运行中」，
         // 首页也跟着写「运行中」，免得同一趟车在两个地方叫两个名字
@@ -312,16 +324,13 @@ class MainActivity : AppCompatActivity() {
             TripStatus.ARRIVED -> if (flight) "已落地" else "已到站"
             else -> merged.status.label
         }
-        heroStatus.background = pill(color)
-        // 底色固定是主色，白字永远压得住（4.0:1），不必再按亮度算
+        // 票头是蓝底，状态标签固定成白色玻璃片：底色不动，只换那两个字
         heroStatus.setTextColor(Color.WHITE)
 
-        heroSeat.text = buildList {
-            if (trip.seat.isNotBlank()) add(trip.seat)
-            if (merged.gate.isNotBlank()) {
-                add("${if (flight) "登机口" else "检票口"} ${merged.gate}")
-            }
-        }.joinToString(" · ").ifBlank { "座位待确认" }
+        heroSeatLabel.text = if (flight) "座位" else "车厢 · 座位"
+        heroSeat.text = prettySeat(trip.seat)
+        heroGateLabel.text = if (flight) "登机口" else "检票口"
+        heroGate.text = merged.gate.ifBlank { "—" }
 
         heroFrom.text = trip.fromStation.ifBlank { "—" }
         heroTo.text = trip.toStation.ifBlank { "—" }
@@ -337,14 +346,31 @@ class MainActivity : AppCompatActivity() {
             else -> 0
         }
         heroTrack.progress = progress
-        heroTrack.progressTintList = ColorStateList.valueOf(color)
 
+        // 第三格：还在路上给「还剩多久」，没发车给「距发车」，结束给「已结束」。
+        // 时间到了却没等到到站确认（晚点是常态，时刻表不判到站）时不能留一个「—」，
+        // 那看着像渲染失败 —— 直接说「已过点」，把判断交回给人。
+        val overSchedule = arrEff in 1..now
+        heroRemainLabel.text = when {
+            now < trip.departAt -> "距发车"
+            overSchedule && !merged.status.isFinished -> "到达"
+            else -> "剩余"
+        }
         heroRemain.text = when {
             merged.status.isFinished -> "已结束"
-            now < trip.departAt -> humanLeft(trip.departAt - now) + "后发车"
-            arrEff > now -> humanLeft(arrEff - now) + "后到达"
-            else -> ""
+            now < trip.departAt -> humanLeft(trip.departAt - now)
+            overSchedule -> "已过点"
+            arrEff > now -> humanLeft(arrEff - now)
+            else -> "—"
         }
+    }
+
+    /** `08车12A号` → `08 车 12A`：票面上车厢与座位是两段信息 */
+    private fun prettySeat(raw: String): String {
+        val s = raw.trim().removeSuffix("号")
+        if (s.isBlank()) return "待确认"
+        val m = Regex("^(\\d+)\\s*车\\s*(.+)$").find(s) ?: return s
+        return "${m.groupValues[1]} 车 ${m.groupValues[2].trim()}"
     }
 
     /** 圆角胶囊背景（Activity 里可以直接给 View 设 drawable，不像 RemoteViews 受限） */
@@ -371,7 +397,7 @@ class MainActivity : AppCompatActivity() {
             // 读日历 / 解析行程出任何问题都不该让 App 起不来。
             // 直接把异常显示在界面上，用户截图即可定位。
             statusText.text = "状态读取失败：${e.javaClass.simpleName}: ${e.message}"
-            tripText.text = e.stackTraceToString().take(1200)
+            showTripHint(e.stackTraceToString().take(1200))
         }
     }
 
@@ -411,7 +437,7 @@ class MainActivity : AppCompatActivity() {
         if (hasCalendar) {
             renderTrips()
         } else {
-            tripText.text = "授权日历权限后，这里会显示识别到的行程。"
+            showTripHint("授权日历权限后，这里会显示识别到的行程。")
         }
     }
 
@@ -429,24 +455,34 @@ class MainActivity : AppCompatActivity() {
 
     /**
      * 行程列表。
-     * 额外显示「日历原文」，方便确认座位号究竟有没有写进日历
-     * （很多渠道只写了车次和时刻，座位号要从订单页识屏补全）。
+     *
+     * 每趟车一行票根：左边一道彩色票根（火车蓝 / 航班红），右边「车次 · 站名 · 时刻 · 座位」。
+     * 和大卡是同一套语言，但一屏能列五趟；大卡只负责「此刻这一趟」。
      */
     private fun renderTrips() {
         val (all, rawById) = loadTrips()
 
         if (all.isEmpty()) {
-            tripText.text = "未识别到行程。\n用智行 / 12306 / 航旅纵横「添加到日历」，或打开订单页自动抓拍。"
+            showTripHint("未识别到行程。\n用智行 / 12306 / 航旅纵横「添加到日历」，或打开订单页自动抓拍。")
             return
         }
 
-        val sb = SpannableStringBuilder()
-        sb.append("共 ${all.size} 个行程\n")
-        all.sortedBy { it.departAt }.take(5).forEachIndexed { index, t ->
-            if (index > 0) sb.append("\n")
-            appendTrip(sb, t, rawById[t.eventId])
+        tripText.visibility = View.GONE
+        tripCount.visibility = View.VISIBLE
+        tripCount.text = "共 ${all.size} 个行程 · 按发车时间排"
+
+        tripList.removeAllViews()
+        all.sortedBy { it.departAt }.take(5).forEach { t ->
+            tripList.addView(buildStub(t, rawById[t.eventId]))
         }
-        tripText.text = sb
+    }
+
+    /** 空态 / 报错：只留一句说明，票根和计数都收起来 */
+    private fun showTripHint(msg: String) {
+        tripText.visibility = View.VISIBLE
+        tripText.text = msg
+        tripCount.visibility = View.GONE
+        tripList.removeAllViews()
     }
 
     /**
@@ -466,7 +502,10 @@ class MainActivity : AppCompatActivity() {
                 // 「预计到达」（如 17:10），只要没核对过官方时刻表就核对一次。
                 // 手动补过的以用户为准，不再查。
                 all.filter {
-                    it.kind == TripKind.TRAIN &&
+                    // 演示行程不查：演示时刻是「相对现在」编的，拿去查 12306 会落成
+                    // 隔天的到达时间，还会在 arrive_auto 里留一堆垃圾键
+                    it.eventId >= 0 &&
+                        it.kind == TripKind.TRAIN &&
                         TripPrefs.getArriveOverride(it, this) < 0 &&
                         TripPrefs.getArriveAuto(it, this) <= 0L
                 }
@@ -511,119 +550,104 @@ class MainActivity : AppCompatActivity() {
         }
         val seen = parsed.map { it.trainNo to it.departAt }.toSet()
         val captured = TripPrefs.loadCapturedTrips(this)
-            .filter { (it.trainNo to it.departAt) !in seen }
+            // 演示行程排在最前，且不参与「同车次去重」—— 否则和日历里同名车次撞车时
+            // 会被当成重复项丢掉，或者被日历那份的时间覆盖
+            .sortedByDescending { it.eventId < 0 }
+            .filter { it.eventId < 0 || (it.trainNo to it.departAt) !in seen }
         val all = (parsed + captured)
-            .filter { SceneSwitch.isEnabled(it.kind, this) }
+            // 演示行程不受场景开关限制，否则「预览效果」点完首页大卡还是空的
+            .filter { it.eventId < 0 || SceneSwitch.isEnabled(it.kind, this) }
             .map { TripStore.withOverride(it) }
         return all to rawById
     }
 
-    private fun appendTrip(sb: SpannableStringBuilder, t: Trip, raw: CalendarRepository.RawEvent?) {
+    /**
+     * 造一根票根条。
+     *
+     * 三行正文是刻意的：车次（哪一趟）/ 站名（去哪）/ 时刻座位（凭什么上车），
+     * 跟真实车票的读法一致，扫一眼就够，不用逐字读。
+     */
+    private fun buildStub(t: Trip, raw: CalendarRepository.RawEvent?): View {
         val merged = TripStore.merge(t)
         val flight = t.kind == TripKind.FLIGHT
-        val timeLabel = if (flight) "起飞" else "发车"
-        val arriveLabel = "到达"
+        val v = layoutInflater.inflate(R.layout.item_trip_stub, tripList, false)
 
-        // 行首圆点同样只做品牌色（v1.12.1），状态改由浓淡表达：
-        // 进行中的实心、已结束的淡到 25%。一屏好几趟车时照样分得出，
-        // 但不会出现「六种颜色在列表里跳」的局面。
-        val dotStart = sb.length
-        sb.append("● ")
-        val dotColor = if (merged.status.isFinished) {
-            ColorUtils.setAlphaComponent(ACCENT, 60)
-        } else {
-            ACCENT
-        }
-        sb.setSpan(
-            ForegroundColorSpan(dotColor), dotStart, sb.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE,
-        )
-        sb.append(t.trainNo)
-        if (t.fromStation.isNotBlank() && t.toStation.isNotBlank()) {
-            sb.append("　").append(t.fromStation).append(" → ").append(t.toStation)
-        }
-        sb.append("\n")
-        sb.append("$timeLabel ")
-            .append(DateFormat.format("MM-dd HH:mm", t.departAt))
-            .append("　").append(merged.status.label)
+        v.findViewById<TextView>(R.id.stub_no).text = t.trainNo
+        v.findViewById<TextView>(R.id.stub_kind).text = if (flight) "航班" else "列车"
 
-        // 到达时间：三个来源分开标出来，方便判断是「日历没写」还是「解析错了」
-        sb.append("\n$arriveLabel ")
-        when {
-            TripPrefs.getArriveOverride(t, this) >= 0 ->
-                sb.append(DateFormat.format("MM-dd HH:mm", t.arriveAt)).append("（手动补）")
-            t.arriveAt > 0 ->
-                sb.append(DateFormat.format("MM-dd HH:mm", t.arriveAt)).append("（来自日历文本）")
-            else -> {
-                val start = sb.length
-                sb.append("未识别（日历里没有到达时间）")
-                sb.setSpan(
-                    ForegroundColorSpan(Color.parseColor("#FFF08C3E")),
-                    start, sb.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE,
-                )
+        // 票根和状态字跟着票种走：火车品牌蓝、航班航司红，已结束的淡下去
+        val tint = when {
+            merged.status.isFinished -> ColorUtils.setAlphaComponent(
+                if (flight) FLIGHT_RED else ACCENT, 60,
+            )
+            flight -> FLIGHT_RED
+            else -> ACCENT
+        }
+        v.findViewById<View>(R.id.stub_bar).backgroundTintList = ColorStateList.valueOf(tint)
+        v.findViewById<TextView>(R.id.stub_status).apply {
+            text = merged.status.label
+            setTextColor(tint)
+        }
+
+        v.findViewById<TextView>(R.id.stub_route).text =
+            if (t.fromStation.isNotBlank() && t.toStation.isNotBlank()) {
+                "${t.fromStation} → ${t.toStation}"
+            } else {
+                t.trainNo
             }
-        }
 
-        // 诊断：日历事件的原始区间。1 小时 = 12306 写的占位值，与真实车程无关
-        sb.append("\n")
-        val diagStart = sb.length
-        if (raw != null && raw.end > raw.begin) {
-            val mins = (raw.end - raw.begin) / 60_000L
-            val placeholder = mins in 55..65
-            sb.append("日历区间 ")
-                .append(DateFormat.format("HH:mm", raw.begin)).append("–")
-                .append(DateFormat.format("HH:mm", raw.end))
-                .append("（${mins} 分钟")
-                .append(if (placeholder) "，1 小时占位，不作为到达时间" else "")
-                .append("）")
+        // 第三行：日期 + 起止时刻 + 座位 + 检票/登机口；到达没认出来时用橙色点明
+        val detail = SpannableStringBuilder()
+        detail.append(DateFormat.format("MM-dd ", t.departAt))
+            .append(DateFormat.format("HH:mm", t.departAt))
+            .append(" → ")
+        if (t.arriveAt > 0) {
+            detail.append(DateFormat.format("HH:mm", t.arriveAt))
         } else {
-            sb.append("日历区间 未提供结束时间")
-        }
-        sb.setSpan(
-            ForegroundColorSpan(Color.parseColor("#FFA8ADB5")),
-            diagStart, sb.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE,
-        )
-        sb.setSpan(
-            RelativeSizeSpan(0.9f),
-            diagStart, sb.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE,
-        )
-
-        sb.append("\n座位 ")
-        if (merged.seat.isNotBlank()) {
-            sb.append(merged.seat)
-        } else {
-            val start = sb.length
-            sb.append("未识别")
-            sb.setSpan(
-                ForegroundColorSpan(Color.parseColor("#FFB0B4BA")),
-                start, sb.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE,
+            val start = detail.length
+            detail.append("到达未定")
+            detail.setSpan(
+                ForegroundColorSpan(Color.parseColor("#FFF08C3E")),
+                start, detail.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE,
             )
         }
+        if (merged.seat.isNotBlank()) detail.append(" · ").append(prettySeat(merged.seat))
         if (merged.gate.isNotBlank()) {
-            sb.append("　").append(if (flight) "登机口 " else "检票口 ").append(merged.gate)
+            detail.append(" · ").append(if (flight) "登机口 " else "检票口 ").append(merged.gate)
         }
+        v.findViewById<TextView>(R.id.stub_detail).text = detail
 
-        // 原文：灰色小字，方便核对日历里到底写了什么
+        // 第四行：日历原文 + 区间诊断。很多渠道只写车次和时刻，座位得靠识屏补，
+        // 原文留着才看得出「日历里到底有没有」。
         val rawText = buildString {
             raw?.let {
                 append(it.title)
                 if (it.description.isNotBlank()) append("　").append(it.description)
                 if (it.extra.isNotBlank()) append("　").append(it.extra)
             } ?: append(t.rawTitle)
-        }.trim()
-        if (rawText.isNotBlank()) {
-            sb.append("\n")
-            val start = sb.length
-            sb.append("原文 ").append(rawText.take(90))
-            sb.setSpan(
-                ForegroundColorSpan(Color.parseColor("#FFA8ADB5")),
-                start, sb.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE,
-            )
-            sb.setSpan(
-                RelativeSizeSpan(0.9f),
-                start, sb.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE,
-            )
+        }.trim().replace("\n", " ")
+
+        val foot = buildString {
+            if (rawText.isNotBlank()) append("原文 ").append(rawText.take(60))
+            if (raw != null && raw.end > raw.begin) {
+                val mins = (raw.end - raw.begin) / 60_000L
+                if (mins in 55..65) {
+                    // 1 小时是 12306 写的占位值，与真实车程无关，别当到达时间用
+                    if (isNotEmpty()) append("\n")
+                    append("日历区间 ")
+                        .append(DateFormat.format("HH:mm", raw.begin)).append("–")
+                        .append(DateFormat.format("HH:mm", raw.end))
+                        .append("　1 小时占位，不作为到达时间")
+                }
+            }
         }
-        sb.append("\n")
+        v.findViewById<TextView>(R.id.stub_raw).apply {
+            text = foot
+            visibility = if (foot.isBlank()) View.GONE else View.VISIBLE
+            maxLines = if (foot.contains("\n")) 2 else 1
+        }
+
+        return v
     }
 
     /**

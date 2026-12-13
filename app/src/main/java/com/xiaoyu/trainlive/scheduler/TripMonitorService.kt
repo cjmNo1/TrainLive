@@ -26,6 +26,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
@@ -52,8 +53,16 @@ class TripMonitorService : Service() {
     /** 刷新循环只允许起一个：闹钟、MainActivity、日历变化都会 startService，重复起会叠出多个 10s 循环 */
     private var loopStarted = false
 
+    /** 唤醒信号：演示页切阶段时用它跳过 10 秒的等待 */
+    private val wakeUp = kotlinx.coroutines.channels.Channel<Unit>(
+        kotlinx.coroutines.channels.Channel.CONFLATED,
+    )
+
     companion object {
         private const val TAG = "TripMonitor"
+
+        /** 立刻刷一拍（演示页专用） */
+        private const val ACTION_REFRESH = "com.xiaoyu.trainlive.action.REFRESH"
         private const val TICK_MS = 10_000L
         private const val MAX_IDLE_TICKS = 6 // 连续 6 次（1 分钟）无行程就自停，容错闹钟抖动
         /** 连续 3 次（30 秒）都查不到行程才撤胶囊，避免 provider 抖动导致实况闪断 */
@@ -91,6 +100,21 @@ class TripMonitorService : Service() {
             val intent = Intent(context, TripMonitorService::class.java)
             context.startForegroundService(intent)
         }
+
+        /**
+         * 让服务立刻重算一次。
+         *
+         * 演示页切「运行中 → 已到站」时，如果只调 [start]，服务已经在跑，
+         * onStartCommand 会直接忽略，得等循环里那 10 秒的 delay 才更新 ——
+         * 点了按钮半天没反应，看着像坏了。
+         */
+        fun refresh(context: Context) {
+            runCatching {
+                val intent = Intent(context, TripMonitorService::class.java)
+                    .setAction(ACTION_REFRESH)
+                context.startForegroundService(intent)
+            }
+        }
     }
 
     override fun onCreate() {
@@ -107,6 +131,11 @@ class TripMonitorService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        // 演示页切阶段时不用等下一拍（10 秒）：直接捅醒循环
+        if (intent?.action == ACTION_REFRESH) {
+            wakeUp.trySend(Unit)
+            return START_STICKY
+        }
         if (loopStarted) {
             Log.d(TAG, "服务已在运行，忽略重复启动")
             return START_STICKY
@@ -142,7 +171,8 @@ class TripMonitorService : Service() {
                 } catch (e: Throwable) {
                     Log.e(TAG, "扫描异常: ${e.message}")
                 }
-                delay(TICK_MS)
+                // 平时 10 秒一拍；收到 refresh 时立刻进入下一拍
+                withTimeoutOrNull(TICK_MS) { wakeUp.receive() }
             }
         }
         return START_STICKY
@@ -157,7 +187,10 @@ class TripMonitorService : Service() {
         // 服务容易被系统冻结，实况就「莫名其妙消失一段时间」
         if (wakeLock?.isHeld != true) acquireWakeLock()
 
-        if (checkSelfPermission(android.Manifest.permission.READ_CALENDAR)
+        // 没有日历权限就没什么可看的 —— 但演示行程是例外：它不走日历，
+        // 用户点「预览效果」时往往还没授权，不能因为没授权就什么都不发生。
+        val demoPresent = TripPrefs.loadCapturedTrips(this).any { it.eventId < 0 }
+        if (!demoPresent && checkSelfPermission(android.Manifest.permission.READ_CALENDAR)
             != PackageManager.PERMISSION_GRANTED
         ) {
             Log.w(TAG, "无 READ_CALENDAR 权限，跳过")
@@ -239,18 +272,33 @@ class TripMonitorService : Service() {
      */
     private fun findActiveTrip(): Trip? {
         val now = System.currentTimeMillis()
-        val calendarTrips = repo.loadUpcomingTrips()
+        val calendarTrips = if (checkSelfPermission(android.Manifest.permission.READ_CALENDAR)
+            == PackageManager.PERMISSION_GRANTED
+        ) {
+            runCatching { repo.loadUpcomingTrips() }.getOrDefault(emptyList())
+        } else {
+            emptyList()
+        }
         val captured = TripPrefs.loadCapturedTrips(this)
-            .filter { SceneSwitch.isEnabled(it.kind, this) }
+            // 演示行程（eventId < 0）不受场景开关限制：用户点「预览效果」就是想看，
+            // 哪怕他把「火车票」开关关着，也不该点完什么都没发生
+            .filter { it.eventId < 0 || SceneSwitch.isEnabled(it.kind, this) }
+
+        // 演示行程必须**单独拎出来**，不能参与下面的「日历 + 抓拍」合并：
+        // 演示用的车次 G2483 和用户日历里那趟真 G2483 同名，一合并演示的
+        // 发车/到达时刻就被日历那份盖掉，结果是「今天 13:02 的车」—— 早就结束了，
+        // 于是点完按钮什么也不显示。
+        val demos = captured.filter { it.eventId < 0 }
+        val realCaptured = captured.filter { it.eventId >= 0 }
 
         val merged = calendarTrips.map { base ->
-            foldCaptured(base, captured.filter { it.trainNo.equals(base.trainNo, ignoreCase = true) })
+            foldCaptured(base, realCaptured.filter { it.trainNo.equals(base.trainNo, ignoreCase = true) })
         }
-        val capturedOnly = captured.filter { c ->
+        val capturedOnly = realCaptured.filter { c ->
             merged.none { it.trainNo.equals(c.trainNo, ignoreCase = true) }
         }
         // 用户手动补过到达时间的话，以补的为准（日历里可能只有 1 小时占位）
-        return (merged + capturedOnly)
+        return (demos + merged + capturedOnly)
             .map { TripStore.withOverride(it) }
             .firstOrNull { it.isActive(now) }
     }
@@ -291,6 +339,9 @@ class TripMonitorService : Service() {
      */
     private fun ensureArrival(trip: Trip) {
         if (trip.kind != TripKind.TRAIN || trip.departAt <= 0L) return
+        // 演示行程自带到达时刻，不能拿去查 12306：查回来的是这趟车**今天**的
+        // 真实时刻（比如 17:03），会把演示的 23:21 盖掉，卡片上就变成「还有 19 小时」
+        if (trip.eventId < 0) return
         // 手动补过的以用户为准
         if (TripPrefs.getArriveOverride(trip, this) >= 0) return
         // arrive_auto 只有本方法会写，有值即「这趟车已经核对过计划时刻」

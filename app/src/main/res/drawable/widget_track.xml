@@ -1,19 +1,23 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  行程轨道：底槽浅、进度实心，与通知实况卡的轨道同款（8dp、圆角）。
-  进度色由代码按状态色 setColorStateList 设置，这里只兜底色。
+  行程轨道：浅灰底槽 + 主色渐变进度，与通知实况卡的轨道同一套视觉（全圆角）。
+  渐变写在 shape 里而不是代码里：ProgressBar 的 progressDrawable 一旦用 tint 染色，
+  就会把渐变压成纯色；这里让 drawable 自己带渐变，代码只负责推 progress 值。
 -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:id="@android:id/background">
         <shape android:shape="rectangle">
-            <solid android:color="#1A000000" />
+            <solid android:color="#E4E8EF" />
             <corners android:radius="4dp" />
         </shape>
     </item>
     <item android:id="@android:id/progress">
         <clip>
             <shape android:shape="rectangle">
-                <solid android:color="#2E7BF6" />
+                <gradient
+                    android:angle="0"
+                    android:endColor="#82AEFB"
+                    android:startColor="#2E7BF6" />
                 <corners android:radius="4dp" />
             </shape>
         </clip>

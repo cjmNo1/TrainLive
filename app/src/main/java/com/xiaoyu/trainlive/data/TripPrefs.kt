@@ -86,6 +86,28 @@ object TripPrefs {
         return true
     }
 
+    /**
+     * 演示行程：eventId 取负数做标记。
+     *
+     * 为什么不另起一套存储：演示要走的就是真实渲染链路（状态机 → 胶囊 → 通知卡 →
+     * 小组件 → 首页大卡），数据只要长得和真的一样，整条链路就自动跟着动；
+     * 单独存一份「假数据」等于把这套逻辑再抄一遍，抄出来的东西必然和真的不一样。
+     */
+    fun addDemoTrip(trip: Trip, context: Context) {
+        // 只换掉同一票种的演示：想连着看火车和航班两种票面时，
+        // 注入第二种不该把第一种抹掉
+        removeDemoTrips(context, trip.kind)
+        addCapturedTrip(trip, context)
+    }
+
+    /** 结束演示：清掉负 eventId 的行程；给了 kind 就只清那一种 */
+    fun removeDemoTrips(context: Context, kind: TripKind? = null) {
+        val kept = loadCapturedTrips(context).filter {
+            it.eventId >= 0 || (kind != null && it.kind != kind)
+        }
+        saveCapturedTrips(kept, context)
+    }
+
     private fun saveCapturedTrips(trips: Collection<Trip>, context: Context) {
         val set = trips.map { t ->
             enc(t.eventId, t.trainNo, t.fromStation, t.toStation, t.departAt,

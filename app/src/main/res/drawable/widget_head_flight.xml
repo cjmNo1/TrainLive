@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 航班票头：航司红（东航/国航那一类）。火车蓝、飞机红 —— 扫一眼就知道这是哪一种票 -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <gradient
+        android:angle="0"
+        android:endColor="#E0564F"
+        android:startColor="#8C1D1D"
+        android:type="linear" />
+    <corners
+        android:topLeftRadius="11dp"
+        android:topRightRadius="11dp" />
+</shape>

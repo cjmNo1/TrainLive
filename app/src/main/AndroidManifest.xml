@@ -45,6 +45,12 @@
             </intent-filter>
         </activity>
 
+        <!-- 演示页：给还没有行程的人先看效果，注入的是负 eventId 的演示行程 -->
+        <activity
+            android:name=".DemoActivity"
+            android:exported="false"
+            android:label="预览效果" />
+
         <!-- 限时前台服务：仅在行程窗口内运行，结束自动 stopSelf -->
         <service
             android:name=".scheduler.TripMonitorService"

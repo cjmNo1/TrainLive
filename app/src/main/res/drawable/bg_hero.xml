@@ -1,16 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  首页大卡：白 → 淡蓝紫 的极浅渐变 + 大圆角 + 细描边。
-  比纯白多一点「面」的存在感，又不至于抢走状态色。
+  首页大卡 = 票面。深蓝到亮蓝的斜向渐变，圆角比普通卡片大一点（票是硬的）。
+  不再随状态换色：一张票的底色不会因为车开动而变绿。
 -->
-<shape xmlns:android="http://schemas.android.com/apk/res/android"
-    android:shape="rectangle">
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
     <gradient
-        android:angle="270"
-        android:endColor="#FFFDFDFF"
-        android:startColor="#FFFFFFFF" />
-    <corners android:radius="24dp" />
-    <stroke
-        android:width="1dp"
-        android:color="#14000000" />
+        android:angle="315"
+        android:endColor="#3E8AF8"
+        android:startColor="#16325E"
+        android:type="linear" />
+    <corners android:radius="20dp" />
 </shape>

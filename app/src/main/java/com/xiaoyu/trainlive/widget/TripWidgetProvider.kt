@@ -7,8 +7,8 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
-import android.os.Build
 import android.os.Bundle
+import android.util.TypedValue
 import android.view.View
 import android.widget.RemoteViews
 import com.xiaoyu.trainlive.MainActivity
@@ -24,9 +24,12 @@ import com.xiaoyu.trainlive.notification.LiveCard
  * 状态机（检票 / 晚点 / 即将到站 / 到站收尾）现在只有一份，在服务里。
  * 小组件如果自己再推断一遍，必然出现「通知栏说即将到站、负一屏说已发车」
  * 这种打脸。所以小组件是纯渲染层：服务刷新卡片时顺手把快照存进
- * SharedPreferences 并广播刷新，小组件只负责按快照选一个布局去 fill。
+ * SharedPreferences，小组件只按快照去 fill 布局。
  *
- * 服务不在跑时（行程窗口外），用最后一次快照显示；快照过期就显示空态。
+ * 版式（v1.13）：登机牌式三段 —— 票头（车次 + 状态）、站名行（出发 —— 虚线 —— 到达）、
+ * 字段行（座位 / 检票口 / 剩余）。**底色固定品牌蓝，状态只由文字表达**：
+ * 卡片摆在桌面上，颜色一变整块壁纸的观感都被牵动，而状态本身已经有文字。
+ * 真正按状态换色的只剩通知栏胶囊和通知卡片两处。
  */
 class TripWidgetProvider : AppWidgetProvider() {
 
@@ -54,10 +57,32 @@ class TripWidgetProvider : AppWidgetProvider() {
         renderAll(context)
     }
 
+    /** 小组件要画的内容：已经从 [LiveCard] 拍平成 RemoteViews 能吃的字段 */
+    data class Snap(
+        val no: String,
+        val status: String,
+        val from: String,
+        val to: String,
+        val dep: String,
+        val arr: String,
+        val seat: String,
+        val gateLabel: String,
+        val gate: String,
+        val remain: String,
+        /** 票面日期，如 12-13；只有「还没发车」时那一格才用它 */
+        val date: String,
+        val progress: Int,
+        val flight: Boolean,
+        /** false 时画空态：没有进行中的行程 */
+        val hasTrip: Boolean,
+    )
+
     companion object {
         private const val PREFS = "widget_card"
         private const val K_NO = "no"
         private const val K_ROUTE = "route"
+        private const val K_FROM = "from"
+        private const val K_TO = "to"
         private const val K_SEAT = "seat"
         private const val K_GATE = "gate"
         private const val K_GATE_LABEL = "gateLabel"
@@ -81,6 +106,8 @@ class TripWidgetProvider : AppWidgetProvider() {
             context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
                 .putString(K_NO, card.trainNo)
                 .putString(K_ROUTE, card.route)
+                .putString(K_FROM, card.fromStation)
+                .putString(K_TO, card.toStation)
                 .putString(K_SEAT, card.seat)
                 .putString(K_GATE, card.gate)
                 .putString(K_GATE_LABEL, card.gateLabel)
@@ -116,13 +143,8 @@ class TripWidgetProvider : AppWidgetProvider() {
             val sp = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             val savedAt = sp.getLong(K_AT, 0L)
             val fresh = savedAt > 0 && System.currentTimeMillis() - savedAt < SNAPSHOT_TTL_MS
-
             val width = mgr.getAppWidgetOptions(id)
                 .getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH)
-            val small = width in 1 until SMALL_WIDTH_DP
-
-            val layout = if (small) R.layout.widget_trip_small else R.layout.widget_trip
-            val v = RemoteViews(context.packageName, layout)
 
             // 点卡片进 App（负一屏卡片的标配交互）
             val pi = PendingIntent.getActivity(
@@ -132,146 +154,189 @@ class TripWidgetProvider : AppWidgetProvider() {
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
-            v.setOnClickPendingIntent(R.id.widget_root, pi)
 
-            if (!fresh) {
-                renderIdle(context, v, small)
-                mgr.updateAppWidget(id, v)
-                return
-            }
+            val snap = if (fresh) snapshotFrom(context, sp) else idleSnap()
+            mgr.updateAppWidget(id, buildViews(context, snap, width, pi))
+        }
 
-            val no = sp.getString(K_NO, "").orEmpty()
-            val color = runCatching { Color.parseColor(sp.getString(K_COLOR, "#6B7280")) }
-                .getOrDefault(Color.parseColor("#6B7280"))
-
-            v.setTextViewText(R.id.widget_no, no.ifBlank { "行程实况" })
-            v.setTextViewText(R.id.widget_status, sp.getString(K_STATUS, "").orEmpty())
-            v.setTextColor(R.id.widget_status, color)
-            // 图标块按状态色画成渐变圆角方块（RemoteViews 不能给 ImageView 加背景色），
-            // 与通知卡片的图标块保持同一套视觉；纯白图标直接压在壁纸上看不清。
+        private fun snapshotFrom(context: Context, sp: android.content.SharedPreferences): Snap {
             val flight = sp.getBoolean(K_FLIGHT, false)
-            v.setImageViewBitmap(
-                R.id.widget_icon,
-                renderIconTile(
-                    if (flight) R.drawable.ic_flight_card else R.drawable.ic_train_card,
-                    color,
-                    context,
-                ),
-            )
-
-            val route = sp.getString(K_ROUTE, "").orEmpty()
-            v.setTextViewText(R.id.widget_route, route.ifBlank { "—" })
-
-            v.setTextViewText(R.id.widget_dep, sp.getString(K_DEP, "").orEmpty())
-            v.setTextViewText(R.id.widget_arr, sp.getString(K_ARR, "").orEmpty())
-
-            val progress = sp.getInt(K_PROGRESS, 0).coerceIn(0, 100)
-            v.setProgressBar(R.id.widget_track, 100, progress, false)
-            // 轨道颜色跟状态走。RemoteViews 没有直接的 tint 接口，
-            // 只能走 API 31 起的反射式 setColorStateList；老系统保持中性色。
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                runCatching {
-                    v.setColorStateList(
-                        R.id.widget_track,
-                        "setProgressTintList",
-                        android.content.res.ColorStateList.valueOf(color),
-                    )
-                }
-            }
-
-            val seat = sp.getString(K_SEAT, "").orEmpty()
-            val gate = sp.getString(K_GATE, "").orEmpty()
             val gateLabel = sp.getString(K_GATE_LABEL, "检票口").orEmpty()
             val trailing = sp.getString(K_TRAILING, "").orEmpty()
-            val gateText = if (gate.isNotBlank()) "$gateLabel $gate" else ""
-            // 检票口只在「还没上车」时有用，而那一刻它本身就在 trailing 里
-            // （trailing 的规则是：未发车给检票口，上车后给剩余时长）。
-            // 所以元信息这一格不再重复写检票口：真机上曾出现
-            // 「03车06B号 · 检票口 3 …… 检票口 3」，以及上车后还挂着无用的检票口。
-            val meta = seat.ifBlank { gateText }.ifBlank { route }
+            // trailing 在「还没上车」时给的是检票口，那一格已经单独有了，
+            // 再塞进「剩余」会写成「剩余 检票口 3」这种废话。
+            val remain = if (trailing.contains(gateLabel)) "" else trailing
 
-            v.setTextViewText(R.id.widget_meta, meta)
-            if (small) {
-                // 小尺寸里 meta 与 trailing 共用一行：有剩余时长就优先它
-                if (trailing.isNotBlank()) v.setTextViewText(R.id.widget_meta, trailing)
-            } else {
-                v.setTextViewText(R.id.widget_trailing, trailing)
-            }
+            val route = sp.getString(K_ROUTE, "").orEmpty()
+            val parts = route.split("→", "->").map { it.trim() }
+            val from = sp.getString(K_FROM, "").orEmpty()
+                .ifBlank { parts.getOrNull(0).orEmpty() }
+            val to = sp.getString(K_TO, "").orEmpty()
+                .ifBlank { parts.getOrNull(1).orEmpty() }
 
-            mgr.updateAppWidget(id, v)
+            return Snap(
+                no = sp.getString(K_NO, "").orEmpty(),
+                status = sp.getString(K_STATUS, "").orEmpty(),
+                from = from.ifBlank { "—" },
+                to = to,
+                dep = sp.getString(K_DEP, "").orEmpty(),
+                arr = sp.getString(K_ARR, "").orEmpty(),
+                seat = prettySeat(sp.getString(K_SEAT, "").orEmpty()),
+                gateLabel = gateLabel,
+                gate = sp.getString(K_GATE, "").orEmpty(),
+                remain = remain,
+                date = today(),
+                progress = sp.getInt(K_PROGRESS, 0).coerceIn(0, 100),
+                flight = flight,
+                hasTrip = true,
+            )
+        }
+
+        private fun idleSnap() = Snap(
+            no = "TrainLive",
+            status = "",
+            from = "暂无行程",
+            to = "",
+            dep = "",
+            arr = "",
+            seat = "—",
+            gateLabel = "检票口",
+            gate = "—",
+            remain = "",
+            date = today(),
+            progress = 0,
+            flight = false,
+            hasTrip = false,
+        )
+
+        /** 现场卡只在行程当天存在，所以「今天」就是票面日期 */
+        private fun today(): String =
+            java.text.SimpleDateFormat("MM-dd", java.util.Locale.CHINA)
+                .format(java.util.Date())
+
+        /** `03车06B号` → `03 车 06B`：票面上车厢和座位是两段信息，挤在一起读不动 */
+        internal fun prettySeat(raw: String): String {
+            val s = raw.trim().removeSuffix("号")
+            if (s.isBlank()) return "—"
+            val m = Regex("^(\\d+)\\s*车\\s*(.+)$").find(s) ?: return s
+            return "${m.groupValues[1]} 车 ${m.groupValues[2].trim()}"
         }
 
         /**
-         * 场景图标块：状态色渐变圆角方块 + 白色图标。
+         * 把快照画成 RemoteViews。
          *
-         * 为什么是位图：RemoteViews 不能给 ImageView 设置带圆角的背景色，
-         * `setInt(..., "setBackgroundColor", c)` 会变成直角色块，很难看。
-         * 画成位图就能同时拿到渐变 + 圆角，和通知卡片的图标块完全一致。
+         * 抽成公开方法是为了能在 debug 变体里 `apply()` 到一块 Bitmap 上做像素级验收
+         * —— 桌面小组件由桌面进程渲染，adb 截不到它，只能自己画一遍。
          */
-        private fun renderIconTile(iconRes: Int, color: Int, context: Context) = run {
-            val dm = context.resources.displayMetrics
-            val d = dm.density
-            val size = (24 * d).toInt()
-            val bmp = android.graphics.Bitmap.createBitmap(
-                size, size, android.graphics.Bitmap.Config.ARGB_8888,
+        fun buildViews(
+            context: Context,
+            snap: Snap,
+            widthDp: Int,
+            click: PendingIntent? = null,
+        ): RemoteViews {
+            val small = widthDp in 1 until SMALL_WIDTH_DP
+            val v = RemoteViews(
+                context.packageName,
+                if (small) R.layout.widget_trip_small else R.layout.widget_trip,
             )
-            bmp.setDensity(dm.densityDpi)
-            val c = android.graphics.Canvas(bmp)
-            val body = android.graphics.Path().apply {
-                addRoundRect(
-                    android.graphics.RectF(0f, 0f, size.toFloat(), size.toFloat()),
-                    8 * d, 8 * d, android.graphics.Path.Direction.CW,
+            click?.let { v.setOnClickPendingIntent(R.id.widget_root, it) }
+
+            v.setTextViewText(R.id.widget_no, snap.no)
+            // 轨道蓝/红两条叠在一个框里，按票种显隐（RemoteViews 换不了 progressDrawable）
+            v.setProgressBar(R.id.widget_track, 100, snap.progress, false)
+            v.setProgressBar(R.id.widget_track_flight, 100, snap.progress, false)
+            v.setViewVisibility(
+                R.id.widget_track,
+                if (snap.flight) View.GONE else View.VISIBLE,
+            )
+            v.setViewVisibility(
+                R.id.widget_track_flight,
+                if (snap.flight) View.VISIBLE else View.GONE,
+            )
+            v.setImageViewResource(
+                R.id.widget_arrow_icon,
+                if (snap.flight) R.drawable.ic_flight_card else R.drawable.ic_train_card,
+            )
+            // 火车蓝票头、飞机红票头：两种票一眼分得开，而不是同一张纸换个字
+            v.setInt(
+                R.id.widget_head,
+                "setBackgroundResource",
+                if (snap.flight) R.drawable.widget_head_flight else R.drawable.widget_head,
+            )
+
+            if (!snap.hasTrip) {
+                // 空态不是「把字清空」，那样会剩下一张印着破折号的空票。
+                // 直接收起站名行、时间轴、字段行，只在票头留一句说明。
+                v.setTextViewText(R.id.widget_from, "暂无进行中的行程")
+                v.setTextViewTextSize(
+                    R.id.widget_from,
+                    TypedValue.COMPLEX_UNIT_SP,
+                    if (small) 14f else 17f,
+                )
+                v.setViewVisibility(R.id.widget_to, View.GONE)
+                v.setViewVisibility(R.id.widget_station_row, View.VISIBLE)
+                v.setViewVisibility(R.id.widget_time_row, View.GONE)
+                v.setViewVisibility(R.id.widget_cells_row, View.GONE)
+                v.setViewVisibility(R.id.widget_status, View.GONE)
+                if (!small) {
+                    v.setViewVisibility(R.id.widget_route_line, View.GONE)
+                    v.setViewVisibility(R.id.widget_from_label, View.GONE)
+                    v.setViewVisibility(R.id.widget_to_label, View.GONE)
+                    v.setViewVisibility(R.id.widget_hint, View.VISIBLE)
+                }
+                return v
+            }
+
+            v.setTextViewText(R.id.widget_from, snap.from)
+            v.setTextViewText(R.id.widget_to, snap.to)
+            v.setTextViewText(R.id.widget_dep, snap.dep)
+            v.setTextViewText(R.id.widget_arr, snap.arr)
+            v.setTextViewText(R.id.widget_seat, snap.seat)
+            // 飞机上没有「车厢」，宽版那格标签得跟着改，不然票面在说谎
+            if (!small) {
+                v.setTextViewText(
+                    R.id.widget_seat_label,
+                    if (snap.flight) "座位" else "车厢 · 座位",
                 )
             }
-            c.save()
-            c.clipPath(body)
-            c.drawRect(
-                0f, 0f, size.toFloat(), size.toFloat(),
-                android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-                    shader = android.graphics.LinearGradient(
-                        0f, 0f, size.toFloat(), size.toFloat(),
-                        androidx.core.graphics.ColorUtils.blendARGB(color, android.graphics.Color.WHITE, 0.18f),
-                        androidx.core.graphics.ColorUtils.blendARGB(color, android.graphics.Color.BLACK, 0.10f),
-                        android.graphics.Shader.TileMode.CLAMP,
-                    )
-                },
-            )
-            c.restore()
 
-            val drawable = androidx.core.content.ContextCompat.getDrawable(context, iconRes)
-            if (drawable != null) {
-                val inner = (15 * d).toInt()
-                val off = (size - inner) / 2
-                drawable.setTint(android.graphics.Color.WHITE)
-                drawable.setBounds(off, off, off + inner, off + inner)
-                drawable.draw(c)
+            if (snap.status.isBlank()) {
+                v.setViewVisibility(R.id.widget_status, View.GONE)
+            } else {
+                v.setViewVisibility(R.id.widget_status, View.VISIBLE)
+                v.setTextViewText(R.id.widget_status, snap.status)
             }
-            bmp
-        }
 
-        private fun renderIdle(context: Context, v: RemoteViews, small: Boolean) {            val prefs = TripPrefsRef
-            v.setTextViewText(
-                R.id.widget_no,
-                context.getString(R.string.app_name),
+            // 还没发车时 trailing 给的是检票口（已在第二格），第三格空着难看，
+            // 而顶上已经写着状态，再重复一遍「待发车」纯属占位 —— 改放票面日期。
+            // 到站后 trailing 变成「21:34 到站」，配「剩余」这顶帽子不通顺，
+            // 改成「到达 21:34」：同一格信息，读起来是一句人话。
+            val arrived = snap.remain.endsWith("到站") || snap.remain.endsWith("落地")
+            val remainLabel = when {
+                arrived -> "到达"
+                snap.remain.isBlank() -> "日期"
+                else -> "剩余"
+            }
+            val remainValue = when {
+                arrived -> snap.remain.substringBeforeLast(' ')
+                snap.remain.isBlank() -> snap.date
+                else -> snap.remain
+            }
+            v.setTextViewText(R.id.widget_remain_label, remainLabel)
+            v.setTextViewText(R.id.widget_remain, remainValue)
+            // 剩下一整块强调色：火车用品牌蓝、航班用航司红，跟票头同一套色
+            v.setTextColor(
+                R.id.widget_remain,
+                Color.parseColor(if (snap.flight) "#FFB33A33" else "#FF2E7BF6"),
             )
-            v.setTextViewText(R.id.widget_status, prefs.idleStatus)
-            v.setTextColor(R.id.widget_status, Color.parseColor("#8C929B"))
-            v.setImageViewResource(R.id.widget_icon, R.drawable.ic_train_card)
-            v.setTextViewText(R.id.widget_route, prefs.idleTitle)
-            v.setTextViewText(R.id.widget_dep, "")
-            v.setTextViewText(R.id.widget_arr, "")
-            v.setProgressBar(R.id.widget_track, 100, 0, false)
-            v.setTextViewText(R.id.widget_meta, prefs.idleHint)
-            if (!small) v.setTextViewText(R.id.widget_trailing, "")
-            else v.setTextViewText(R.id.widget_meta, prefs.idleHint)
-            v.setViewVisibility(R.id.widget_arr, if (small) View.GONE else View.VISIBLE)
-        }
 
-        /** 空态文案集中放一处，避免布局里再写死一遍 */
-        private object TripPrefsRef {
-            const val idleStatus = "空闲"
-            const val idleTitle = "暂无进行中的行程"
-            const val idleHint = "在 App 里授权日历后自动显示"
+            // 检票口 / 登机口 这两格只有宽版有；方形版靠「剩余」一格顶住
+            if (!small) {
+                v.setTextViewText(R.id.widget_gate_label, snap.gateLabel)
+                v.setTextViewText(R.id.widget_gate, snap.gate.ifBlank { "—" })
+                v.setViewVisibility(R.id.widget_hint, View.GONE)
+            }
+            return v
         }
     }
 }

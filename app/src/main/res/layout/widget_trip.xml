@@ -1,144 +1,341 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  负一屏 / 桌面 · 宽版（4x2）
-  只放 RemoteViews 允许的控件：LinearLayout / FrameLayout / TextView / ImageView / ProgressBar。
-  结构对齐通知实况卡：状态色只用在「状态字」和「轨道」上，站名用正文色，避免一块彩色糊住。
+  负一屏 / 桌面 · 宽版（4×2）— 登机牌版式（v1.13）
+
+  版式来源：机场登机牌。三块固定区域，位置一百年没变过，人不用学：
+  ① 票头：车次 + 状态（一眼知道哪一趟、什么状态）
+  ② 站名行：出发站 —— 虚线航线 —— 到达站（一眼知道去哪）
+  ③ 字段行：车厢座位 / 检票口 / 剩余时长（一眼知道坐哪、还有多久）
+
+  为什么不用「撕线 + 票根」那版：RemoteViews 画不出真正的半圆缺口，
+  只画一条虚线又没有票根的收纳感；登机牌这版全部由形状和文字构成，落地最稳。
+
+  控件只能用 RemoteViews 允许的几类：LinearLayout / FrameLayout / TextView /
+  ImageView / ProgressBar（Space 与 View 没标 @RemoteView，inflate 会直接崩）。
+  子 View 不会被父级裁切，所以票头圆角写在 widget_head 这个 drawable 上。
 -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/widget_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@drawable/widget_bg"
-    android:orientation="vertical"
-    android:paddingStart="16dp"
-    android:paddingTop="14dp"
-    android:paddingEnd="16dp"
-    android:paddingBottom="14dp">
+    android:orientation="vertical">
 
-    <!-- 第一行：图标 · 车次 ····· 状态 -->
+    <!-- ================= ① 票头 ================= -->
     <LinearLayout
+        android:id="@+id/widget_head"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:gravity="center_vertical"
-        android:orientation="horizontal">
+        android:layout_height="77dp"
+        android:background="@drawable/widget_head"
+        android:orientation="vertical"
+        android:paddingStart="13dp"
+        android:paddingTop="9dp"
+        android:paddingEnd="13dp">
 
-        <ImageView
-            android:id="@+id/widget_icon"
-            android:layout_width="22dp"
-            android:layout_height="22dp"
-            android:contentDescription="@string/app_name"
-            android:src="@drawable/ic_train_card" />
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/widget_no"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:letterSpacing="0.1"
+                android:maxLines="1"
+                android:text="G9999"
+                android:textColor="#FFFFFF"
+                android:textSize="13.5sp"
+                android:textStyle="bold" />
+
+            <FrameLayout
+                android:layout_width="0dp"
+                android:layout_height="1dp"
+                android:layout_weight="1" />
+
+            <TextView
+                android:id="@+id/widget_status"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:background="@drawable/widget_no_bg"
+                android:maxLines="1"
+                android:paddingStart="8dp"
+                android:paddingTop="2.5dp"
+                android:paddingEnd="8dp"
+                android:paddingBottom="2.5dp"
+                android:text="运行中"
+                android:textColor="#FFFFFF"
+                android:textSize="9sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <!-- 站名行：出发 —— 航线 —— 到达 -->
+        <LinearLayout
+            android:id="@+id/widget_station_row"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:gravity="bottom"
+            android:orientation="horizontal">
+
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/widget_from"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:text="北京北"
+                    android:textColor="#FFFFFF"
+                    android:textSize="23sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/widget_from_label"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:letterSpacing="0.06"
+                    android:text="出发"
+                    android:textColor="#B8FFFFFF"
+                    android:textSize="8.5sp" />
+            </LinearLayout>
+
+            <FrameLayout
+                android:id="@+id/widget_route_line"
+                android:layout_width="0dp"
+                android:layout_height="20dp"
+                android:layout_marginStart="10dp"
+                android:layout_marginEnd="10dp"
+                android:layout_weight="1">
+
+                <FrameLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:layout_gravity="center_vertical"
+                    android:background="@drawable/widget_route_dash" />
+
+                <ImageView
+                    android:id="@+id/widget_arrow_icon"
+                    android:layout_width="13dp"
+                    android:layout_height="13dp"
+                    android:layout_gravity="center"
+                    android:contentDescription="@null"
+                    android:src="@drawable/ic_train_card"
+                    android:tint="#FFFFFF" />
+            </FrameLayout>
+
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:gravity="end"
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/widget_to"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:text="包头"
+                    android:textColor="#FFFFFF"
+                    android:textSize="23sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/widget_to_label"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:letterSpacing="0.06"
+                    android:text="到达"
+                    android:textColor="#B8FFFFFF"
+                    android:textSize="8.5sp" />
+            </LinearLayout>
+        </LinearLayout>
 
         <TextView
-            android:id="@+id/widget_no"
-            android:layout_width="wrap_content"
+            android:id="@+id/widget_hint"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginStart="6dp"
+            android:layout_marginTop="7dp"
             android:maxLines="1"
-            android:text="G9999"
-            android:textColor="#8C929B"
-            android:textSize="13sp" />
-
-        <FrameLayout
-            android:layout_width="0dp"
-            android:layout_height="1dp"
-            android:layout_weight="1" />
-
-        <TextView
-            android:id="@+id/widget_status"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:background="@drawable/widget_pill"
-            android:maxLines="1"
-            android:paddingStart="8dp"
-            android:paddingTop="3dp"
-            android:paddingEnd="8dp"
-            android:paddingBottom="3dp"
-            android:text="正在检票"
-            android:textColor="#12A150"
-            android:textSize="11sp" />
+            android:text="在 App 里授权日历后自动出现"
+            android:textColor="#C4FFFFFF"
+            android:textSize="10sp"
+            android:visibility="gone" />
     </LinearLayout>
 
-    <!-- 第二行：区间（负一屏上这是唯一的「扫一眼就知道」信息，给足字号） -->
-    <TextView
-        android:id="@+id/widget_route"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
-        android:ellipsize="end"
-        android:maxLines="1"
-        android:text="北京北 → 包头"
-        android:textColor="#111318"
-        android:textSize="19sp"
-        android:textStyle="bold" />
-
-    <!-- 第三行：发车 ····· 轨道 ····· 到达 -->
+    <!-- ================= ② 时间轴 ================= -->
     <LinearLayout
+        android:id="@+id/widget_time_row"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="8dp"
         android:gravity="center_vertical"
-        android:orientation="horizontal">
+        android:orientation="horizontal"
+        android:paddingStart="13dp"
+        android:paddingEnd="13dp">
 
         <TextView
             android:id="@+id/widget_dep"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:maxLines="1"
-            android:text="13:02"
-            android:textColor="#3D4249"
-            android:textSize="13sp"
+            android:text="18:44"
+            android:textColor="#101720"
+            android:textSize="11.5sp"
             android:textStyle="bold" />
 
-        <ProgressBar
-            android:id="@+id/widget_track"
-            style="?android:attr/progressBarStyleHorizontal"
+        <FrameLayout
+            android:id="@+id/widget_track_box"
             android:layout_width="0dp"
-            android:layout_height="8dp"
-            android:layout_marginStart="10dp"
-            android:layout_marginEnd="10dp"
-            android:layout_weight="1"
-            android:max="100"
-            android:progress="35"
-            android:progressDrawable="@drawable/widget_track" />
+            android:layout_height="6dp"
+            android:layout_marginStart="9dp"
+            android:layout_marginEnd="9dp"
+            android:layout_weight="1">
+
+            <!-- 轨道放两条：RemoteViews 换不了 progressDrawable，只能换显隐 -->
+            <ProgressBar
+                android:id="@+id/widget_track"
+                style="?android:attr/progressBarStyleHorizontal"
+                android:layout_width="match_parent"
+                android:layout_height="6dp"
+                android:max="100"
+                android:progress="35"
+                android:progressDrawable="@drawable/widget_track" />
+
+            <ProgressBar
+                android:id="@+id/widget_track_flight"
+                style="?android:attr/progressBarStyleHorizontal"
+                android:layout_width="match_parent"
+                android:layout_height="6dp"
+                android:max="100"
+                android:progress="35"
+                android:progressDrawable="@drawable/widget_track_flight"
+                android:visibility="gone" />
+        </FrameLayout>
 
         <TextView
             android:id="@+id/widget_arr"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:maxLines="1"
-            android:text="17:03"
-            android:textColor="#3D4249"
-            android:textSize="13sp"
+            android:text="21:34"
+            android:textColor="#101720"
+            android:textSize="11.5sp"
             android:textStyle="bold" />
     </LinearLayout>
 
-    <!-- 第四行：座位 / 检票口 ···· 剩余时长 -->
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1" />
+
+    <!-- ================= ③ 字段行 ================= -->
     <LinearLayout
+        android:id="@+id/widget_cells_row"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
-        android:orientation="horizontal">
+        android:orientation="horizontal"
+        android:paddingStart="13dp"
+        android:paddingEnd="13dp"
+        android:paddingBottom="11dp">
 
-        <TextView
-            android:id="@+id/widget_meta"
+        <LinearLayout
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:ellipsize="end"
-            android:maxLines="1"
-            android:text="03车06B号 · 检票口 3"
-            android:textColor="#8C929B"
-            android:textSize="11sp" />
+            android:orientation="vertical">
 
-        <TextView
-            android:id="@+id/widget_trailing"
-            android:layout_width="wrap_content"
+            <TextView
+                android:id="@+id/widget_seat_label"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="车厢 · 座位"
+                android:textColor="#8E9AAC"
+                android:textSize="8.5sp" />
+
+            <TextView
+                android:id="@+id/widget_seat"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:text="03 车 06B"
+                android:textColor="#101720"
+                android:textSize="12.5sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <FrameLayout
+            android:layout_width="1dp"
+            android:layout_height="match_parent"
+            android:layout_marginStart="4dp"
+            android:layout_marginEnd="4dp"
+            android:background="#E1EAF8" />
+
+        <LinearLayout
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:maxLines="1"
-            android:text="还有 1 小时 45 分"
-            android:textColor="#8C929B"
-            android:textSize="11sp" />
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/widget_gate_label"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="检票口"
+                android:textColor="#8E9AAC"
+                android:textSize="8.5sp" />
+
+            <TextView
+                android:id="@+id/widget_gate"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:text="3"
+                android:textColor="#101720"
+                android:textSize="12.5sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <FrameLayout
+            android:layout_width="1dp"
+            android:layout_height="match_parent"
+            android:layout_marginStart="4dp"
+            android:layout_marginEnd="4dp"
+            android:background="#E1EAF8" />
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1.35"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/widget_remain_label"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="剩余"
+                android:textColor="#8E9AAC"
+                android:textSize="8.5sp" />
+
+            <TextView
+                android:id="@+id/widget_remain"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:text="1 小时 45 分"
+                android:textColor="#2E7BF6"
+                android:textSize="12.5sp"
+                android:textStyle="bold" />
+        </LinearLayout>
     </LinearLayout>
 
 </LinearLayout>

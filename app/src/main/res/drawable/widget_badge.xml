@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  状态徽标底：主色的 10% 淡蓝。
+  RemoteViews 改不了 backgroundTint，所以底色写在 drawable 里，文字色由代码染成主色。
+  比实心胶囊轻得多 —— 小组件上只有一张卡，不需要它自己抢眼。
+-->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <solid android:color="#1A2E7BF6" />
+    <corners android:radius="6dp" />
+</shape>

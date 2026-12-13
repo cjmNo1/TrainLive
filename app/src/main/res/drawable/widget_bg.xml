@@ -1,14 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  负一屏卡片底色。
-  参考 Flyme 纵览 / 澎湃小组件的通行做法：接近纯白的半透明面 + 大圆角 + 极细描边，
-  不透到壁纸上、也不压过卡片里的文字；深色壁纸下依然可读。
+  票面底：白到淡蓝的纸感渐变 + 一圈很淡的描边。
+  圆角只给 11dp —— 24dp 那种大圆角是「卡片」的语言，纸票的角是小的。
 -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android"
     android:shape="rectangle">
-    <solid android:color="#F5FFFFFF" />
-    <corners android:radius="24dp" />
+    <gradient
+        android:angle="270"
+        android:endColor="#E7F0FD"
+        android:startColor="#FFFFFF"
+        android:type="linear" />
+    <corners android:radius="11dp" />
     <stroke
         android:width="1dp"
-        android:color="#14000000" />
+        android:color="#CFDDF2" />
 </shape>

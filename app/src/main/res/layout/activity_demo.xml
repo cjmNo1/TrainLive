@@ -1,0 +1,170 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  演示页：给还没买到票的人一个「先看看长什么样」的入口。
+  点任一阶段 = 注入一趟 timing 刚好的演示行程，走的是完全真实的状态机与渲染链路。
+-->
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#FFF5F7FB"
+    android:fillViewport="true">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:paddingStart="20dp"
+        android:paddingTop="24dp"
+        android:paddingEnd="20dp"
+        android:paddingBottom="32dp">
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="预览效果"
+            android:textColor="#FF10131A"
+            android:textSize="23sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="7dp"
+            android:lineSpacingExtra="4dp"
+            android:text="还没到出行那天？这里可以立刻生成一趟演示行程，状态栏胶囊、通知卡片、负一屏小组件、首页大卡都会按真实链路跟着变。演示行程不会和你的真实行程混在一起，随时可清掉。"
+            android:textColor="#FF6B7280"
+            android:textSize="13sp" />
+
+        <!-- ================= 火车 ================= -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="22dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <ImageView
+                android:layout_width="16dp"
+                android:layout_height="16dp"
+                android:contentDescription="@null"
+                android:src="@drawable/ic_train_card"
+                android:tint="#FF2E7BF6" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="7dp"
+                android:text="火车 · G2561 北京南 → 上海虹桥"
+                android:textColor="#FF10131A"
+                android:textSize="13.5sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/demo_train_before"
+                style="@style/DemoChip"
+                android:text="待发车" />
+
+            <TextView
+                android:id="@+id/demo_train_checking"
+                style="@style/DemoChip"
+                android:text="正在检票" />
+
+            <TextView
+                android:id="@+id/demo_train_running"
+                style="@style/DemoChip"
+                android:text="运行中" />
+
+            <TextView
+                android:id="@+id/demo_train_arrived"
+                style="@style/DemoChip"
+                android:text="已到站" />
+        </LinearLayout>
+
+        <!-- ================= 航班 ================= -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="20dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <ImageView
+                android:layout_width="16dp"
+                android:layout_height="16dp"
+                android:contentDescription="@null"
+                android:src="@drawable/ic_flight_card"
+                android:tint="#FF2E7BF6" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="7dp"
+                android:text="航班 · MU5108 首都T3 → 虹桥T2"
+                android:textColor="#FF10131A"
+                android:textSize="13.5sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/demo_flight_waiting"
+                style="@style/DemoChip"
+                android:text="候机" />
+
+            <TextView
+                android:id="@+id/demo_flight_boarding"
+                style="@style/DemoChip"
+                android:text="登机" />
+
+            <TextView
+                android:id="@+id/demo_flight_takeoff"
+                style="@style/DemoChip"
+                android:text="飞行中" />
+
+            <TextView
+                android:id="@+id/demo_flight_landed"
+                style="@style/DemoChip"
+                android:text="已落地" />
+        </LinearLayout>
+
+        <!-- ================= 去哪看 ================= -->
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="24dp"
+            android:background="@drawable/bg_demo_note"
+            android:lineSpacingExtra="4dp"
+            android:paddingStart="14dp"
+            android:paddingTop="12dp"
+            android:paddingEnd="14dp"
+            android:paddingBottom="13dp"
+            android:text="点完之后去哪看：\n① 下拉通知栏 —— 实况卡片与状态胶囊\n② 回到桌面 / 负一屏 —— 小组件（需先长按桌面添加一次）\n③ 回 App 首页 —— 票面大卡会同步成同一趟车\n再点别的阶段，三处会一起跟着变。"
+            android:textColor="#FF5B6472"
+            android:textSize="12.5sp" />
+
+        <TextView
+            android:id="@+id/demo_stop"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:layout_marginTop="20dp"
+            android:background="@drawable/bg_demo_stop"
+            android:gravity="center"
+            android:text="结束演示，清掉这趟车"
+            android:textColor="#FFD93B3B"
+            android:textSize="14sp"
+            android:textStyle="bold" />
+    </LinearLayout>
+
+</ScrollView>
