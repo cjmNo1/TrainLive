@@ -41,6 +41,12 @@
 </p>
 
 <p align="center">
+  <img src="docs/shots/10-blessing.png" width="78%">
+  <br>
+  <sub>锁屏正文：几点到达 + 一句旅途寄语，每推进一段换一句</sub>
+</p>
+
+<p align="center">
   <img src="docs/shots/07-app.png" width="46%">
   &nbsp;&nbsp;
   <img src="docs/shots/09-privacy.png" width="46%">
@@ -65,6 +71,7 @@ TrainLive 用系统公开能力把这套体验补回来：读你的行程 → �
 - **状态自动流转**：候车 → 检票 → 发车 → 到站；晚点、停运、登机、落地都有对应状态色
 - **不依赖打开 App**：发车前 20 分钟按时间自动推进到「正在检票」，不靠你切到 12306
 - **只在关键节点提醒**：内容不变就不重复推送，不做周期性打扰
+- **锁屏一句话**：正文是「几点到达 · 一句短话」，候车 / 途中 / 将到三组轮换，不额外亮屏
 - **省电**：AlarmManager 精确闹钟驱动，窗口外不跑服务、不持 WakeLock
 - **可关闭**：火车 / 航班两个开关独立控制
 
@@ -142,7 +149,7 @@ TrainLive 用系统公开能力把这套体验补回来：读你的行程 → �
 <p align="center">
   <img src="docs/shots/09-card.png" width="360">
   <br>
-  <sub>候车 → 运行中 → 即将到站；到达时刻始终是右侧那一组的主角</sub>
+  <sub>候车 → 运行中 → 即将到站：两侧都是「站名 时刻」，到达时刻加粗</sub>
 </p>
 
 这里有个绕不开的坑：**Flyme 渲染展开卡片时会覆盖对单个 TextView 的 `setTextColor`**，
