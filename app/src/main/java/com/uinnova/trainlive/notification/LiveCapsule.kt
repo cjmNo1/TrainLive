@@ -16,7 +16,6 @@ import android.graphics.drawable.Icon
 import android.os.Build
 import android.os.Bundle
 import android.util.Log
-import android.util.TypedValue
 import android.widget.RemoteViews
 import androidx.core.content.ContextCompat
 import androidx.core.content.getSystemService
@@ -204,19 +203,9 @@ class LiveCapsule(private val context: Context) {
             setTextViewText(R.id.live_arrive_time, card.arriveTimeText.ifBlank { "—" })
             setTextColor(R.id.live_arrive_time, cPrimary)
 
-            // 上车后「几点到」才是主角：到达时刻放大、发车时刻缩小。
-            // 用字号而不是颜色做层级 —— Flyme 会覆盖 setTextColor，字号不受影响。
-            val running = card.trailing.startsWith("还有") || card.progress in 1..99
-            setTextViewTextSize(
-                R.id.live_arrive_time,
-                TypedValue.COMPLEX_UNIT_SP,
-                if (running) 17f else 14f,
-            )
-            setTextViewTextSize(
-                R.id.live_depart_time,
-                TypedValue.COMPLEX_UNIT_SP,
-                if (running) 11f else 13f,
-            )
+            // 到达时刻的强调交给字重（XML 里 bold），不再随状态改字号。
+            // 早先「上车后把到达放大、发车缩小」会让左右两侧变成两种版式，
+            // 一眼看过去像没对齐；现在两侧同字号，只有粗细不同。
 
             // 行程轨道：整宽细条，状态色按 progress 填充
             setImageViewBitmap(R.id.live_track, renderTrack(pillColor, card.progress))
@@ -262,13 +251,41 @@ class LiveCapsule(private val context: Context) {
             putBundle("notification.live.capsule", capsuleBundle)
         }
 
+        // 锁屏上「标题」这一行写什么，决定用户抬眼看到的第一句话。
+        // 之前标题只有车次、正文只有状态，且可见性用系统默认 —— 锁屏开启
+        // 「隐藏通知内容」后整块只剩应用名「行程实况 + 已加密」。
+        // 现在标题写成「G2483 运行中」，正文写「北京北 → 包头 · 17:03 到达」，
+        // 并把可见性显式设为 PUBLIC，锁屏不用解锁也能读到关键信息。
+        val headline = buildString {
+            append(card.trainNo.ifBlank { "行程" })
+            val st = fallbackStatus(card)
+            if (st.isNotBlank()) append(" ").append(st)
+        }
+        // 锁屏正文：到达/发车时刻 + 一句旅途寄语。
+        // 人坐在车上只想知道「几点到」，路线卡片里有，锁屏这一行留给心情。
+        val blessing = Blessing.of(
+            card.progress,
+            "${card.trainNo}|${card.statusShort}|${card.progress / 10}",
+        )
+        val bodyText = buildString {
+            val clock = when {
+                card.arriveTimeText.isNotBlank() -> "${card.arriveTimeText} 到达"
+                card.timeText.isNotBlank() -> "${card.timeText} 发车"
+                else -> card.route
+            }
+            if (clock.isNotBlank()) append(clock)
+            if (isNotEmpty()) append(" · ")
+            append(blessing)
+        }
+
         // 注意：不设置 setOnlyAlertOnce —— Flyme 依靠通知持续处于「活跃提醒」态来识别实况通知，
         // 一旦置位该 flag，系统会不再渲染实况胶囊。减少打扰改由「内容去重」实现（见 show()）。
         // 不调用 setCustomHeadsUpContentView —— 避免每次刷新弹 heads-up 横幅。
         val notification = Notification.Builder(context, CHANNEL_ID)
             .setSmallIcon(if (card.isFlight) R.drawable.ic_flight_card else R.drawable.ic_train_card)
-            .setContentTitle(card.trainNo)
-            .setContentText(card.statusLabel)
+            .setContentTitle(headline)
+            .setContentText(bodyText.ifBlank { card.statusLabel })
+            .setVisibility(Notification.VISIBILITY_PUBLIC)
             .setOngoing(true)
             .setAutoCancel(false)
             .addExtras(liveExtras)
@@ -310,6 +327,13 @@ class LiveCapsule(private val context: Context) {
                 if (isNotEmpty()) append("　·　")
                 append(card.gateLabel).append(card.gate)
             }
+            // 展开后的长文本有空间，寄语放最后不抢信息位
+            val blessing = Blessing.of(
+                card.progress,
+                "${card.trainNo}|${card.statusShort}|${card.progress / 10}",
+            )
+            if (isNotEmpty()) append("　·　")
+            append(blessing)
         }
 
         val short = when {
