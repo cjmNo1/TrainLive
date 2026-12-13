@@ -492,19 +492,6 @@
                 android:text="🎬  电影演出"
                 android:textColor="#FF10131A"
                 android:textSize="15sp" />
-
-            <View
-                android:layout_width="match_parent"
-                android:layout_height="1dp"
-                android:background="#0D000000" />
-
-            <Switch
-                android:id="@+id/switch_charging"
-                android:layout_width="match_parent"
-                android:layout_height="54dp"
-                android:text="🔋  充电进度（插电自动显示）"
-                android:textColor="#FF10131A"
-                android:textSize="15sp" />
         </LinearLayout>
 
         <!-- ===== 运行状态 ===== -->

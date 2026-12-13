@@ -109,7 +109,6 @@ class MainActivity : AppCompatActivity() {
             TripKind.TRAIN to findViewById(R.id.switch_train),
             TripKind.FLIGHT to findViewById(R.id.switch_flight),
             TripKind.SHOW to findViewById(R.id.switch_show),
-            TripKind.CHARGING to findViewById(R.id.switch_charging),
         )
         heroCard = findViewById(R.id.hero_card)
         heroIcon = findViewById(R.id.hero_icon)
@@ -137,14 +136,6 @@ class MainActivity : AppCompatActivity() {
             SceneSwitch.setEnabled(kind, checked, this)
             // 开关变化后重排闹钟：关掉的场景不再唤醒
             TripAlarmScheduler.rescheduleAll(this)
-            // 充电不靠闹钟：开关打开立刻读一次当前电量，关掉立刻撤卡片。
-            // 否则「开关开了但正在充电也不显示」，要等下一次插拔才生效。
-            if (kind == TripKind.CHARGING) {
-                runCatching {
-                    if (checked) TrainLiveApp.charging.refresh()
-                    else TrainLiveApp.charging.stop()
-                }
-            }
             Toast.makeText(this, "${kind.label}提醒已${if (checked) "开启" else "关闭"}", Toast.LENGTH_SHORT).show()
             refreshStatus()
         }

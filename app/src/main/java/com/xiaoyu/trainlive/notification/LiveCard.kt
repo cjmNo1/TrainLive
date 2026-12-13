@@ -53,8 +53,7 @@ data class LiveCard(
      */
     val trailing: String = "",
     /**
-     * 场景类型：决定图标（火车/飞机/电影/电池）与文案里的动词。
-     * 充电不走日历，但也用这张卡片渲染，所以一并放进同一个模型。
+     * 场景类型：决定图标（火车/飞机/电影）与文案里的动词。
      */
     val scene: TripKind = TripKind.TRAIN,
 ) {
@@ -81,12 +80,11 @@ data class LiveCard(
      * 已经在用「即将降落 / 已落地」，这里跟着统一，免得同一趟航班上
      * 状态叫「即将降落」、时间却写「21:37 到」。
      *
-     * 演出是「散场」，充电是「充满」，跟各自场景的说法保持一致。
+     * 演出是「散场」，跟各自场景的说法保持一致。
      */
     val arriveVerb: String get() = when (scene) {
         TripKind.FLIGHT -> "落地"
         TripKind.SHOW -> "散场"
-        TripKind.CHARGING -> "充满"
         else -> "到达"
     }
 

@@ -43,7 +43,7 @@ import kotlin.math.ceil
  */
 class LiveCapsule(
     private val context: Context,
-    /** 通知 id：充电场景用自己的 id，避免和前台服务的实况通知互相覆盖 */
+    /** 通知 id：所有场景共用同一条实况通知 */
     private val notificationId: Int = NOTIFICATION_ID,
     /** true=这条通知同时顶着前台服务，撤下时退回静音占位；false=撤下时直接 cancel */
     private val foreground: Boolean = true,
@@ -112,11 +112,10 @@ class LiveCapsule(
         }
     }
 
-    /** 按场景挑图标：火车 / 飞机 / 电影 / 电池 */
+    /** 按场景挑图标：火车 / 飞机 / 电影 */
     private fun iconRes(card: LiveCard): Int = when (card.scene) {
         TripKind.FLIGHT -> R.drawable.ic_flight_card
         TripKind.SHOW -> R.drawable.ic_movie_card
-        TripKind.CHARGING -> R.drawable.ic_battery_card
         else -> R.drawable.ic_train_card
     }
 
@@ -387,28 +386,22 @@ class LiveCapsule(
         val headline = buildString {
             append(card.trainNo.ifBlank { "行程" })
             val st = fallbackStatus(card)
-            // 「充电 充电中」重复一遍很蠢：状态已包含标题时就不拼
+            // 状态已包含标题时就不重复拼（如演出标题本身就是状态词）
             if (st.isNotBlank() && !st.contains(card.trainNo)) append(" ").append(st)
         }
         // 锁屏正文：到达/发车时刻 + 一句旅途寄语。
         // 人坐在车上只想知道「几点到」，路线卡片里有，锁屏这一行留给心情。
         val bodyText = buildString {
-            if (card.scene == TripKind.CHARGING) {
-                // 充电没有「几点到」，这一行直接说电量与还差多少
-                append(card.seat.ifBlank { "充电中" })
-                if (card.trailing.isNotBlank()) append(" · ").append(card.trailing)
-            } else {
-                // 「—」是「到达时刻未知」的占位，直接拼成「— 到达」读着别扭，
-                // 这种情况退回到发车时刻，信息量一样、句子也通顺
-                val hasArrival = card.arriveTimeText.isNotBlank() && card.arriveTimeText != "—"
-                val clock = when {
-                    hasArrival -> "${card.arriveTimeText} ${card.arriveVerb}"
-                    card.timeText.isNotBlank() ->
-                        "${card.timeText} ${if (card.isFlight) "起飞" else "发车"}"
-                    else -> card.route
-                }
-                if (clock.isNotBlank()) append(clock)
+            // 「—」是「到达时刻未知」的占位，直接拼成「— 到达」读着别扭，
+            // 这种情况退回到发车时刻，信息量一样、句子也通顺
+            val hasArrival = card.arriveTimeText.isNotBlank() && card.arriveTimeText != "—"
+            val clock = when {
+                hasArrival -> "${card.arriveTimeText} ${card.arriveVerb}"
+                card.timeText.isNotBlank() ->
+                    "${card.timeText} ${if (card.isFlight) "起飞" else "发车"}"
+                else -> card.route
             }
+            if (clock.isNotBlank()) append(clock)
             if (isNotEmpty()) append(" · ")
             append(blessing)
         }
@@ -513,8 +506,8 @@ class LiveCapsule(
 
     /** 降级通知里的动作词：比卡片更口语一些 */
     private fun fallbackStatus(card: LiveCard): String = when (card.scene) {
-        // 充电、演出没有「发车/到站」这套动作，状态短标签本身就是人话
-        TripKind.CHARGING, TripKind.SHOW -> card.statusShort.ifBlank { card.statusLabel }
+        // 演出没有「发车/到站」这套动作，状态短标签本身就是人话
+        TripKind.SHOW -> card.statusShort.ifBlank { card.statusLabel }
         else -> when (card.statusShort) {
             // 火车说「已发车」、飞机说「已起飞」，在通知标题里统一成一个动作词；
             // 航班保留「飞行中」，比「运行中」更贴场景，也和胶囊一致
@@ -548,10 +541,7 @@ class LiveCapsule(
         // 火车的「到」只有一个字，留空格读着松快；航班两个字的，空格必须省
         val arriveWord = if (flight) "落地" else "到"
         val gap = if (flight) "" else " "
-        // 充电 / 演出：胶囊只放得下四五个字，状态词比时刻更有用
-        if (card.scene == TripKind.CHARGING) {
-            return if (card.progress >= 100) "已充满" else "充电中"
-        }
+        // 演出：胶囊只放得下四五个字，状态词比时刻更有用
         if (card.scene == TripKind.SHOW) {
             return when (card.statusShort) {
                 "即将散场" -> "快散场"
@@ -862,7 +852,7 @@ class LiveCapsule(
     fun cancel() {
         // 前台服务那条不能 nm.cancel：id 同时顶着服务通知，撤掉后系统会补一条
         // 「应用正在运行」的兜底通知，反而更吵。退回静音占位；真正的移除交给
-        // 服务销毁时的 [remove]。充电场景不占服务位，直接 cancel 即可。
+        // 服务销毁时的 [remove]。
         if (foreground) nm.notify(notificationId, quiet())
         else runCatching { nm.cancel(notificationId) }
         lastSignature = null

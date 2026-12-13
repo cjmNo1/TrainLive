@@ -47,8 +47,15 @@ class CalendarRepository(private val context: Context) {
         private const val IDX_END = 5
         private const val IDX_ALL_DAY = 6
 
-        /** 只扫描未来 3 天 ~ 过去 1 天的事件，数据量小、开销低 */
+        /**
+         * 扫描窗口：过去 1 天 ~ 未来 30 天。
+         *
+         * 早先只扫未来 3 天，结果「过几天才演」的演出票压根读不进来 —— 用户
+         * 在日历里加了大麦演出，App 却说没识别到。日历查询本身很便宜，放宽
+         * 到 30 天足以覆盖绝大多数提前购票的场景，闹钟只在临近窗口才真正排。
+         */
         private const val DAY = 24 * 60 * 60 * 1000L
+        private const val FUTURE_DAYS = 30L
     }
 
     /** 读取窗口内的原始日历事件（不做车次识别），供诊断与解析复用 */
@@ -56,7 +63,7 @@ class CalendarRepository(private val context: Context) {
         val now = System.currentTimeMillis()
         val selection =
             "(${CalendarContract.Events.DTSTART} >= ? AND ${CalendarContract.Events.DTSTART} <= ?)"
-        val args = arrayOf((now - DAY).toString(), (now + 3 * DAY).toString())
+        val args = arrayOf((now - DAY).toString(), (now + FUTURE_DAYS * DAY).toString())
         val sort = "${CalendarContract.Events.DTSTART} ASC"
 
         val events = mutableListOf<RawEvent>()

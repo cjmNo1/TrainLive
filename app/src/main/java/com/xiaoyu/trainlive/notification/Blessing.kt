@@ -73,15 +73,11 @@ object Blessing {
     private val SHOW_ENDING = arrayOf("准备散场", "慢慢起身", "别忘了带走东西")
     private val SHOW_DONE = arrayOf("散场了，路上小心", "好看吗", "下一场见")
 
-    /** 充电：说「到站」不对，这里关心的是电量和出发 */
-    private val CHARGING = arrayOf("电量慢慢涨", "充着呢，不着急", "顺便歇一会儿")
-    private val CHARGING_DONE = arrayOf("电量满满", "可以出发了", "拔电走人啦")
-
     /**
      * @param stage 行程进度 0..100
      * @param seed  同一趟车同一阶段固定不变的种子
      * @param flight 航班：只有「已抵达」这一档需要换措辞（到站 / 落地）
-     * @param scene 场景：演出与充电各有一套措辞，避免车票用语串场
+     * @param scene 场景：演出单独一套措辞，避免车票用语串场
      */
     fun of(
         stage: Int,
@@ -90,7 +86,6 @@ object Blessing {
         scene: TripKind = TripKind.TRAIN,
     ): String {
         val pool = when (scene) {
-            TripKind.CHARGING -> if (stage >= 100) CHARGING_DONE else CHARGING
             TripKind.SHOW -> when {
                 stage >= 100 -> SHOW_DONE
                 stage >= 80 -> SHOW_ENDING

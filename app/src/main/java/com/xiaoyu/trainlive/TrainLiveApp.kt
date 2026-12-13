@@ -1,14 +1,9 @@
 package com.xiaoyu.trainlive
 
 import android.app.Application
-import android.content.BroadcastReceiver
-import android.content.Context
 import android.content.Intent
-import android.content.IntentFilter
-import android.os.BatteryManager
 import android.os.Build
 import android.util.Log
-import com.xiaoyu.trainlive.notification.ChargingLive
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -23,38 +18,9 @@ import java.util.Locale
  */
 class TrainLiveApp : Application() {
 
-    private lateinit var chargingLive: ChargingLive
-    private val batteryReceiver = object : BroadcastReceiver() {
-        override fun onReceive(context: Context, intent: Intent) {
-            // 电量广播极频繁，任何意外都不能把进程带崩
-            runCatching { chargingLive.onBattery(intent) }
-                .onFailure { Log.w("TrainLiveApp", "充电实况刷新失败: ${it.message}") }
-        }
-    }
-
     override fun onCreate() {
         super.onCreate()
         installCrashHandler()
-        // 充电实况：动态注册（BATTERY_CHANGED 不允许 Manifest 静态注册）。
-        // 注册后 sticky 广播会立刻回送当前电量，进程重建时能自动恢复显示。
-        chargingLive = ChargingLive(this)
-        charging = chargingLive
-        runCatching {
-            registerReceiver(
-                batteryReceiver,
-                IntentFilter().apply {
-                    addAction(Intent.ACTION_BATTERY_CHANGED)
-                    addAction(Intent.ACTION_POWER_CONNECTED)
-                    addAction(Intent.ACTION_POWER_DISCONNECTED)
-                },
-            )
-            chargingLive.refresh()
-        }.onFailure { Log.w("TrainLiveApp", "注册电量监听失败: ${it.message}") }
-    }
-
-    companion object {
-        /** 供首页开关即时启停充电实况 */
-        lateinit var charging: ChargingLive
     }
 
     private fun installCrashHandler() {

@@ -46,8 +46,15 @@ object TripParser {
     // —— 电影 / 演出 ——
     // 只在没有车次号、航班号时才认这些词，避免火车行程描述里提一句「看演出」被误判
     private val SHOW_HINT_REGEX = rx(
-        """电影|影票|观影|演唱会|音乐会|话剧|舞台剧|音乐剧|歌剧|演出|脱口秀|相声|Livehouse""",
+        """电影|影票|观影|演唱会|音乐会|话剧|舞台剧|音乐剧|歌剧|越剧|京剧|豫剧|评剧|黄梅戏|曲剧|潮剧|粤剧|晋剧|川剧|婺剧|淮剧|梆子|戏曲|戏剧|剧场|演出|脱口秀|相声|Livehouse""",
         RegexOption.IGNORE_CASE,
+    )
+    /**
+     * 演出时长：「演出时长约120分钟」「时长约2小时」。
+     * 大麦日历提醒的 DTEND 常是 1 小时占位，真实散场要靠这一句补。
+     */
+    private val SHOW_DURATION_REGEX = rx(
+        """(?:演出)?时长\s*约?\s*([0-9]{1,3})\s*(分钟|小时|分|时)""",
     )
     /** 影厅：3号厅 / 12厅 / IMAX厅 / VIP厅 */
     private val HALL_REGEX = rx(
@@ -58,11 +65,13 @@ object TripParser {
     private val VENUE_REGEX = rx(
         """([\u4e00-\u9fa5]{2,12}(?:影城|影院|剧院|剧场|音乐厅|演艺中心|体育馆|展览馆))""",
     )
-    /** 排座：8排12座（火车那套「08车12A号」不适用于影厅） */
-    private val ROW_SEAT_REGEX = rx("""([0-9]{1,2})\s*排\s*([0-9]{1,3})\s*座?""")
-    /** 片名前缀：「电影《封神》」「演出：XXX」 */
+    /** 排座：8排12座 / 8排12号 / 8排12（火车那套「08车12A号」不适用于影厅） */
+    private val ROW_SEAT_REGEX = rx("""([0-9]{1,2})\s*排\s*([0-9]{1,3})\s*(?:座|号)?""")
+    /** 大麦常见的「座位：8排12座」之外的写法：12排8座 / 12排 8号 / 池座 12排8号 */
+    private val ROW_SEAT_LOOSE_REGEX = rx("""([0-9]{1,2})\s*排\s*[号座]?\s*([0-9]{1,3})""")
+    /** 片名前缀：「电影《封神》」「演出：XXX」「越剧《红楼梦》」 */
     private val TITLE_PREFIX_REGEX = rx(
-        """^(?:电影|观影|演出|演唱会|音乐会|话剧|舞台剧|音乐剧|脱口秀|相声)\s*[：:·\-—]?\s*""",
+        """^(?:电影|观影|演出|演唱会|音乐会|话剧|舞台剧|音乐剧|越剧|京剧|豫剧|评剧|黄梅戏|戏曲|戏剧|脱口秀|相声)\s*[：:·\-—]?\s*""",
     )
     /** 「21:40 散场」这类明确结束时刻 */
     private val SHOW_END_REGEX = rx(
@@ -261,20 +270,34 @@ object TripParser {
             ?: VENUE_REGEX.find(allText)?.groupValues?.get(1)?.trim().orEmpty()
         val hall = HALL_REGEX.find(allText)?.groupValues?.get(1)
             ?.replace(rx("""\s+"""), "")?.trim().orEmpty()
-        val rowSeat = ROW_SEAT_REGEX.find(allText)?.let { m ->
+        // 座位：大麦/猫眼写「8排12座 / 12排8号」这类排座，老版只认「X排X座」。
+        // 两级排座正则都试过，再退回火车那套 seat 提取（万一是扩展属性里的写法）。
+        val rowSeat = (ROW_SEAT_REGEX.find(allText) ?: ROW_SEAT_LOOSE_REGEX.find(allText))?.let { m ->
             "${m.groupValues[1]}排${m.groupValues[2]}座"
         }.orEmpty()
         val seat = rowSeat.ifBlank { extractSeat(allText) }
 
-        // 散场时刻：文本里明写的「21:40 散场」最可信，其次用日历 DTEND。
-        // 演出票的日历事件时长一般就是真实片长，不像 12306 那样写 1 小时占位。
+        // 结束时刻，按可信度：
+        //  1. 文本明写「21:40 散场」—— 最准
+        //  2. 文本写「演出时长约 150 分钟」—— 用开场 + 时长算
+        //  3. 日历 DTEND —— 但 1 小时占位（和 12306 同款）不可信，直接丢弃
+        //
+        // 大麦「添加到日历」是在想看/提醒阶段生成的，DTEND 常常就是 1 小时占位，
+        // 拿它当散场时间会演出刚开始就显示「即将散场」。所以占位一律不采信。
         val labeled = SHOW_END_REGEX.find(allText)?.let { m ->
             clockAt(begin, m.groupValues[1].toInt(), m.groupValues[2].toInt())
         } ?: 0L
+        val durationEnd = SHOW_DURATION_REGEX.find(allText)?.let { m ->
+            val n = m.groupValues[1].toIntOrNull() ?: 0
+            val minutes = if (m.groupValues[2].startsWith("小")) n * 60L else n.toLong()
+            if (minutes in 30L..300L) begin + minutes * 60_000L else 0L
+        } ?: 0L
         val span = end - begin
+        val placeholder = span in PLACEHOLDER_MIN..PLACEHOLDER_MAX
         val endAt = when {
-            labeled > begin + 30 * 60_000L -> labeled
-            span in 30 * 60_000L..5 * 60 * 60_000L -> end
+            labeled > begin + 15 * 60_000L -> labeled
+            durationEnd > begin -> durationEnd
+            !placeholder && span in 30 * 60_000L..5 * 60 * 60_000L -> end
             else -> 0L
         }
         Log.d(

@@ -61,15 +61,18 @@ object TripAlarmScheduler {
         trips.forEach { trip ->
             // 已关闭的场景不排
             if (!com.xiaoyu.trainlive.data.SceneSwitch.isEnabled(trip.kind, context)) return@forEach
-            // 窗口外（还没到提前量 / 已彻底结束）不排。
-            // 这里用 isActive 而不是 isArrived：票面到达时间只是计划值，
-            // 车晚点时按它判结束会连「到站收尾」都排不上，实况中途消失。
-            if (!trip.isActive(now)) return@forEach
             val startAt = trip.departAt - trip.leadMinutes() * 60_000L
             val endAt = if (trip.arriveAt > 0) trip.arriveAt + Trip.TAIL_AFTER_ARRIVE_MS
                         else trip.departAt + trip.tailMs()
 
+            // 已彻底结束的行程不再排（endAt 已过）。
+            // 注意这里**不能**用 isActive(now) 做前置门槛：isActive 为真要求
+            // now >= startAt，那样「提前 N 分钟排起始闹钟」的分支永远走不到，
+            // 于是「过几天」的行程拿不到任何闹钟，只能靠用户恰好打开 App 才显示。
+            if (endAt <= now) return@forEach
+
             if (startAt > now) {
+                // 还没进入窗口：提前排好起始闹钟，到点自己唤醒，不必等打开 App
                 setAlarm(context, am, startAt, ACTION_START, trip.eventId)
                 ids.add(trip.eventId)
                 nextAlarm = minOf(nextAlarm, startAt)
@@ -77,9 +80,7 @@ object TripAlarmScheduler {
                 // 现在正处于窗口内：立即启动服务（装新包后闹钟被系统清空也靠这条兜住）
                 TripMonitorService.start(context)
             }
-            if (endAt > now) {
-                setAlarm(context, am, endAt, ACTION_END, trip.eventId)
-            }
+            setAlarm(context, am, endAt, ACTION_END, trip.eventId)
         }
 
         TripPrefs.saveScheduledIds(ids, context)
