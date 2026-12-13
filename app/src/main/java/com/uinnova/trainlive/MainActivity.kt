@@ -88,6 +88,12 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        // 覆盖安装/进程被杀后，之前注册的闹钟可能丢失、服务也可能没在跑。
+        // 回到 App 时主动重排闹钟并拉起窗口内的服务，避免「打开 App 却没实况」。
+        if (TripAlarmScheduler.canScheduleExact(this)) {
+            TripAlarmScheduler.rescheduleAll(this)
+            TripAlarmScheduler.startIfActive(this)
+        }
         refreshStatus()
     }
 

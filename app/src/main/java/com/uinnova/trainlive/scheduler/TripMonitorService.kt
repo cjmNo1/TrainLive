@@ -233,13 +233,17 @@ class TripMonitorService : Service() {
         return countdownText(trip.millisUntilDepart(now), departureWord)
     }
 
-    /** HH:MM:SS 倒计时文案 */
+    /**
+     * HH:MM 倒计时文案（分钟级）。
+     * 用分钟级而非秒级，是为了让 LiveCapsule 的「内容去重」生效：
+     * 秒级每 10 秒必变、去重失效、每 10 秒弹一次；分钟级每分钟才变一次，
+     * 通知每分钟最多刷新一次，横幅弹窗从 6 次/分钟降到 1 次/分钟。
+     */
     private fun countdownText(ms: Long, word: String): String {
-        val totalSec = ms / 1000
-        val h = totalSec / 3600
-        val m = (totalSec % 3600) / 60
-        val s = totalSec % 60
-        return "距$word ${String.format("%02d:%02d:%02d", h, m, s)}"
+        val totalMin = ms / 60_000
+        val h = totalMin / 60
+        val m = totalMin % 60
+        return "距$word ${String.format("%02d:%02d", h, m)}"
     }
 
     private fun acquireWakeLock() {

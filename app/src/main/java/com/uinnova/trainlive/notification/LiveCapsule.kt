@@ -33,6 +33,8 @@ class LiveCapsule(private val context: Context) {
 
     private val nm = context.getSystemService<NotificationManager>()!!
     private val capsuleColor = "#FF6D00" // 橙色胶囊
+    /** 上次推送的内容签名；内容未变时跳过 notify，避免每 10 秒重复弹横幅 */
+    private var lastSignature: String? = null
 
     companion object {
         private const val TAG = "LiveCapsule"
@@ -116,6 +118,13 @@ class LiveCapsule(private val context: Context) {
             cancel()
             return
         }
+        // 内容去重：状态/文案/倒计时未变化时不重复 notify。
+        // 倒计时已改为分钟级（见 TripMonitorService），因此通常每分钟才刷新一次，
+        // 状态突变（检票/发车/晚点）则立即刷新——既省电又不再每 10 秒弹窗。
+        val signature = "$title|$subtitle|$countdown|$statusColor"
+        if (signature == lastSignature) return
+        lastSignature = signature
+
         if (isFlymeLiveAvailable()) {
             showFlyme(title, subtitle, countdown, statusColor)
         } else {
@@ -152,32 +161,27 @@ class LiveCapsule(private val context: Context) {
         }
 
         // 展开后的大卡片：标题 / 副标题 / 倒计时
-        // 背景色在 XML 里写死深色，状态色只用于「左侧色条 + 倒计时文字」，
-        // 这样即使系统用自身容器（白底）渲染 heads-up，白字依然清晰可读。
+        // 背景色在 XML 里写死深色，白字始终清晰；状态色由 notification.live 胶囊本身呈现。
+        // 结构保持简单（根布局 + 3 个 TextView），避免复杂嵌套影响 Flyme 实况渲染。
         val big = RemoteViews(context.packageName, R.layout.live_card).apply {
             setTextViewText(R.id.live_title, title)
             setTextViewText(R.id.live_subtitle, subtitle)
             setTextViewText(R.id.live_countdown, countdown)
-            setInt(R.id.live_accent, "setBackgroundColor", rgb)
-        }
-        // 锁屏胶囊 / heads-up 横幅（小卡片）
-        val small = RemoteViews(context.packageName, R.layout.live_card_small).apply {
-            setTextViewText(R.id.live_small_text, "$title · $countdown")
-            setInt(R.id.live_accent_small, "setBackgroundColor", rgb)
         }
 
+        // 注意：不设置 setOnlyAlertOnce —— Flyme 依靠通知持续处于「活跃提醒」态来识别实况通知，
+        // 一旦置位该 flag，系统会不再渲染实况胶囊。减少弹窗改由「内容去重」+「不设 heads-up 横幅」实现。
+        // 关键：不调用 setCustomHeadsUpContentView —— 之前每 10 秒出现的白色弹窗正是 heads-up 横幅，
+        // 移除后通知仍会在状态栏/锁屏以胶囊实时更新，但不再弹横幅打扰。
         val notification = Notification.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_train)
             .setContentTitle(title)
             .setContentText(countdown)
             .setOngoing(true)
             .setAutoCancel(false)
-            // 关键：同一个 id 刷新时不再重复弹横幅/震动，只首次提醒一次
-            .setOnlyAlertOnce(true)
             .addExtras(liveExtras)
             .setCustomContentView(big)
             .setCustomBigContentView(big)
-            .setCustomHeadsUpContentView(small)
             .build()
 
         try {
@@ -196,8 +200,6 @@ class LiveCapsule(private val context: Context) {
             .setContentText(subtitle)
             .setOngoing(true)
             .setAutoCancel(false)
-            // 关键：降级通知同样只首次提醒，后续 10 秒刷新静默更新
-            .setOnlyAlertOnce(true)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
         nm.notify(NOTIFICATION_ID, builder.build())
@@ -219,5 +221,6 @@ class LiveCapsule(private val context: Context) {
 
     fun cancel() {
         nm.cancel(NOTIFICATION_ID)
+        lastSignature = null
     }
 }
