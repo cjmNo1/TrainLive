@@ -8,6 +8,46 @@
 ![platform](https://img.shields.io/badge/Android-8.0%2B-3DDC84)
 ![license](https://img.shields.io/badge/license-MIT-blue)
 
+<p align="center">
+  <img src="docs/shots/01-cover.png" width="100%" alt="TrainLive · 行程实况">
+</p>
+
+---
+
+## 效果
+
+<p align="center">
+  <img src="docs/shots/02-lockscreen-light.png" width="46%">
+  &nbsp;&nbsp;
+  <img src="docs/shots/03-lockscreen-dark.png" width="46%">
+  <br>
+  <sub>锁屏实况胶囊 · 浅色 / 深色自动适配</sub>
+</p>
+
+<p align="center">
+  <img src="docs/shots/04-notif-train.png" width="46%">
+  &nbsp;&nbsp;
+  <img src="docs/shots/05-notif-flight.png" width="46%">
+  <br>
+  <sub>通知栏展开卡片 · 火车 / 航班，图标与「检票口 / 登机口」称谓自动切换</sub>
+</p>
+
+<p align="center">
+  <img src="docs/shots/06-states.png" width="46%">
+  &nbsp;&nbsp;
+  <img src="docs/shots/08-how.png" width="46%">
+  <br>
+  <sub>状态自动流转 · 三路取数融合成一个状态</sub>
+</p>
+
+<p align="center">
+  <img src="docs/shots/07-app.png" width="46%">
+  &nbsp;&nbsp;
+  <img src="docs/shots/09-privacy.png" width="46%">
+  <br>
+  <sub>App 主界面（场景可单独开关） · 权限与隐私</sub>
+</p>
+
 ---
 
 ## 为什么做这个
