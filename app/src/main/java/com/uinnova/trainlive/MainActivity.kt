@@ -175,6 +175,17 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun refreshStatus() {
+        try {
+            refreshStatusInner()
+        } catch (e: Throwable) {
+            // 读日历 / 解析行程出任何问题都不该让 App 起不来。
+            // 直接把异常显示在界面上，用户截图即可定位。
+            statusText.text = "状态读取失败：${e.javaClass.simpleName}: ${e.message}"
+            tripText.text = e.stackTraceToString().take(1200)
+        }
+    }
+
+    private fun refreshStatusInner() {
         val hasCalendar = ContextCompat.checkSelfPermission(this, Manifest.permission.READ_CALENDAR) ==
             PackageManager.PERMISSION_GRANTED
         val capsule = LiveCapsule(this)

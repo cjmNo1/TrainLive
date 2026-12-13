@@ -96,6 +96,8 @@ object TripParser {
         end: Long,
         extra: String? = null,
     ): Trip? {
+        // 解析失败（任何意外格式）都不该让调用方崩：读日历是在 App 启动路径上的
+        try {
         val allText = listOfNotNull(title, description, location, extra)
             .map { it.trim() }
             .filter { it.isNotEmpty() }
@@ -166,6 +168,10 @@ object TripParser {
             rawTitle = title.orEmpty(),
             kind = kind,
         )
+        } catch (e: Throwable) {
+            Log.e(TAG, "解析事件 $eventId 失败: ${e.javaClass.simpleName}: ${e.message}", e)
+            return null
+        }
     }
 
     /** 文本里明确标注的到达时刻（带「到达 / 抵达 / 到站」等字样） */

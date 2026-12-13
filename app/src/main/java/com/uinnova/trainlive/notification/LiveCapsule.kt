@@ -17,7 +17,6 @@ import android.os.Build
 import android.os.Bundle
 import android.util.Log
 import android.widget.RemoteViews
-import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import androidx.core.content.getSystemService
 import androidx.core.graphics.ColorUtils
@@ -45,6 +44,8 @@ class LiveCapsule(private val context: Context) {
     companion object {
         private const val TAG = "LiveCapsule"
         private const val CHANNEL_ID = "trip_live_channel"
+        /** 非 Flyme 机型的常驻渠道：低优先级，常驻可见但不响不弹 */
+        private const val QUIET_CHANNEL_ID = "trip_live_quiet"
         private const val NOTIFICATION_ID = 3001
     }
 
@@ -64,6 +65,18 @@ class LiveCapsule(private val context: Context) {
                 enableVibration(false)
             }
             nm.createNotificationChannel(channel)
+
+            // 降级通道：常驻可见，但低优先级（不响铃、不弹横幅、不打扰）
+            val quiet = NotificationChannel(
+                QUIET_CHANNEL_ID,
+                "行程实况（常驻）",
+                NotificationManager.IMPORTANCE_LOW,
+            ).apply {
+                description = "非 Flyme 机型的常驻行程提醒，随状态实时更新"
+                setShowBadge(false)
+                enableVibration(false)
+            }
+            nm.createNotificationChannel(quiet)
         }
     }
 
@@ -114,10 +127,16 @@ class LiveCapsule(private val context: Context) {
         if (signature == lastSignature) return
         lastSignature = signature
 
-        if (isFlymeLiveAvailable()) {
-            showFlyme(card)
-        } else {
-            showFallback(card)
+        // 通知渲染无论出什么问题都不能把前台服务带崩（服务崩了用户看到的就是闪退）
+        try {
+            if (isFlymeLiveAvailable()) {
+                showFlyme(card)
+            } else {
+                showFallback(card)
+            }
+        } catch (e: Throwable) {
+            Log.e(TAG, "渲染实况失败: ${e.message}", e)
+            runCatching { showFallback(card) }
         }
     }
 
@@ -247,23 +266,69 @@ class LiveCapsule(private val context: Context) {
         }
     }
 
-    /** 非 Flyme 降级：普通常驻通知（任何机型都能看到） */
+    /**
+     * 非 Flyme 降级：普通常驻通知（任何机型都能看到）。
+     *
+     * 华为 / 荣耀等机型的「实况窗」属于厂商专有能力（需 HMS 服务端推送），
+     * 本地 App 占不到状态栏胶囊位；但把常驻通知做细，下拉面板同样能一眼看到
+     * 「G2483 运行中 · 17:03 到达」。Android 12+ 还可用 setShortCriticalText
+     * 在状态栏图标旁挂一小段文字，部分 ROM（含鸿蒙）会渲染出来。
+     *
+     * 用低优先级渠道：常驻可见、不响铃、不弹横幅，避免每次状态变化打扰。
+     */
     private fun showFallback(card: LiveCard) {
-        val builder = NotificationCompat.Builder(context, CHANNEL_ID)
+        val status = fallbackStatus(card)
+        val arrive = card.arriveTimeText
+        val title = "${card.trainNo.ifBlank { "行程" }}　$status"
+
+        val detail = buildString {
+            if (arrive.isNotBlank()) append("$arrive 到达")
+            if (card.seat.isNotBlank()) {
+                if (isNotEmpty()) append("　·　")
+                append(card.seat)
+            }
+            if (card.gate.isNotBlank()) {
+                if (isNotEmpty()) append("　·　")
+                append(card.gateLabel).append(card.gate)
+            }
+        }
+
+        val short = when {
+            arrive.isNotBlank() && status == "运行中" -> "$arrive 到达"
+            arrive.isNotBlank() -> "$status · $arrive"
+            else -> status
+        }
+
+        val builder = Notification.Builder(context, QUIET_CHANNEL_ID)
             .setSmallIcon(if (card.isFlight) R.drawable.ic_flight_card else R.drawable.ic_train_card)
-            .setContentTitle("${card.trainNo}  ${card.statusLabel}")
-            .setContentText(
-                buildString {
-                    if (card.route.isNotBlank()) append(card.route).append("  ")
-                    if (card.seat.isNotBlank()) append(card.seat).append("  ")
-                    if (card.gate.isNotBlank()) append("${card.gateLabel}${card.gate}")
-                }.trim(),
-            )
+            .setContentTitle(title)
+            .setContentText(detail.ifBlank { card.route })
+            .setSubText(card.route.ifBlank { null })
+            .setStyle(Notification.BigTextStyle().bigText(detail.ifBlank { card.route }))
             .setOngoing(true)
             .setAutoCancel(false)
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-        nm.notify(NOTIFICATION_ID, builder.build())
+            .setShowWhen(false)
+            .setVisibility(Notification.VISIBILITY_PUBLIC)
+
+        // Android 12+：状态栏图标旁的小字，华为/鸿蒙部分版本会显示。
+        // 用反射调用：该方法在部分 SDK stub 里没有暴露，直接引用编译不过。
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            runCatching {
+                Notification.Builder::class.java
+                    .getMethod("setShortCriticalText", CharSequence::class.java)
+                    .invoke(builder, short)
+            }
+        }
+        runCatching { nm.notify(NOTIFICATION_ID, builder.build()) }
+            .onFailure { Log.e(TAG, "降级通知发送失败: ${it.message}") }
+    }
+
+    /** 降级通知里的动作词：比卡片更口语一些 */
+    private fun fallbackStatus(card: LiveCard): String = when (card.statusShort) {
+        "已发车", "已起飞" -> "运行中"
+        "即将到站", "即将降落" -> "即将到达"
+        "" -> card.statusLabel
+        else -> card.statusShort
     }
 
     /** 系统是否深色模式（决定卡片文字用深色还是浅色） */
