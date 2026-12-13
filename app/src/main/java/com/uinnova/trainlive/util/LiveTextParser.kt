@@ -20,38 +20,49 @@ object LiveTextParser {
 
     private const val TAG = "LiveTextParser"
 
+    /** 永不匹配，正则编译失败时降级用（兼容性兜底，见 TripParser.rx） */
+    private val NEVER_MATCH = Regex("\u0000neverseen\u0000")
+
+    /** 编译正则并兜底：某条模式在个别 ROM 上不兼容时只让该规则失效，不让类初始化崩掉 */
+    private fun rx(pattern: String, vararg options: RegexOption): Regex = try {
+        Regex(pattern, if (options.isEmpty()) emptySet() else options.toSet())
+    } catch (t: Throwable) {
+        Log.e(TAG, "正则编译失败，已降级为不匹配：$pattern", t)
+        NEVER_MATCH
+    }
+
     // —— 交通 ——
-    private val TRAIN_NO_REGEX = Regex("""\b([GDCZTSK]\d{1,4})\b""", RegexOption.IGNORE_CASE)
-    private val FLIGHT_NO_REGEX = Regex("""\b([A-Z]{2}\d{2,4})\b""", RegexOption.IGNORE_CASE)
+    private val TRAIN_NO_REGEX = rx("""\b([GDCZTSK][0-9]{1,4})\b""", RegexOption.IGNORE_CASE)
+    private val FLIGHT_NO_REGEX = rx("""\b([A-Z]{2}[0-9]{2,4})\b""", RegexOption.IGNORE_CASE)
 
     // —— 状态 ——
-    private val GATE_REGEX = Regex(
-        """(?:检票口[号]?|登机口|登机门)[:：]?\s*([A-Za-z0-9]{1,5})|([A-Za-z0-9]{1,5})\s*(?:检票口|登机口)""",
+    private val GATE_REGEX = rx(
+        """(?:检票口[号]?|登机口|登机门)(?::|：)?\s*([A-Za-z0-9]{1,5})|([A-Za-z0-9]{1,5})\s*(?:检票口|登机口)""",
         RegexOption.IGNORE_CASE,
     )
-    private val COUNTER_REGEX = Regex("""(?:值机柜台|柜台)[:：]?\s*([A-Za-z0-9]{1,6})""")
-    private val BAGGAGE_REGEX = Regex("""(?:行李转盘|转盘)[:：]?\s*([A-Za-z0-9]{1,4})""")
-    private val DELAY_REGEX = Regex("""(?:晚点|延误|推迟)\s*约?\s*(\d{1,3})\s*(?:分|分钟)""")
-    private val ON_TIME_REGEX = Regex("""(?:正点|准点|正点起飞|正点发车)""")
-    private val CHECKING_REGEX = Regex("""开始检票|正在检票|检票中|已开始检票|即将检票|检票口已开""")
-    private val BOARDING_REGEX = Regex("""开始登机|正在登机|登机中|即将登机|可以登机|登机口已开""")
-    private val CHECKIN_REGEX = Regex("""值机中|开放值机|值机柜台|开始值机|可以值机""")
-    private val SECURITY_REGEX = Regex("""已过安检|通过安检|安检完成""")
-    private val TAKEOFF_REGEX = Regex("""已起飞|已经起飞|起飞了|航班起飞""")
-    private val LANDED_REGEX = Regex("""已落地|已经落地|航班到达|已到达""")
-    private val BAGGAGE_STATUS_REGEX = Regex("""行李转盘|行李提取|取行李""")
-    private val CANCELLED_REGEX = Regex("""航班取消|列车停运|已取消|取消航班|取消乘车|车次停运""")
-    private val DEPARTED_REGEX = Regex("""已发车|列车已开|已开车|停止检票|已出站""")
-    private val WAITING_REGEX = Regex("""候车|待检票|正在候车|候机|正在候机""")
+    private val COUNTER_REGEX = rx("""(?:值机柜台|柜台)(?::|：)?\s*([A-Za-z0-9]{1,6})""")
+    private val BAGGAGE_REGEX = rx("""(?:行李转盘|转盘)(?::|：)?\s*([A-Za-z0-9]{1,4})""")
+    private val DELAY_REGEX = rx("""(?:晚点|延误|推迟)\s*约?\s*([0-9]{1,3})\s*(?:分|分钟)""")
+    private val ON_TIME_REGEX = rx("""(?:正点|准点|正点起飞|正点发车)""")
+    private val CHECKING_REGEX = rx("""开始检票|正在检票|检票中|已开始检票|即将检票|检票口已开""")
+    private val BOARDING_REGEX = rx("""开始登机|正在登机|登机中|即将登机|可以登机|登机口已开""")
+    private val CHECKIN_REGEX = rx("""值机中|开放值机|值机柜台|开始值机|可以值机""")
+    private val SECURITY_REGEX = rx("""已过安检|通过安检|安检完成""")
+    private val TAKEOFF_REGEX = rx("""已起飞|已经起飞|起飞了|航班起飞""")
+    private val LANDED_REGEX = rx("""已落地|已经落地|航班到达|已到达""")
+    private val BAGGAGE_STATUS_REGEX = rx("""行李转盘|行李提取|取行李""")
+    private val CANCELLED_REGEX = rx("""航班取消|列车停运|已取消|取消航班|取消乘车|车次停运""")
+    private val DEPARTED_REGEX = rx("""已发车|列车已开|已开车|停止检票|已出站""")
+    private val WAITING_REGEX = rx("""候车|待检票|正在候车|候机|正在候机""")
 
     // —— 时间/地点/座位解析 ——
-    private val STATION_PAIR_REGEX = Regex(
+    private val STATION_PAIR_REGEX = rx(
         """([\u4e00-\u9fa5]{2,8})(?:站|机场)?\s*(?:→|->|—|－|至|到|发往|开往|飞往)\s*([\u4e00-\u9fa5]{2,8})(?:站|机场)?"""
     )
-    private val TIME_REGEX = Regex("""(\d{1,2})[:：](\d{2})|(\d{1,2})点(\d{2})分?""")
-    private val DATE_REGEX = Regex("""(\d{1,2})[月/-](\d{1,2})[日]?""")
-    private val SEAT_REGEX = Regex(
-        """(\d{1,2}\s*车\s*\d{1,3}\s*[A-F]?\s*号?|\d{1,3}\s*[A-F]\s*座|座位(?:号)?[:：]?\s*[^\s,，;；]{2,12})""",
+    private val TIME_REGEX = rx("""([0-9]{1,2})(?::|：)([0-9]{2})|([0-9]{1,2})点([0-9]{2})分?""")
+    private val DATE_REGEX = rx("""([0-9]{1,2})[月/-]([0-9]{1,2})[日]?""")
+    private val SEAT_REGEX = rx(
+        """([0-9]{1,2}\s*车\s*[0-9]{1,3}\s*[A-F]?\s*号?|[0-9]{1,3}\s*[A-F]\s*座|座位(?:号)?(?::|：)?\s*[^\s,，;；]{2,12})""",
         RegexOption.IGNORE_CASE,
     )
 
@@ -120,7 +131,7 @@ object LiveTextParser {
             WAITING_REGEX.containsMatchIn(compact) -> TripStatus.WAITING
             else -> TripStatus.UPCOMING
         }
-        val expectTime = Regex("""预计\s*(\d{1,2}:\d{2})""").find(compact)?.groupValues?.get(1)
+        val expectTime = rx("""预计\s*([0-9]{1,2}:[0-9]{2})""").find(compact)?.groupValues?.get(1)
         val note = when {
             expectTime != null -> "预计$expectTime"
             flight && baggage.isNotBlank() -> "行李转盘 $baggage"
@@ -139,9 +150,9 @@ object LiveTextParser {
         val note: String,
     )
 
-    /** 座位号提取：先按「座位[:：]」定位，再按车+座格式全局找 */
+    /** 座位号提取：先按「座位:」定位，再按车+座格式全局找 */
     private fun extractSeat(compact: String): String {
-        val labeled = Regex("""座位(?:号)?[:：]?\s*([^\s,，;；]{2,12})""")
+        val labeled = rx("""座位(?:号)?(?::|：)?\s*([^\s,，;；]{2,12})""")
             .find(compact)?.groupValues?.get(1)
         return (labeled?.takeIf { SEAT_REGEX.containsMatchIn(it) }
             ?: SEAT_REGEX.find(compact)?.groupValues?.get(1))?.trim().orEmpty()

@@ -59,6 +59,9 @@ class TripMonitorService : Service() {
         /** 动态（识屏/通知）确认到站后，再挂这么久做收尾展示 */
         private const val ARRIVED_TAIL_MS = 20 * 60_000L
 
+        /** 航班号特征：两位航司代码开头（CA1234 / MU5678） */
+        private val FLIGHT_NO = Regex("""^[A-Z]{2}[0-9]""")
+
         fun start(context: Context) {
             val intent = Intent(context, TripMonitorService::class.java)
             context.startForegroundService(intent)
@@ -102,7 +105,7 @@ class TripMonitorService : Service() {
                     } else {
                         idleTicks = 0
                     }
-                } catch (e: Exception) {
+                } catch (e: Throwable) {
                     Log.e(TAG, "扫描异常: ${e.message}")
                 }
                 delay(TICK_MS)
@@ -207,7 +210,7 @@ class TripMonitorService : Service() {
     }
 
     private fun isFlight(trip: Trip): Boolean =
-        Regex("""^[A-Z]{2}\d""").matches(trip.trainNo) || trip.kind == TripKind.FLIGHT
+        FLIGHT_NO.matches(trip.trainNo) || trip.kind == TripKind.FLIGHT
 
     /** 把一趟行程 + 融合状态，装成卡片快照 */
     private fun buildCard(trip: Trip, merged: TripStore.MergedTrip): LiveCard {

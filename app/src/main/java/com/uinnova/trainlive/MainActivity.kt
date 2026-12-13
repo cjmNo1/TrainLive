@@ -15,6 +15,7 @@ import android.text.SpannableStringBuilder
 import android.text.format.DateFormat
 import android.text.style.ForegroundColorSpan
 import android.text.style.RelativeSizeSpan
+import android.util.Log
 import android.view.accessibility.AccessibilityManager
 import android.widget.Button
 import android.widget.CompoundButton
@@ -109,7 +110,7 @@ class MainActivity : AppCompatActivity() {
             try {
                 startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM)
                     .setData(Uri.parse("package:$packageName")))
-            } catch (e: Exception) {
+            } catch (e: Throwable) {
                 startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM))
             }
         } else {
@@ -135,8 +136,22 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun actuallyStart() {
-        TripAlarmScheduler.rescheduleAll(this)
-        TripAlarmScheduler.startIfActive(this)
+        // 注意这里必须是 Throwable：正则编译失败会抛 ExceptionInInitializerError，
+        // 那是 Error 不是 Exception，1.7.2 就是在这里漏出去导致闪退的。
+        try {
+            TripAlarmScheduler.rescheduleAll(this)
+            TripAlarmScheduler.startIfActive(this)
+        } catch (t: Throwable) {
+            Log.e("MainActivity", "启动失败", t)
+            Toast.makeText(
+                this,
+                "启动时出错：${t.javaClass.simpleName}: ${t.message}",
+                Toast.LENGTH_LONG,
+            ).show()
+            statusText.text = "启动失败：${t.javaClass.simpleName}: ${t.message}"
+            tripText.text = t.stackTraceToString().take(1500)
+            return
+        }
         if (!TripAlarmScheduler.canScheduleExact(this)) {
             Toast.makeText(this, "请先授权精确闹钟，否则无法准时唤醒", Toast.LENGTH_LONG).show()
         } else {

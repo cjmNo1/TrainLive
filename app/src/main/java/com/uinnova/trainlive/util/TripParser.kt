@@ -15,13 +15,31 @@ object TripParser {
 
     private const val TAG = "TripParser"
 
+    /**
+     * 永不可能匹配的正则，正则编译失败时用它降级。
+     *
+     * 这是 1.7.2 闪退的教训：这些 Regex 是 object 的静态字段，只要有一条在当前
+     * ROM 的正则引擎上编译不过，整个类初始化就失败，抛 **ExceptionInInitializerError**
+     * —— 它是 Error 不是 Exception，外层按 Exception 兜不住，App 直接闪退。
+     * 现在所有模式统一走 [rx]，失败只让该条规则失效，绝不影响启动。
+     */
+    private val NEVER_MATCH = Regex("\u0000neverseen\u0000")
+
+    /** 编译正则并兜底，任何异常都不向外抛 */
+    private fun rx(pattern: String, vararg options: RegexOption): Regex = try {
+        Regex(pattern, if (options.isEmpty()) emptySet() else options.toSet())
+    } catch (t: Throwable) {
+        Log.e(TAG, "正则编译失败，已降级为不匹配：$pattern", t)
+        NEVER_MATCH
+    }
+
     // 车次号：G/D/C/Z/T/K/S + 1~4 位数字（火车）
-    private val TRAIN_NO_REGEX = Regex("""\b([GDCZTSK]\d{1,4})\b""", RegexOption.IGNORE_CASE)
+    private val TRAIN_NO_REGEX = rx("""\b([GDCZTSK][0-9]{1,4})\b""", RegexOption.IGNORE_CASE)
     // 航班号：2 位字母航司代码 + 2~4 位数字（CA1234 / MU5678 / CZ3101）
-    private val FLIGHT_NO_REGEX = Regex("""\b([A-Z]{2}\d{2,4})\b""", RegexOption.IGNORE_CASE)
+    private val FLIGHT_NO_REGEX = rx("""\b([A-Z]{2}[0-9]{2,4})\b""", RegexOption.IGNORE_CASE)
 
     // 站名/机场对：A → B / A-B / A至B / A飞往B / 北京首都→上海浦东
-    private val STATION_PAIR_REGEX = Regex(
+    private val STATION_PAIR_REGEX = rx(
         """([\u4e00-\u9fa5]{2,8})(?:站|机场|国际机场)?\s*(?:→|->|—|－|-|至|到|飞往|开往)\s*([\u4e00-\u9fa5]{2,8})(?:站|机场|国际机场)?"""
     )
 
@@ -29,44 +47,50 @@ object TripParser {
      * 带车厢的座位：08车12A号 / 02车厢05F / 加1车12A / 12车12A号
      * 分组：1=车厢号（可能带「加」），2=排号，3=座号字母
      */
-    private val CAR_SEAT_REGEX = Regex(
-        """(加?\d{1,2})\s*车(?:厢)?\s*(\d{1,3})\s*([A-Fa-f])\s*号?""",
+    private val CAR_SEAT_REGEX = rx(
+        """(加?[0-9]{1,2})\s*车(?:厢)?\s*([0-9]{1,3})\s*([A-Fa-f])\s*号?""",
         RegexOption.IGNORE_CASE,
     )
 
     /** 裸座位：12A座 / 12A号 / 05F号（必须带「座」或「号」，否则太容易误判） */
-    private val BARE_SEAT_REGEX = Regex(
-        """(?<![\dA-Za-z])(\d{1,3})\s*([A-Fa-f])\s*(?:座|号)""",
+    private val BARE_SEAT_REGEX = rx(
+        """(?:^|[^0-9A-Za-z])([0-9]{1,3})\s*([A-Fa-f])\s*(?:座|号)""",
         RegexOption.IGNORE_CASE,
     )
 
     /** 「座位：xxx」「座位号 xxx」标签后的内容 */
-    private val SEAT_LABEL_REGEX = Regex(
-        """座\s*位\s*(?:号|编码)?\s*[:：]?\s*([^\s,，;；、|]{2,12})""",
+    private val SEAT_LABEL_REGEX = rx(
+        """座\s*位\s*(?:号|编码)?\s*(?::|：)?\s*([^\s,，;；、|]{2,12})""",
     )
 
     /** 卧铺/铺位：08车12号下铺 / 5车12号中铺 */
-    private val BERTH_SEAT_REGEX = Regex(
-        """(加?\d{1,2})\s*车(?:厢)?\s*(\d{1,3})\s*号?\s*(上铺|中铺|下铺|上|中|下)""",
+    private val BERTH_SEAT_REGEX = rx(
+        """(加?[0-9]{1,2})\s*车(?:厢)?\s*([0-9]{1,3})\s*号?\s*(上铺|中铺|下铺|上|中|下)""",
     )
 
     // 检票口：检票口A12 / A12检票口 / 检票口: 12
-    private val GATE_REGEX = Regex(
-        """(?:检票口|登机口|登机门)[:：]?\s*([A-Za-z0-9]{1,4})|([A-Za-z0-9]{1,4})\s*(?:检票口|登机口)""",
+    private val GATE_REGEX = rx(
+        """(?:检票口|登机口|登机门)(?::|：)?\s*([A-Za-z0-9]{1,4})|([A-Za-z0-9]{1,4})\s*(?:检票口|登机口)""",
         RegexOption.IGNORE_CASE,
     )
 
     /**
      * 带标签的到达时刻。12306 写进日历的文案有几种：
      *   「到达时间：17:03」「到达：包头 17:03」「17:03 抵达包头」
-     * 标签和时间之间可能夹着站名，所以用 [^\d]{0,8} 放宽。
+     * 标签和时间之间可能夹着站名，所以用 [^0-9]{0,8} 放宽。
+     *
+     * 注意：不用 `[:：]`、`\d`、前后瞻这些写法 —— 见 [rx] 上面的说明，
+     * 某些 ROM 的正则引擎对字符类里的冒号 + 数字类会抛「Incorrect Unicode property」。
      */
-    private val ARRIVE_LABEL_REGEX = Regex(
-        """(?:到达|到站|抵达|落地|终到|到)\s*(?:时间)?\s*[:：]?[^\d]{0,8}?([01]?\d|2[0-3])[:：]([0-5]\d)""",
+    private val ARRIVE_LABEL_REGEX = rx(
+        """(?:到达|到站|抵达|落地|终到|到)\s*(?:时间)?\s*(?::|：)?[^0-9]{0,8}?([01]?[0-9]|2[0-3])(?::|：)([0-5][0-9])""",
     )
 
-    /** 任意 HH:mm，用于「描述里只写了 13:02 → 17:03」这种没有标签的格式 */
-    private val CLOCK_REGEX = Regex("""(?<![\d:])([01]?\d|2[0-3])[:：]([0-5]\d)(?![\d:])""")
+    /**
+     * 任意 HH:mm，用于「描述里只写了 13:02 → 17:03」这种没有标签的格式。
+     * 边界（前后不能紧挨数字/冒号）在代码里判断，不用前后瞻。
+     */
+    private val CLOCK_REGEX = rx("""([01]?[0-9]|2[0-3])(?::|：)([0-5][0-9])""")
 
     private const val DAY_MS = 24 * 60 * 60_000L
 
@@ -185,13 +209,32 @@ object TripParser {
         }
     }
 
-    /** 文本里任意晚于发车的 HH:mm，取最早的一个 */
+    /**
+     * 文本里任意晚于发车的 HH:mm，取最早的一个。
+     *
+     * 边界在这里手动判断：前后不能紧挨数字或冒号，否则会把
+     * 「12:30:45」「2026-12-13 13:02」里的片段、或「13:02 13:03」的后半段算错。
+     */
     private fun extractClockAfter(text: String, departAt: Long): Long =
         CLOCK_REGEX.findAll(text)
+            .filter { m -> isStandaloneClock(text, m.range.first, m.range.last) }
             .map { clockAt(departAt, it.groupValues[1].toInt(), it.groupValues[2].toInt()) }
             .map { resolveDay(departAt, it) }
             .filter { it > 0L }
             .minOrNull() ?: 0L
+
+    /** 这个匹配是不是一个独立的时刻（而不是更长串里的一截） */
+    private fun isStandaloneClock(text: String, start: Int, end: Int): Boolean {
+        if (start > 0) {
+            val c = text[start - 1]
+            if (c.isDigit() || c == ':' || c == '：') return false
+        }
+        if (end + 1 < text.length) {
+            val c = text[end + 1]
+            if (c.isDigit() || c == ':' || c == '：') return false
+        }
+        return true
+    }
 
     /** 两个时刻是否落在同一分钟（用于识别「文本里的时间就是那个 1 小时占位值」） */
     private fun sameMinute(a: Long, b: Long): Boolean =
@@ -254,7 +297,7 @@ object TripParser {
                 return "${v.groupValues[1]}${v.groupValues[2].uppercase()}"
             }
             // 「座位：12A」这种没有「座/号」后缀的
-            Regex("""^(\d{1,3})\s*([A-Fa-f])$""").find(value)?.let { v ->
+            rx("""^([0-9]{1,3})\s*([A-Fa-f])$""").find(value)?.let { v ->
                 return "${v.groupValues[1]}${v.groupValues[2].uppercase()}"
             }
             if (value.length in 2..10) return value

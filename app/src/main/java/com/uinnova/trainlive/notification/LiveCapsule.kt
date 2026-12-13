@@ -98,7 +98,7 @@ class LiveCapsule(private val context: Context) {
                 null as Bundle?,
             )
             call?.getBoolean("result", false) ?: false
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
             Log.w(TAG, "检测 Flyme 实况开关失败: ${e.message}")
             false
         }
@@ -260,7 +260,7 @@ class LiveCapsule(private val context: Context) {
 
         try {
             nm.notify(NOTIFICATION_ID, notification)
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
             Log.e(TAG, "发送 Flyme 实况失败: ${e.message}")
             showFallback(card)
         }

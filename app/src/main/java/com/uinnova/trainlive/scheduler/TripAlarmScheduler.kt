@@ -40,6 +40,15 @@ object TripAlarmScheduler {
      * 汇总所有行程：系统日历 + 识屏抓拍的行程，去重后重排闹钟。
      */
     fun rescheduleAll(context: Context) {
+        try {
+            rescheduleAllInner(context)
+        } catch (t: Throwable) {
+            // 开机广播 / 装新包广播里调到这里，任何异常都不能让进程崩掉
+            Log.e(TAG, "重排闹钟失败: ${t.javaClass.simpleName}: ${t.message}", t)
+        }
+    }
+
+    private fun rescheduleAllInner(context: Context) {
         val trips = collectTrips(context)
         cancelAll(context)
 
@@ -89,14 +98,18 @@ object TripAlarmScheduler {
 
     /** 立即检查一次：若当前有活跃行程就启动服务（供开机/日历变化调用） */
     fun startIfActive(context: Context) {
-        val trips = collectTrips(context)
-        val now = System.currentTimeMillis()
-        if (trips.any { trip ->
-                com.uinnova.trainlive.data.SceneSwitch.isEnabled(trip.kind, context) &&
-                    trip.isActive(now, trip.leadMinutes())
-            }) {
-            TripMonitorService.start(context)
-            Log.d(TAG, "检测到当前有活跃行程，启动服务")
+        try {
+            val trips = collectTrips(context)
+            val now = System.currentTimeMillis()
+            if (trips.any { trip ->
+                    com.uinnova.trainlive.data.SceneSwitch.isEnabled(trip.kind, context) &&
+                        trip.isActive(now, trip.leadMinutes())
+                }) {
+                TripMonitorService.start(context)
+                Log.d(TAG, "检测到当前有活跃行程，启动服务")
+            }
+        } catch (t: Throwable) {
+            Log.e(TAG, "startIfActive 失败: ${t.javaClass.simpleName}: ${t.message}", t)
         }
     }
 
@@ -132,7 +145,7 @@ object TripAlarmScheduler {
                 am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pi)
             }
             Log.d(TAG, "设置闹钟 $action id=$eventId @ $triggerAt")
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
             Log.e(TAG, "设置闹钟失败: ${e.message}")
         }
     }

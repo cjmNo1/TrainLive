@@ -47,7 +47,7 @@ object TripPrefs {
                     kind = if (p.size >= 8) TripKind.from(p[7]) else TripKind.TRAIN,
                     seat = if (p.size >= 9) p[8] else "",
                 )
-            } catch (e: Exception) {
+            } catch (e: Throwable) {
                 null
             }
         }
@@ -70,7 +70,7 @@ object TripPrefs {
                     rawTitle = p[8],
                     kind = if (p.size >= 10) TripKind.from(p[9]) else TripKind.TRAIN,
                 )
-            } catch (e: Exception) {
+            } catch (e: Throwable) {
                 null
             }
         }

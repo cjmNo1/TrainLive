@@ -62,7 +62,7 @@ class CalendarRepository(private val context: Context) {
         val events = mutableListOf<RawEvent>()
         val cursor = try {
             resolver.query(CalendarContract.Events.CONTENT_URI, PROJECTION, selection, args, sort)
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
             Log.w(TAG, "查询日历失败: ${e.message}")
             null
         } ?: return emptyList()
@@ -107,7 +107,7 @@ class CalendarRepository(private val context: Context) {
                     }
                 }
             }.orEmpty()
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
             ""
         }
     }
