@@ -152,16 +152,18 @@ class LiveCapsule(private val context: Context) {
         }
 
         // 展开后的大卡片：标题 / 副标题 / 倒计时
+        // 背景色在 XML 里写死深色，状态色只用于「左侧色条 + 倒计时文字」，
+        // 这样即使系统用自身容器（白底）渲染 heads-up，白字依然清晰可读。
         val big = RemoteViews(context.packageName, R.layout.live_card).apply {
             setTextViewText(R.id.live_title, title)
             setTextViewText(R.id.live_subtitle, subtitle)
             setTextViewText(R.id.live_countdown, countdown)
-            setInt(R.id.live_root, "setBackgroundColor", rgb)
+            setInt(R.id.live_accent, "setBackgroundColor", rgb)
         }
-        // 锁屏胶囊（小卡片）
+        // 锁屏胶囊 / heads-up 横幅（小卡片）
         val small = RemoteViews(context.packageName, R.layout.live_card_small).apply {
             setTextViewText(R.id.live_small_text, "$title · $countdown")
-            setInt(R.id.live_small_root, "setBackgroundColor", rgb)
+            setInt(R.id.live_accent_small, "setBackgroundColor", rgb)
         }
 
         val notification = Notification.Builder(context, CHANNEL_ID)
@@ -170,6 +172,8 @@ class LiveCapsule(private val context: Context) {
             .setContentText(countdown)
             .setOngoing(true)
             .setAutoCancel(false)
+            // 关键：同一个 id 刷新时不再重复弹横幅/震动，只首次提醒一次
+            .setOnlyAlertOnce(true)
             .addExtras(liveExtras)
             .setCustomContentView(big)
             .setCustomBigContentView(big)
@@ -192,6 +196,8 @@ class LiveCapsule(private val context: Context) {
             .setContentText(subtitle)
             .setOngoing(true)
             .setAutoCancel(false)
+            // 关键：降级通知同样只首次提醒，后续 10 秒刷新静默更新
+            .setOnlyAlertOnce(true)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
         nm.notify(NOTIFICATION_ID, builder.build())
