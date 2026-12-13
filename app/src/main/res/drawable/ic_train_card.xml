@@ -1,5 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 卡片用火车图标（线面结合的列车正面），颜色走 live_icon_tint 以跟随明暗模式 -->
+<!--
+  卡片用火车图标（线面结合的列车正面），颜色走 live_icon_tint 以跟随明暗模式。
+
+  曾试过侧视流线车头（尖鼻 + 车窗带 + 两个转向架）：真机上缩到进度条圆点里
+  只有 12dp，鼻尖的曲率撑不住，糊成一个向下勾的钝角，像一只鞋。还是正脸稳 ——
+  方头、两扇窗、两个车灯，从小图标到方形图标块都读得出是列车。
+-->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"

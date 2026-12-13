@@ -165,6 +165,9 @@ class LiveCapsule(private val context: Context) {
         }
     }
 
+    /** 卡片主色（品牌靛紫），与「运行中」状态同色，也是进度条的默认色 */
+    private val ACCENT = Color.parseColor("#FF6C5CE7")
+
     private fun showFlyme(card: LiveCard, silent: Boolean) {
         val rgb = Color.parseColor(card.statusColor)
 
@@ -182,8 +185,17 @@ class LiveCapsule(private val context: Context) {
         val pillColor = if (night) ColorUtils.blendARGB(rgb, Color.WHITE, 0.22f) else rgb
         // 胶囊内文字按底色亮度自动取黑/白，任何状态色都读得清
         val onPill = textOn(pillColor)
-        // 标题行左侧图标块：同色系深一档，压得住白图标
-        val tileColor = if (night) ColorUtils.blendARGB(rgb, Color.BLACK, 0.28f) else rgb
+
+        // 卡片自己的配色是**固定的**，不随状态跳。
+        //
+        // 一张卡可能在锁屏上待几小时，底色跟着状态一路从橙变紫再变绿，看着像
+        // 换了个应用；而且每次刷新都要重新认一遍「这张卡是什么色 = 现在什么状态」，
+        // 反而增加认知负担。所以卡片统一用品牌靛紫，和进度条同色（也就是「在路上」
+        // 那一档），只有两处小面积元素承担状态表达：
+        //   1. 状态胶囊的底色（下面 pillColor）
+        //   2. 胶囊里的文字颜色（textOn 按底色取深/浅）
+        // 状态栏实况胶囊同样走状态色，和卡片上这枚胶囊保持一致。
+        val tileColor = if (night) ColorUtils.blendARGB(ACCENT, Color.BLACK, 0.20f) else ACCENT
 
         // 场景图标：火车 / 飞机
         val iconRes = if (card.isFlight) R.drawable.ic_flight_card else R.drawable.ic_train_card
@@ -244,15 +256,14 @@ class LiveCapsule(private val context: Context) {
             // 早先「上车后把到达放大、发车缩小」会让左右两侧变成两种版式，
             // 一眼看过去像没对齐；现在两侧同字号，只有粗细不同。
 
-            // 行程轨道：整宽细条，状态色按 progress 填充
-            setImageViewBitmap(
-                R.id.live_track,
-                renderTrack(
-                    pillColor,
-                    card.progress,
-                    if (card.progress >= 100) R.drawable.ic_check_card else iconRes,
-                ),
-            )
+            // 行程轨道：轨道和圆点分两层。
+            // 合成一张位图时，只要 ImageView 的实际尺寸和位图比例不一致，
+            // fitXY 就会把圆点拉成椭圆（卡片可用高度比预期矮，纵向被压 30%）。
+            // 拆开后轨道随便拉伸，圆点用 centerInside 等比缩放，怎么压都是正圆。
+            val dotIcon = if (card.progress >= 100) R.drawable.ic_check_card else iconRes
+            setImageViewBitmap(R.id.live_track, renderRail(tileColor, card.progress))
+            setImageViewBitmap(R.id.live_dot, renderDot(tileColor, dotIcon))
+            setFloat(R.id.live_dot, "setTranslationX", dotOffset(card.progress))
         }
 
         // 折叠态：单行，同样带场景图标
@@ -593,75 +604,102 @@ class LiveCapsule(private val context: Context) {
     }
 
     /**
-     * 行程进度条：整宽 8dp 圆角轨 + 进度色渐变 + **跑在轨道上的车/机图标**。
+     * 行程轨道：整宽 8dp 圆角轨 + 状态色渐变进度。
      *
-     * 旧版是 5dp 纯色条，看起来像一根扁担；现在多了一个 20dp 的白色圆点，
-     * 里面嵌当前场景的图标（高铁 / 飞机），到站后换成对勾 —— 一眼能看出
-     * 「我在路上」而不仅仅是「走了 62%」。
-     *
-     * 位图宽度按「屏幕宽 − 卡片左右内缩」算，尽量与 RemoteViews 实际宽度
-     * 1:1，避免 fitXY 把圆点拉成椭圆；留几 dp 误差也看不出来。
+     * 只画轨道，不画圆点 —— 圆点在另一层（见 [renderDot]）。这条位图会被
+     * fitXY 横向拉伸，所以宽度取值不用太精确，像素级误差看不出。
      */
-    private fun renderTrack(accent: Int, progress: Int, iconRes: Int): Bitmap {
+    private fun renderRail(accent: Int, progress: Int): Bitmap {
         val dm = context.resources.displayMetrics
         val d = dm.density
-        // 卡片左右各内缩：live_card 自身 14dp + Flyme 容器约 16dp。
-        // 这里只是为了让位图宽度接近实际显示宽度，误差几 dp 看不出来。
-        val inset = ((14 + 16) * d).toInt()
-        val w = (dm.widthPixels - inset * 2).coerceAtLeast(480)
-        val marker = (20 * d).toInt().coerceAtLeast(36)
+        val w = (dm.widthPixels - (132 * d).toInt()).coerceAtLeast(480)
         val barH = (8 * d).toInt().coerceAtLeast(10)
-        val h = marker
-        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val bmp = Bitmap.createBitmap(w, barH, Bitmap.Config.ARGB_8888)
         bmp.setDensity(dm.densityDpi)
         val c = Canvas(bmp)
-
-        val cy = h / 2f
         val r = barH / 2f
+
+        c.drawRoundRect(
+            RectF(0f, 0f, w.toFloat(), barH.toFloat()), r, r,
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = ContextCompat.getColor(context, R.color.track_bg)
+            },
+        )
+
         val p = progress.coerceIn(0, 100) / 100f
-
-        // 1. 轨道底色
-        val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = ContextCompat.getColor(context, R.color.track_bg)
-        }
-        c.drawRoundRect(RectF(0f, cy - r, w.toFloat(), cy + r), r, r, bgPaint)
-
-        // 2. 已行进段：状态色 → 提亮 35% 的横向渐变，末端过渡更像「光在走」
         if (p > 0f) {
             val fw = (w * p).coerceAtLeast(barH.toFloat())
-            val fgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                shader = LinearGradient(
-                    0f, 0f, fw, 0f,
-                    accent,
-                    ColorUtils.blendARGB(accent, Color.WHITE, 0.38f),
-                    Shader.TileMode.CLAMP,
-                )
-            }
-            c.drawRoundRect(RectF(0f, cy - r, fw, cy + r), r, r, fgPaint)
+            c.drawRoundRect(
+                RectF(0f, 0f, fw, barH.toFloat()), r, r,
+                Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    shader = LinearGradient(
+                        0f, 0f, fw, 0f,
+                        accent,
+                        ColorUtils.blendARGB(accent, Color.WHITE, 0.38f),
+                        Shader.TileMode.CLAMP,
+                    )
+                },
+            )
         }
+        return bmp
+    }
 
-        // 3. 行进标记：白底圆点 + 状态色图标（到站后由调用方换算成对勾）
-        val radius = marker / 2f
-        val cx = (w * p).coerceIn(radius, w - radius)
-        val shadow = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = ColorUtils.setAlphaComponent(Color.BLACK, 46)
-            setShadowLayer(4 * d, 0f, 1.5f * d, ColorUtils.setAlphaComponent(Color.BLACK, 60))
-        }
-        c.drawCircle(cx, cy, radius, shadow)
-        val disc = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
-        c.drawCircle(cx, cy, radius - 1 * d, disc)
+    /**
+     * 进度上的圆点：白底圆盘 + 状态色图标，到站换成对勾。
+     *
+     * 位图是正方形、四周留 1dp 透明，ImageView 用 centerInside 缩放，
+     * 因此无论容器怎么压，它都是一个正圆而不是椭圆。
+     */
+    private fun renderDot(accent: Int, iconRes: Int): Bitmap {
+        val dm = context.resources.displayMetrics
+        val d = dm.density
+        val size = (18 * d).toInt().coerceAtLeast(36)
+        val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        bmp.setDensity(dm.densityDpi)
+        val c = Canvas(bmp)
+        val cx = size / 2f
+        val radius = (16 * d) / 2f
 
-        val inner = marker * 0.62f
-        val icon = ContextCompat.getDrawable(context, iconRes)
-        if (icon != null) {
+        // 落地阴影：给圆盘一点厚度，不然贴在轨道上像贴纸
+        c.drawCircle(
+            cx, cx, radius,
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = ColorUtils.setAlphaComponent(Color.BLACK, 46)
+                setShadowLayer(3 * d, 0f, 1.2f * d, ColorUtils.setAlphaComponent(Color.BLACK, 55))
+            },
+        )
+        c.drawCircle(
+            cx, cx, radius - 1 * d,
+            Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE },
+        )
+
+        val inner = radius * 2 * 0.62f
+        ContextCompat.getDrawable(context, iconRes)?.let { icon ->
             icon.setTint(accent)
             icon.setBounds(0, 0, inner.toInt(), inner.toInt())
             c.save()
-            c.translate(cx - inner / 2f, cy - inner / 2f)
+            c.translate(cx - inner / 2f, cx - inner / 2f)
             icon.draw(c)
             c.restore()
         }
         return bmp
+    }
+
+    /**
+     * 圆点要往右平移多少像素。
+     *
+     * 圆点单独成层后，位置得自己算：轨道可用宽减去圆点直径，再乘进度。
+     * 这里用屏幕宽减左右内缩估轨道宽度，误差只影响圆点停在哪儿，不影响形状 ——
+     * 位置差几 dp 人眼看不出来，形状被压扁才会被一眼发现。
+     */
+    private fun dotOffset(progress: Int): Float {
+        val dm = context.resources.displayMetrics
+        val d = dm.density
+        // 132dp = 左右各 66dp：实测通知栏卡片里轨道的实际宽度是 805px（400dp 屏），
+        // 之前按 39dp 估会让圆点停在偏右 20px 的位置。
+        val trackW = (dm.widthPixels - (132 * d).toInt()).coerceAtLeast(480)
+        val dotW = (18 * d).toInt()
+        return ((trackW - dotW) * (progress.coerceIn(0, 100) / 100f)).coerceAtLeast(0f)
     }
 
     /**
