@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 主按钮：与实况卡片同色系的深墨底，克制不刺眼 -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <solid android:color="#FF16181C" />
+    <corners android:radius="16dp" />
+</shape>

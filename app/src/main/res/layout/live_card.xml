@@ -1,44 +1,117 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 展开卡片：深色圆角、层级清晰（车次区间 / 座位·检票口 / 状态时间） -->
+<!--
+  展开卡片（AIOS 2 风格）
+  ┌────────────────────────────────┐
+  │ ● 正在检票 · 尽快进站     13:02 │  ← 状态 + 发车时刻
+  │ G2483                          │  ← 车次，大字
+  │ 北京南 → 上海虹桥               │  ← 区间
+  │ ────────────────────────────   │
+  │ 08车12A号              检票口 3 │  ← 座位 / 检票口
+  └────────────────────────────────┘
+-->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/live_root"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:orientation="vertical"
     android:background="@drawable/bg_live_card"
-    android:paddingStart="18dp"
-    android:paddingEnd="18dp"
-    android:paddingTop="14dp"
-    android:paddingBottom="14dp">
+    android:orientation="vertical"
+    android:paddingStart="20dp"
+    android:paddingTop="18dp"
+    android:paddingEnd="20dp"
+    android:paddingBottom="16dp">
 
-    <TextView
-        android:id="@+id/live_title"
+    <!-- 第一行：状态圆点 + 状态标签 + 发车时刻 -->
+    <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <ImageView
+            android:id="@+id/live_dot"
+            android:layout_width="8dp"
+            android:layout_height="8dp"
+            android:contentDescription="@null" />
+
+        <TextView
+            android:id="@+id/live_status"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:ellipsize="end"
+            android:letterSpacing="0.03"
+            android:maxLines="1"
+            android:textColor="#FFB9BEC6"
+            android:textSize="12sp" />
+
+        <TextView
+            android:layout_width="0dp"
+            android:layout_height="1dp"
+            android:layout_weight="1" />
+
+        <TextView
+            android:id="@+id/live_time"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:maxLines="1"
+            android:textColor="#FF8E939B"
+            android:textSize="13sp" />
+    </LinearLayout>
+
+    <!-- 车次 -->
+    <TextView
+        android:id="@+id/live_train"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:ellipsize="end"
+        android:letterSpacing="0.01"
+        android:maxLines="1"
         android:textColor="#FFFFFFFF"
-        android:textSize="18sp"
-        android:textStyle="bold"
-        android:maxLines="1"
-        android:ellipsize="end" />
+        android:textSize="26sp"
+        android:textStyle="bold" />
 
+    <!-- 区间 -->
     <TextView
-        android:id="@+id/live_subtitle"
+        android:id="@+id/live_route"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="5dp"
-        android:textColor="#FFB0B4BA"
-        android:textSize="13sp"
+        android:layout_marginTop="3dp"
+        android:ellipsize="end"
         android:maxLines="1"
-        android:ellipsize="end" />
+        android:textColor="#FF9AA0A8"
+        android:textSize="14sp" />
 
+    <!-- 极细分隔线，制造层次而非框线 -->
     <TextView
-        android:id="@+id/live_countdown"
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:layout_marginTop="16dp"
+        android:background="#1AFFFFFF" />
+
+    <!-- 座位 / 检票口 -->
+    <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="10dp"
-        android:textColor="#FFFFFFFF"
-        android:textSize="22sp"
-        android:textStyle="bold"
-        android:maxLines="1"
-        android:ellipsize="end" />
+        android:layout_marginTop="12dp"
+        android:orientation="horizontal">
+
+        <TextView
+            android:id="@+id/live_seat"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:textColor="#FFE8EAED"
+            android:textSize="13sp" />
+
+        <TextView
+            android:id="@+id/live_gate"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:maxLines="1"
+            android:textColor="#FFE8EAED"
+            android:textSize="13sp" />
+    </LinearLayout>
 </LinearLayout>

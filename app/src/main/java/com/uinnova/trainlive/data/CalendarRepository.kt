@@ -3,19 +3,33 @@ package com.uinnova.trainlive.data
 import android.content.ContentResolver
 import android.content.Context
 import android.provider.CalendarContract
+import android.util.Log
 import com.uinnova.trainlive.util.TripParser
 
 /**
- * 从系统日历读取 12306 行程。
+ * 从系统日历读取 12306 / 智行行程。
  *
- * 12306「出行服务 → 添加到日历」会把车次、时间、检票口等写入系统日历，
- * 我们只读查询，不修改、不依赖 12306 私有接口。
+ * 「添加到日历」会把车次、时间、检票口等写入系统日历（部分渠道还会把座位号
+ * 写进扩展属性 ExtendedProperties），我们只读查询，不修改、不依赖私有接口。
  */
 class CalendarRepository(private val context: Context) {
 
     private val resolver: ContentResolver = context.contentResolver
 
+    /** 日历原始事件（未解析），用于诊断「日历里到底写了什么」 */
+    data class RawEvent(
+        val id: Long,
+        val title: String,
+        val description: String,
+        val location: String,
+        val extra: String,
+        val begin: Long,
+        val end: Long,
+    )
+
     companion object {
+        private const val TAG = "CalendarRepository"
+
         private val PROJECTION = arrayOf(
             CalendarContract.Events._ID,
             CalendarContract.Events.TITLE,
@@ -37,43 +51,83 @@ class CalendarRepository(private val context: Context) {
         private const val DAY = 24 * 60 * 60 * 1000L
     }
 
-    /**
-     * 查询所有可识别的行程，按发车时间升序。
-     * 需要 READ_CALENDAR 权限（调用方负责申请）。
-     */
-    fun loadUpcomingTrips(): List<Trip> {
+    /** 读取窗口内的原始日历事件（不做车次识别），供诊断与解析复用 */
+    fun loadRawEvents(): List<RawEvent> {
         val now = System.currentTimeMillis()
         val selection =
             "(${CalendarContract.Events.DTSTART} >= ? AND ${CalendarContract.Events.DTSTART} <= ?)"
         val args = arrayOf((now - DAY).toString(), (now + 3 * DAY).toString())
         val sort = "${CalendarContract.Events.DTSTART} ASC"
 
-        val trips = mutableListOf<Trip>()
-        val cursor = resolver.query(
-            CalendarContract.Events.CONTENT_URI,
-            PROJECTION,
-            selection,
-            args,
-            sort,
-        ) ?: return emptyList()
+        val events = mutableListOf<RawEvent>()
+        val cursor = try {
+            resolver.query(CalendarContract.Events.CONTENT_URI, PROJECTION, selection, args, sort)
+        } catch (e: Exception) {
+            Log.w(TAG, "查询日历失败: ${e.message}")
+            null
+        } ?: return emptyList()
 
         cursor.use { c ->
             while (c.moveToNext()) {
                 // 全天事件（生日、节假日）不可能是车次，跳过
                 if (c.getInt(IDX_ALL_DAY) == 1) continue
-                val trip = TripParser.parse(
-                    eventId = c.getLong(IDX_ID),
-                    title = c.getString(IDX_TITLE),
-                    description = c.getString(IDX_DESC),
-                    location = c.getString(IDX_LOCATION),
-                    begin = c.getLong(IDX_BEGIN),
-                    end = c.getLong(IDX_END),
+                val id = c.getLong(IDX_ID)
+                events.add(
+                    RawEvent(
+                        id = id,
+                        title = c.getString(IDX_TITLE).orEmpty(),
+                        description = c.getString(IDX_DESC).orEmpty(),
+                        location = c.getString(IDX_LOCATION).orEmpty(),
+                        extra = loadExtendedText(id),
+                        begin = c.getLong(IDX_BEGIN),
+                        end = c.getLong(IDX_END),
+                    ),
                 )
-                if (trip != null) trips.add(trip)
             }
         }
-        return trips
+        return events
     }
+
+    /** 读取事件扩展属性（有些订票渠道把「座位号」放在这里） */
+    private fun loadExtendedText(eventId: Long): String {
+        return try {
+            resolver.query(
+                CalendarContract.ExtendedProperties.CONTENT_URI,
+                arrayOf(CalendarContract.ExtendedProperties.VALUE),
+                "${CalendarContract.ExtendedProperties.EVENT_ID} = ?",
+                arrayOf(eventId.toString()),
+                null,
+            )?.use { c ->
+                buildString {
+                    while (c.moveToNext()) {
+                        c.getString(0)?.takeIf { it.isNotBlank() }?.let {
+                            if (isNotEmpty()) append(' ')
+                            append(it)
+                        }
+                    }
+                }
+            }.orEmpty()
+        } catch (e: Exception) {
+            ""
+        }
+    }
+
+    /**
+     * 查询所有可识别的行程，按发车时间升序。
+     * 需要 READ_CALENDAR 权限（调用方负责申请）。
+     */
+    fun loadUpcomingTrips(): List<Trip> =
+        loadRawEvents().mapNotNull { e ->
+            TripParser.parse(
+                eventId = e.id,
+                title = e.title,
+                description = e.description,
+                location = e.location,
+                begin = e.begin,
+                end = e.end,
+                extra = e.extra,
+            )
+        }
 
     /** 找到当前应该展示胶囊的那趟行程（发车前 2h ~ 到达后 30min） */
     fun findActiveTrip(now: Long = System.currentTimeMillis()): Trip? =

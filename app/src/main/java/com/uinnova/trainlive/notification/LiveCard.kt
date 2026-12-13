@@ -1,0 +1,46 @@
+package com.uinnova.trainlive.notification
+
+/**
+ * 实况卡片的一次「关键节点快照」。
+ *
+ * 与 [com.uinnova.trainlive.data.Trip] 解耦：Trip 是数据，LiveCard 是「这一刻要画什么」。
+ * LiveCapsule 只负责按这个结构渲染，不再关心状态机。
+ *
+ * 所有字段都是「关键节点才变」的静态值（不含逐秒倒计时），
+ * 因此 [signature] 可直接用作通知去重依据，天然避免周期性弹窗。
+ */
+data class LiveCard(
+    /** 车次 / 航班号，如 G2483 */
+    val trainNo: String = "",
+    /** 区间，如「北京南 → 上海虹桥」 */
+    val route: String = "",
+    /** 座位号，如「08车12A号」；为空表示未抓到 */
+    val seat: String = "",
+    /** 检票口 / 登机口编号，如「3」 */
+    val gate: String = "",
+    /** 检票口 / 登机口 的称谓 */
+    val gateLabel: String = "检票口",
+    /** 状态短标签，如「正在检票 · 尽快进站」 */
+    val statusLabel: String = "",
+    /** 发车 / 起飞时刻，如「13:02」 */
+    val timeText: String = "",
+    /** 状态色（ARGB 字符串），驱动圆点与胶囊底色 */
+    val statusColor: String = "#FF6D00",
+) {
+    /** 内容签名：用于「只在关键节点 notify」的去重 */
+    fun signature(): String =
+        "$trainNo|$route|$seat|$gate|$statusLabel|$timeText|$statusColor"
+
+    /** 折叠态单行文案：G2483 北京南→上海虹桥 · 13:02 */
+    fun singleLine(): String = buildString {
+        if (trainNo.isNotBlank()) append(trainNo)
+        if (route.isNotBlank()) {
+            if (isNotEmpty()) append("  ")
+            append(route)
+        }
+        if (timeText.isNotBlank()) {
+            if (isNotEmpty()) append(" · ")
+            append(timeText)
+        }
+    }
+}

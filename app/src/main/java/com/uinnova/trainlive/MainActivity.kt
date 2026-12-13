@@ -5,10 +5,16 @@ import android.accessibilityservice.AccessibilityServiceInfo
 import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.text.Spannable
+import android.text.SpannableStringBuilder
+import android.text.format.DateFormat
+import android.text.style.ForegroundColorSpan
+import android.text.style.RelativeSizeSpan
 import android.view.accessibility.AccessibilityManager
 import android.widget.Button
 import android.widget.CompoundButton
@@ -22,11 +28,13 @@ import com.uinnova.trainlive.capture.ScreenReaderService
 import com.uinnova.trainlive.capture.TripNotificationListener
 import com.uinnova.trainlive.data.CalendarRepository
 import com.uinnova.trainlive.data.SceneSwitch
+import com.uinnova.trainlive.data.Trip
 import com.uinnova.trainlive.data.TripKind
 import com.uinnova.trainlive.data.TripPrefs
 import com.uinnova.trainlive.data.TripStore
 import com.uinnova.trainlive.notification.LiveCapsule
 import com.uinnova.trainlive.scheduler.TripAlarmScheduler
+import com.uinnova.trainlive.util.TripParser
 
 class MainActivity : AppCompatActivity() {
 
@@ -130,9 +138,9 @@ class MainActivity : AppCompatActivity() {
         TripAlarmScheduler.rescheduleAll(this)
         TripAlarmScheduler.startIfActive(this)
         if (!TripAlarmScheduler.canScheduleExact(this)) {
-            Toast.makeText(this, "⚠️ 请先授权精确闹钟，否则无法准时唤醒", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "请先授权精确闹钟，否则无法准时唤醒", Toast.LENGTH_LONG).show()
         } else {
-            Toast.makeText(this, "闹钟已设置，发车前 2 小时自动显示实况胶囊", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "已设置，发车前 2 小时自动显示实况", Toast.LENGTH_LONG).show()
         }
         refreshStatus()
     }
@@ -177,54 +185,119 @@ class MainActivity : AppCompatActivity() {
         val nextAlarm = TripPrefs.getNextAlarmAt(this)
 
         statusText.text = buildString {
-            append("① 精确闹钟: ").append(if (alarmOk) "✅ 已授权" else "❌ 未授权（点下方按钮）").append("\n")
-            append("② 日历权限: ").append(if (hasCalendar) "✅" else "❌ 未授权").append("\n")
-            append("③ Flyme 实况: ").append(if (flymeOk) "✅ 可用" else "⚠️ 降级为普通通知").append("\n")
-            append("④ 无障碍读屏: ").append(if (a11yOk) "✅ 已开启" else "⚠️ 未开启").append("\n")
-            append("⑤ 通知监听: ").append(if (notifOk) "✅ 已开启" else "⚠️ 未开启").append("\n")
+            append("精确闹钟　").append(if (alarmOk) "已授权" else "未授权").append("\n")
+            append("日历权限　").append(if (hasCalendar) "已授权" else "未授权").append("\n")
+            append("Flyme 实况　").append(if (flymeOk) "可用" else "降级为普通通知").append("\n")
+            append("无障碍读屏　").append(if (a11yOk) "已开启" else "未开启").append("\n")
+            append("通知监听　").append(if (notifOk) "已开启" else "未开启").append("\n")
             val onKinds = SceneSwitch.all(this@MainActivity).filter { it.value }.keys.map { it.label }
-            append("已开启场景: ").append(onKinds.joinToString("/").ifBlank { "无（全关）" }).append("\n")
-            if (nextAlarm > 0) {
-                append("下次闹钟: ")
-                    .append(android.text.format.DateFormat.format("MM-dd HH:mm", nextAlarm))
-            } else {
-                append("下次闹钟: 未设置（点「启用行程提醒」）")
-            }
+            append("提醒场景　").append(onKinds.joinToString(" / ").ifBlank { "全部关闭" }).append("\n")
+            append("下次闹钟　").append(
+                if (nextAlarm > 0) DateFormat.format("MM-dd HH:mm", nextAlarm) else "未设置",
+            )
         }
-        exactAlarmButton.text = if (alarmOk) "✓ 精确闹钟已授权" else "授权精确闹钟（Android 12+ 必须）"
-        a11yButton.text = if (a11yOk) "✓ 读屏已开启（点此进入设置）" else "开启识屏 · 无障碍读屏授权"
-        notifListenerButton.text = if (notifOk) "✓ 通知监听已开启" else "开启动态 · 通知使用权授权"
+
+        exactAlarmButton.text = if (alarmOk) "✓ 精确闹钟已授权" else "授权精确闹钟"
+        a11yButton.text = if (a11yOk) "✓ 读屏已开启" else "开启识屏 · 无障碍读屏"
+        notifListenerButton.text = if (notifOk) "✓ 通知监听已开启" else "开启动态 · 通知使用权"
 
         if (hasCalendar) {
-            val trips = CalendarRepository(this).loadUpcomingTrips().toMutableList()
-            val seen = trips.map { it.trainNo to it.departAt }.toSet()
-            trips.addAll(TripPrefs.loadCapturedTrips(this).filter { (it.trainNo to it.departAt) !in seen })
-            // 只展示已开启场景的行程
-            val enabledTrips = trips.filter { SceneSwitch.isEnabled(it.kind, this) }
-            tripText.text = if (enabledTrips.isEmpty()) {
-                "未识别到行程。\n火车/机票：智行/航旅纵横「添加到日历」，或打开订单页自动抓拍"
-            } else {
-                buildString {
-                    append("识别到 ${enabledTrips.size} 个行程：\n\n")
-                    enabledTrips.sortedBy { it.departAt }.take(5).forEach { t ->
-                        val merged = TripStore.merge(t)
-                        val isFlight = t.kind == TripKind.FLIGHT
-                        append("• [${t.kind.label}] ${t.trainNo}")
-                        if (t.fromStation.isNotBlank()) append(" ${t.fromStation}${if (t.toStation.isNotBlank()) "→${t.toStation}" else ""}")
-                        append("\n  状态 ${merged.status.label}")
-                        append("\n  ${if (isFlight) "起飞" else "发车"} ${android.text.format.DateFormat.format("MM-dd HH:mm", t.departAt)}")
-                        if (merged.seat.isNotBlank()) append("\n  座位 ${merged.seat}")
-                        if (merged.gate.isNotBlank()) {
-                            append("\n  ${if (isFlight) "登机口" else "检票口"} ${merged.gate}")
-                        }
-                        if (merged.fromSource != "calendar") append("\n  ↳ 动态来源: ${merged.fromSource}")
-                        append("\n")
-                    }
-                }
-            }
+            renderTrips()
         } else {
             tripText.text = "授权日历权限后，这里会显示识别到的行程。"
         }
+    }
+
+    /**
+     * 行程列表。
+     * 额外显示「日历原文」，方便确认座位号究竟有没有写进日历
+     * （很多渠道只写了车次和时刻，座位号要从订单页识屏补全）。
+     */
+    private fun renderTrips() {
+        val repo = CalendarRepository(this)
+        val raws = repo.loadRawEvents()
+        val rawById = raws.associateBy { it.id }
+        val parsed = raws.mapNotNull { e ->
+            TripParser.parse(
+                eventId = e.id,
+                title = e.title,
+                description = e.description,
+                location = e.location,
+                begin = e.begin,
+                end = e.end,
+                extra = e.extra,
+            )
+        }
+        val seen = parsed.map { it.trainNo to it.departAt }.toSet()
+        val captured = TripPrefs.loadCapturedTrips(this)
+            .filter { (it.trainNo to it.departAt) !in seen }
+        val all = (parsed + captured).filter { SceneSwitch.isEnabled(it.kind, this) }
+
+        if (all.isEmpty()) {
+            tripText.text = "未识别到行程。\n用智行 / 12306 / 航旅纵横「添加到日历」，或打开订单页自动抓拍。"
+            return
+        }
+
+        val sb = SpannableStringBuilder()
+        sb.append("共 ${all.size} 个行程\n")
+        all.sortedBy { it.departAt }.take(5).forEachIndexed { index, t ->
+            if (index > 0) sb.append("\n")
+            appendTrip(sb, t, rawById[t.eventId])
+        }
+        tripText.text = sb
+    }
+
+    private fun appendTrip(sb: SpannableStringBuilder, t: Trip, raw: CalendarRepository.RawEvent?) {
+        val merged = TripStore.merge(t)
+        val flight = t.kind == TripKind.FLIGHT
+        val timeLabel = if (flight) "起飞" else "发车"
+
+        sb.append(t.trainNo)
+        if (t.fromStation.isNotBlank() && t.toStation.isNotBlank()) {
+            sb.append("　").append(t.fromStation).append(" → ").append(t.toStation)
+        }
+        sb.append("\n")
+        sb.append("$timeLabel ")
+            .append(DateFormat.format("MM-dd HH:mm", t.departAt))
+            .append("　").append(merged.status.label)
+
+        sb.append("\n座位 ")
+        if (merged.seat.isNotBlank()) {
+            sb.append(merged.seat)
+        } else {
+            val start = sb.length
+            sb.append("未识别")
+            sb.setSpan(
+                ForegroundColorSpan(Color.parseColor("#FFB0B4BA")),
+                start, sb.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE,
+            )
+        }
+        if (merged.gate.isNotBlank()) {
+            sb.append("　").append(if (flight) "登机口 " else "检票口 ").append(merged.gate)
+        }
+
+        // 原文：灰色小字，方便核对日历里到底写了什么
+        val rawText = buildString {
+            raw?.let {
+                append(it.title)
+                if (it.description.isNotBlank()) append("　").append(it.description)
+                if (it.extra.isNotBlank()) append("　").append(it.extra)
+            } ?: append(t.rawTitle)
+        }.trim()
+        if (rawText.isNotBlank()) {
+            sb.append("\n")
+            val start = sb.length
+            sb.append("原文 ").append(rawText.take(90))
+            sb.setSpan(
+                ForegroundColorSpan(Color.parseColor("#FFA8ADB5")),
+                start, sb.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE,
+            )
+            sb.setSpan(
+                RelativeSizeSpan(0.9f),
+                start, sb.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE,
+            )
+        }
+        sb.append("\n")
     }
 
     companion object {

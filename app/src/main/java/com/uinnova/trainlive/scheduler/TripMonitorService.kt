@@ -9,6 +9,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.IBinder
 import android.os.PowerManager
+import android.text.format.DateFormat
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.content.getSystemService
@@ -20,6 +21,7 @@ import com.uinnova.trainlive.data.TripKind
 import com.uinnova.trainlive.data.TripPrefs
 import com.uinnova.trainlive.data.TripStatus
 import com.uinnova.trainlive.data.TripStore
+import com.uinnova.trainlive.notification.LiveCard
 import com.uinnova.trainlive.notification.LiveCapsule
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -115,19 +117,15 @@ class TripMonitorService : Service() {
         }
 
         val merged = TripStore.merge(trip)
-        val title = buildTitle(trip)
-        val subtitle = buildSubtitle(trip, merged.seat, merged.gate, merged.note, merged.delayMinutes)
-        val countdown = buildCountdown(trip, merged.status)
+        val card = buildCard(trip, merged)
 
         // 到站/落地/停运：胶囊消失
-        capsule.show(
-            title = title,
-            subtitle = subtitle,
-            countdown = countdown,
-            statusColor = merged.status.color,
-            arrived = merged.status.isFinished,
+        capsule.show(card, merged.status.isFinished)
+        Log.d(
+            TAG,
+            "刷新胶囊: ${card.trainNo} [${card.statusLabel}] seat=${card.seat} gate=${card.gate} " +
+                "time=${card.timeText} src=${merged.fromSource}",
         )
-        Log.d(TAG, "刷新胶囊: $title [$subtitle][$countdown] src=${merged.fromSource}")
         return true
     }
 
@@ -136,79 +134,69 @@ class TripMonitorService : Service() {
         val now = System.currentTimeMillis()
         val candidates = mutableListOf<Trip>()
         repo.findActiveTrip(now)?.let { candidates.add(it) }
-        candidates.addAll(com.uinnova.trainlive.data.TripPrefs.loadCapturedTrips(this))
+        candidates.addAll(TripPrefs.loadCapturedTrips(this))
         return candidates
             .filter { SceneSwitch.isEnabled(it.kind, this) }
             .firstOrNull { it.isActive(now) }
     }
 
-    /** 第一行：车次 + 区间（简约，去掉多余空格） */
-    private fun buildTitle(trip: Trip): String =
-        if (trip.fromStation.isNotBlank() && trip.toStation.isNotBlank()) {
-            "${trip.trainNo} ${trip.fromStation}→${trip.toStation}"
+    private fun isFlight(trip: Trip): Boolean =
+        Regex("""^[A-Z]{2}\d""").matches(trip.trainNo) || trip.kind == TripKind.FLIGHT
+
+    /** 把一趟行程 + 融合状态，装成卡片快照 */
+    private fun buildCard(trip: Trip, merged: TripStore.MergedTrip): LiveCard {
+        val flight = isFlight(trip)
+        val route = if (trip.fromStation.isNotBlank() && trip.toStation.isNotBlank()) {
+            "${trip.fromStation} → ${trip.toStation}"
         } else {
-            "${trip.trainNo} 行程"
+            ""
         }
+        return LiveCard(
+            trainNo = trip.trainNo,
+            route = route,
+            seat = merged.seat.ifBlank { trip.seat },
+            gate = merged.gate.ifBlank { trip.gate },
+            gateLabel = if (flight) "登机口" else "检票口",
+            statusLabel = statusLabel(trip, merged.status, merged.delayMinutes, merged.note),
+            timeText = hhmm(trip.departAt),
+            statusColor = merged.status.color,
+        )
+    }
+
+    /** 状态短标签：只在关键节点变化，驱动卡片颜色与文案 */
+    private fun statusLabel(
+        trip: Trip,
+        status: TripStatus,
+        delayMinutes: Int,
+        note: String,
+    ): String {
+        val flight = isFlight(trip)
+        val base = when (status) {
+            TripStatus.CHECKING -> "正在检票 · 尽快进站"
+            TripStatus.BOARDING -> "正在登机 · 前往登机口"
+            TripStatus.CHECKIN -> "值机中 · 请提前办理"
+            TripStatus.SECURITY -> "已过安检 · 前往登机口"
+            TripStatus.DEPARTED -> "已发车 · 途中"
+            TripStatus.TAKEOFF -> "已起飞 · 途中"
+            TripStatus.ARRIVED -> if (flight) "已到达" else "已到站"
+            TripStatus.LANDED -> "已落地"
+            TripStatus.BAGGAGE -> "行李转盘提取"
+            TripStatus.CANCELLED -> if (flight) "航班已取消" else "列车已停运"
+            TripStatus.DELAYED -> if (delayMinutes > 0) "晚点约${delayMinutes}分" else "行程延误"
+            TripStatus.WAITING -> if (flight) "候机中" else "候车中"
+            TripStatus.UPCOMING -> if (flight) "待起飞" else "待发车"
+        }
+        // 附加信息（如「预计14:30发车」）不重复时拼接
+        return if (note.isNotBlank() && !base.contains(note)) "$base · $note" else base
+    }
 
     /**
-     * 第二行：座位号 + 检票口/登机口 + 备注（简约、信息密度高）。
-     * 座位号放最前，用户一眼能看到；没有则只剩检票口。
+     * 时间格式化 —— 必须按本地时区。
+     * 之前用 `(ts / 3_600_000) % 24` 直接算，得到的是 UTC 小时，
+     * 导致 13:02 显示成 05:02（差 8 小时）。改用 DateFormat 走系统时区。
      */
-    private fun buildSubtitle(
-        trip: Trip,
-        liveSeat: String,
-        liveGate: String,
-        note: String,
-        delayMinutes: Int,
-    ): String {
-        val isFlight = Regex("""^[A-Z]{2}\d""").matches(trip.trainNo)
-        val gateLabel = if (isFlight) "登机口" else "检票口"
-        val seat = liveSeat.ifBlank { trip.seat }
-        val gate = liveGate.ifBlank { trip.gate }
-        return buildString {
-            if (seat.isNotBlank()) append(seat)
-            if (gate.isNotBlank()) {
-                if (isNotBlank()) append(" · ")
-                append("$gateLabel $gate")
-            }
-            if (note.isNotBlank()) {
-                if (isNotBlank()) append(" · ")
-                append(note)
-            } else if (delayMinutes > 0) {
-                if (isNotBlank()) append(" · ")
-                append("晚点${delayMinutes}分")
-            }
-            if (isEmpty()) append("行程进行中")
-        }
-    }
-
-    /** 第三行大字：关键节点状态文案 / 静态发车时刻（不做周期倒计时） */
-    private fun buildCountdown(trip: Trip, status: TripStatus): String {
-        val isFlight = Regex("""^[A-Z]{2}\d""").matches(trip.trainNo)
-        val departureWord = if (isFlight) "起飞" else "发车"
-        when (status) {
-            TripStatus.CHECKING -> return "正在检票 · 请尽快进站"
-            TripStatus.BOARDING -> return "正在登机 · 请尽快前往登机口"
-            TripStatus.CHECKIN -> return "值机中 · 请提前办理"
-            TripStatus.SECURITY -> return "已过安检 · 前往登机口"
-            TripStatus.DEPARTED, TripStatus.TAKEOFF ->
-                return if (isFlight) "航班已起飞" else "列车已发车 · 途中"
-            TripStatus.ARRIVED, TripStatus.LANDED ->
-                return if (isFlight) "航班已到达" else "已到站"
-            TripStatus.BAGGAGE -> return "已落地 · 前往行李转盘"
-            TripStatus.CANCELLED -> return if (isFlight) "航班已取消" else "列车已停运"
-            TripStatus.DELAYED -> {
-                val base = "原定 ${hhmm(trip.departAt)} · "
-                return "${base}${if (isFlight) "航班" else "列车"}延误"
-            }
-            else -> Unit
-        }
-        // 静态发车时刻，避免周期性刷新弹窗
-        return "$departureWord ${hhmm(trip.departAt)}"
-    }
-
     private fun hhmm(ts: Long): String =
-        String.format("%02d:%02d", (ts / 3_600_000) % 24, (ts / 60_000) % 60)
+        DateFormat.format("HH:mm", ts).toString()
 
     private fun acquireWakeLock() {
         val pm = getSystemService<PowerManager>()
