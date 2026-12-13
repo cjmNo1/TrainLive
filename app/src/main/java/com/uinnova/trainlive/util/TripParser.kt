@@ -57,6 +57,28 @@ object TripParser {
     )
 
     /**
+     * 带标签的到达时刻。12306 写进日历的文案有几种：
+     *   「到达时间：17:03」「到达：包头 17:03」「17:03 抵达包头」
+     * 标签和时间之间可能夹着站名，所以用 [^\d]{0,8} 放宽。
+     */
+    private val ARRIVE_LABEL_REGEX = Regex(
+        """(?:到达|到站|抵达|落地|终到|到)\s*(?:时间)?\s*[:：]?[^\d]{0,8}?([01]?\d|2[0-3])[:：]([0-5]\d)""",
+    )
+
+    /** 任意 HH:mm，用于「描述里只写了 13:02 → 17:03」这种没有标签的格式 */
+    private val CLOCK_REGEX = Regex("""(?<![\d:])([01]?\d|2[0-3])[:：]([0-5]\d)(?![\d:])""")
+
+    private const val DAY_MS = 24 * 60 * 60_000L
+
+    /**
+     * 「添加到日历」写入的事件时长通常是**固定占位值**（常见就是 1 小时），
+     * 跟真实车程无关：G2483 北京北 13:02 → 包头 17:03，日历里却是 13:02–14:02。
+     * 落在这一段区间里的时长直接视为不可信。
+     */
+    private const val PLACEHOLDER_MIN = 55 * 60_000L
+    private const val PLACEHOLDER_MAX = 65 * 60_000L
+
+    /**
      * @param eventId 日历事件 ID
      * @param title 事件标题
      * @param description 事件描述
@@ -109,7 +131,28 @@ object TripParser {
             // 方便排查：把原文打出来（截断），确认日历里到底写没写座位
             Log.d(TAG, "事件 $eventId 未解析到座位，原文：${allText.take(160)}")
         }
-        Log.d(TAG, "解析成功: $trainNo $from→$to begin=$begin seat=$seat gate=$gate")
+
+        // 到达时间三路取：
+        //  1. 文本里带标签的时刻（「到达：包头 17:03」）—— 最可信
+        //  2. 日历 DTEND —— 只在不是「1 小时占位」时才用
+        //  3. 占位时退回文本里任意晚于发车的 HH:mm（排除与占位值相同的那个）
+        val span = end - begin
+        val labeledArrive = extractLabeledArrive(allText, begin)
+        val clockArrive = extractClockAfter(allText, begin)
+        val placeholder = span in PLACEHOLDER_MIN..PLACEHOLDER_MAX
+        val arriveAt = when {
+            labeledArrive > 0 -> labeledArrive
+            placeholder ->
+                if (clockArrive > 0 && !sameMinute(clockArrive, end)) clockArrive else 0L
+            end > begin -> end
+            else -> 0L
+        }
+
+        Log.d(
+            TAG,
+            "解析成功: $trainNo $from→$to begin=$begin end=$end arrive=$arriveAt " +
+                "seat=$seat gate=$gate",
+        )
         return Trip(
             eventId = eventId,
             trainNo = trainNo.uppercase(),
@@ -117,12 +160,58 @@ object TripParser {
             fromStation = from,
             toStation = to,
             departAt = begin,
-            arriveAt = end,
+            arriveAt = arriveAt,
             seat = seat,
             gate = gate,
             rawTitle = title.orEmpty(),
             kind = kind,
         )
+    }
+
+    /** 文本里明确标注的到达时刻（带「到达 / 抵达 / 到站」等字样） */
+    private fun extractLabeledArrive(text: String, departAt: Long): Long {
+        val m = ARRIVE_LABEL_REGEX.find(text) ?: return 0L
+        val t = clockAt(departAt, m.groupValues[1].toInt(), m.groupValues[2].toInt())
+        return when {
+            t > departAt + 5 * 60_000L -> t
+            t < departAt - 12 * 60 * 60_000L -> t + DAY_MS // 跨零点的次日到达
+            else -> 0L
+        }
+    }
+
+    /** 文本里任意晚于发车的 HH:mm，取最早的一个 */
+    private fun extractClockAfter(text: String, departAt: Long): Long =
+        CLOCK_REGEX.findAll(text)
+            .map { clockAt(departAt, it.groupValues[1].toInt(), it.groupValues[2].toInt()) }
+            .map { resolveDay(departAt, it) }
+            .filter { it > 0L }
+            .minOrNull() ?: 0L
+
+    /** 两个时刻是否落在同一分钟（用于识别「文本里的时间就是那个 1 小时占位值」） */
+    private fun sameMinute(a: Long, b: Long): Boolean =
+        a / 60_000L == b / 60_000L
+
+    /** 把「时:分」贴到发车那天的日期上 */
+    private fun clockAt(departAt: Long, hour: Int, minute: Int): Long {
+        val cal = java.util.Calendar.getInstance()
+        cal.timeInMillis = departAt
+        cal.set(java.util.Calendar.HOUR_OF_DAY, hour)
+        cal.set(java.util.Calendar.MINUTE, minute)
+        cal.set(java.util.Calendar.SECOND, 0)
+        cal.set(java.util.Calendar.MILLISECOND, 0)
+        return cal.timeInMillis
+    }
+
+    /**
+     * 判断这个时刻是哪一天：
+     *  - 晚于发车 → 就是当天
+     *  - 比发车早了 12 小时以上（23:50 发车、01:20 到）→ 次日
+     *  - 其余（比发车早一点点，多为「12:50 开始检票」这类噪音）→ 丢弃
+     */
+    private fun resolveDay(departAt: Long, t: Long): Long = when {
+        t > departAt + 5 * 60_000L -> t
+        t < departAt - 12 * 60 * 60_000L -> t + DAY_MS
+        else -> 0L
     }
 
     /**

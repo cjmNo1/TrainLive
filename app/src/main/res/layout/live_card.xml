@@ -99,7 +99,7 @@
             android:textSize="12sp" />
     </LinearLayout>
 
-    <!-- 三、起终站行：站名大字，中间夹行程轨道 -->
+    <!-- 三、起终站行：站名大字，左右两端对齐 -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -134,17 +134,9 @@
                 android:textSize="12sp" />
         </LinearLayout>
 
-        <!-- 行程轨道：起点实心点 → 行进段 → 终点空心环，整条画在位图里 -->
-        <ImageView
-            android:id="@+id/live_track"
-            android:layout_width="64dp"
-            android:layout_height="12dp"
-            android:layout_gravity="top"
-            android:layout_marginStart="6dp"
-            android:layout_marginTop="6dp"
-            android:layout_marginEnd="6dp"
-            android:contentDescription="@null"
-            android:scaleType="fitXY" />
+        <TextView
+            android:layout_width="16dp"
+            android:layout_height="1dp" />
 
         <!-- 到达侧 -->
         <LinearLayout
@@ -176,4 +168,15 @@
                 android:textSize="12sp" />
         </LinearLayout>
     </LinearLayout>
+
+    <!-- 四、行程进度条：贯穿整行宽度，状态色从左向右填充。
+         之前塞在两段站名中间的那根 64dp 短线，又短又细、还夹在两行字之间，
+         视觉上像根扁担；改成底部整宽条后，和卡片左右边距对齐，节奏才稳。 -->
+    <ImageView
+        android:id="@+id/live_track"
+        android:layout_width="match_parent"
+        android:layout_height="5dp"
+        android:layout_marginTop="11dp"
+        android:contentDescription="@null"
+        android:scaleType="fitXY" />
 </LinearLayout>

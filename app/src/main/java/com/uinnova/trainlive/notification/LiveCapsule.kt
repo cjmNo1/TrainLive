@@ -339,54 +339,39 @@ class LiveCapsule(private val context: Context) {
     }
 
     /**
-     * 行程轨道：起点实心点（状态色）→ 灰底 + 已行进段 → 终点空心环。
+     * 行程进度条：贯穿整行宽度的圆角细条，状态色按 progress 从左向右填充。
      *
      * 画成位图而不是用 ProgressBar：SystemUI 的 theme 会给 ProgressBar
      * 套 progressTint，颜色不受控；位图则完全按设计稿来。
+     *
+     * 旧版是夹在两段站名中间的 64dp 短线 + 两端圆点，又短又细，
+     * 像一根扁担横在文字之间；改成整宽条后与卡片边距对齐，视线顺得多。
      */
     private fun renderTrack(dotColor: Int, progress: Int): Bitmap {
         val dm = context.resources.displayMetrics
         val d = dm.density
-        val w = (64 * d).toInt()
-        val h = (12 * d).toInt()
+        val w = dm.widthPixels.coerceAtLeast(720)
+        val h = (5 * d).toInt().coerceAtLeast(9)
         val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-        bmp.setDensity(dm.densityDpi)
         val c = Canvas(bmp)
-
-        val cy = h / 2f
-        val radius = 4f * d        // 端点半径 4dp → 直径 8dp
-        val lineH = 1.6f * d
-        val x0 = radius
-        val x1 = w - radius
+        val r = h / 2f
 
         // 轨道底色
         val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = ContextCompat.getColor(context, R.color.track_bg)
         }
-        c.drawRoundRect(RectF(x0, cy - lineH, x1, cy + lineH), lineH, lineH, bgPaint)
+        c.drawRoundRect(RectF(0f, 0f, w.toFloat(), h.toFloat()), r, r, bgPaint)
 
         // 已行进段
         val p = progress.coerceIn(0, 100) / 100f
+        val fgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = dotColor }
         if (p > 0f) {
-            val fgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = ContextCompat.getColor(context, R.color.track_fg)
-            }
-            c.drawRoundRect(
-                RectF(x0, cy - lineH, x0 + (x1 - x0) * p, cy + lineH),
-                lineH, lineH, fgPaint,
-            )
+            val fw = (w * p).coerceAtLeast(h.toFloat())
+            c.drawRoundRect(RectF(0f, 0f, fw, h.toFloat()), r, r, fgPaint)
+        } else {
+            // 还没出发：左端留一个圆点，表示「停在起点」
+            c.drawCircle(r, r, r, fgPaint)
         }
-
-        // 起点实心点
-        c.drawCircle(x0, cy, radius, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = dotColor })
-
-        // 终点空心环
-        val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            strokeWidth = 1.6f * d
-            color = ContextCompat.getColor(context, R.color.track_ring)
-        }
-        c.drawCircle(x1, cy, radius - 0.8f * d, ring)
         return bmp
     }
 

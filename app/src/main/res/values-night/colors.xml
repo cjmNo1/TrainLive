@@ -3,8 +3,6 @@
     <!-- 深色模式：图标转白，避免在深色卡片上糊掉 -->
     <color name="live_icon_tint">#FFFFFFFF</color>
 
-    <!-- 行程轨道 -->
+    <!-- 行程进度条底色（已行进段用状态色，随卡片动态变化） -->
     <color name="track_bg">#FF3A3F47</color>
-    <color name="track_fg">#FFF2F4F7</color>
-    <color name="track_ring">#FF6B727C</color>
 </resources>

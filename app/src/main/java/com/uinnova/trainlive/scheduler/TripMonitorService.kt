@@ -219,8 +219,11 @@ class TripMonitorService : Service() {
         }
         // 票面到达前 5 分钟起算「即将到站」：这段时间人还在车上，
         // 显示「已发车·途中」会让人觉得状态没跟上，但也不能直接判「已到站」。
+        // 必须带时间上界：票面时间不准时，否则过了到站点会一直挂着「即将到站」。
+        val now = System.currentTimeMillis()
         val nearing = merged.status == TripStatus.DEPARTED && trip.arriveAt > 0 &&
-            System.currentTimeMillis() >= trip.arriveAt - 5 * 60_000L
+            now >= trip.arriveAt - 5 * 60_000L &&
+            now <= trip.arriveAt + 30 * 60_000L
 
         return LiveCard(
             trainNo = trip.trainNo,
@@ -243,7 +246,9 @@ class TripMonitorService : Service() {
             isFlight = flight,
             fromStation = trip.fromStation,
             toStation = trip.toStation,
-            arriveTimeText = if (trip.arriveAt > 0) hhmm(trip.arriveAt) else "",
+            // 到达时间解析不到时显示「—」：日历事件常被写成 1 小时占位，
+            // 与其显示一个错的时刻（13:02 发车却写 14:02 到），不如明确表示未知
+            arriveTimeText = if (trip.arriveAt > 0) hhmm(trip.arriveAt) else "—",
             progress = if (nearing) 85 else progressOf(merged.status),
         )
     }
