@@ -304,8 +304,15 @@ class TripMonitorService : Service() {
      * 座位行右侧文案。
      *
      * 未发车：检票口（此刻唯一想知道的是去哪个口）。
-     * 上车后：检票口已无用，换成「还有几小时」——但**按小时取整**，
-     * 一天只变几次，不会每个周期都改内容、把通知刷成弹窗。
+     * 上车后：检票口已无用，换成真实剩余时长。
+     *
+     * 以前是「不足一小时就写还有半小时、半小时内留空」，两处都不对：
+     * 剩 58 分钟和剩 31 分钟都写「半小时」，是假的；而清空的那一刻
+     * 签名变化会触发一次刷新，弹出通知却什么信息都没有。
+     *
+     * 现在全程都有数，粒度按「就近」取整：一小时以上 15 分钟一档，
+     * 一小时内 5 分钟一档，误差都在一档之内；三分钟内交给状态里的
+     * 「即将到站」。这样既不会差出十几分钟，也不会每个轮询周期都改一次文案。
      */
     private fun trailingText(trip: Trip, merged: TripStore.MergedTrip, now: Long): String {
         val departed = now >= trip.departAt
@@ -315,10 +322,22 @@ class TripMonitorService : Service() {
         if (merged.status.isFinished) return ""
         if (trip.arriveAt <= trip.departAt) return ""
         val left = trip.arriveAt - now
+        if (left <= 0) return ""
+        val minutes = (left / 60_000L).toInt()
+        // 五分钟内不再报数：状态行这时已经是「即将到站」，两个地方抢着说会重复，
+        // 而且 3 分钟被就近成「5 分钟」反而显得没到就骗人
+        if (minutes <= 5) return ""
+        val step = if (minutes >= 60) 15 else 5
+        // 一小时内先就近到 5 分钟，但别让 58 分被就近成「1 小时」
+        val q = if (minutes < 60) {
+            minOf(((minutes + step / 2) / step) * step, 55)
+        } else {
+            ((minutes + step / 2) / step) * step
+        }
         return when {
-            left <= 30 * 60_000L -> ""              // 交给「即将到站」
-            left < 60 * 60_000L -> "还有半小时"
-            else -> "还有 ${left / (60 * 60_000L)} 小时"
+            q < 60 -> "还有 $q 分钟"
+            q % 60 == 0 -> "还有 ${q / 60} 小时"
+            else -> "还有 ${q / 60} 小时 ${q % 60} 分"
         }
     }
 
