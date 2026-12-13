@@ -14,7 +14,8 @@ import java.util.Calendar
  *   - 火车：G/D/C/Z/T/S/K + 数字（G1234）
  *   - 航班：2 位航司代码 + 数字（CA1234 / MU5678）
  *
- * 全部本地正则，不联网、不调 AI、零 Key。
+ * 全部本地正则，不调 AI、零 Key —— 解析过程一次网络请求都没有。
+ * （App 唯一的联网是到达时刻缺失时去 12306 查一次时刻表，与这里的解析无关。）
  */
 object LiveTextParser {
 

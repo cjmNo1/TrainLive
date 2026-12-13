@@ -430,7 +430,8 @@ class MainActivity : AppCompatActivity() {
 
     /**
      * 补到达时间：日历里只有「13:02–14:02」这种 1 小时占位时，真实到达（17:03）
-     * App 是不可能自己知道的（不联网、没有时刻库），只能手动补一次，之后一直沿用。
+     * 先由 App 去 12306 时刻表核一次；核不到（接口失败、非火车、境外车次）
+     * 才需要手动补一次，之后一直沿用。
      */
     private fun editArriveTime() {
         val (all, _) = loadTrips()

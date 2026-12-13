@@ -14,8 +14,9 @@ import com.xiaoyu.trainlive.util.LiveTextParser
 /**
  * ★ 识屏核心：无障碍读屏服务。
  *
- * 不截图、不联网、不调 AI、零 Key —— 直接读订票 App（智行/12306/高铁管家等）
- * 界面上的文字节点。配置里已用 packageNames 限定只监听这些 App。
+ * 不截图、不调 AI、零 Key —— 识屏全程在本地完成，不把界面文字发到任何地方。
+ * 直接读订票 App（智行/12306/高铁管家等）界面上的文字节点，
+ * 配置里已用 packageNames 限定只监听这些 App。
  *
  * 两类输出：
  *  1. 动态状态（检票口/晚点/状态）→ TripStore

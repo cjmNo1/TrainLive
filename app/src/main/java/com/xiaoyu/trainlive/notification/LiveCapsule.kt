@@ -177,6 +177,13 @@ class LiveCapsule(private val context: Context) {
         // 场景图标：火车 / 飞机
         val iconRes = if (card.isFlight) R.drawable.ic_flight_card else R.drawable.ic_train_card
 
+        // 旅途寄语：同一趟车同一阶段固定一句，阶段推进才换，不会逐次亮屏。
+        // 必须同时画进卡片（锁屏看的是 RemoteViews）和通知正文（下拉面板 / 标准机型）。
+        val blessing = Blessing.of(
+            card.progress,
+            "${card.trainNo}|${card.statusShort}|${card.progress / 10}",
+        )
+
         // 展开卡片 = 自定义 RemoteViews，通过 notification.live.capsule.content.remote.view
         // 交给 Flyme 渲染。布局见 live_card.xml。
         //
@@ -188,6 +195,9 @@ class LiveCapsule(private val context: Context) {
 
             setTextViewText(R.id.live_train, card.trainNo.ifBlank { "行程" })
             setTextColor(R.id.live_train, cPrimary)
+
+            setTextViewText(R.id.live_note, blessing)
+            setTextColor(R.id.live_note, cSecondary)
 
             setImageViewBitmap(
                 R.id.live_pill,
@@ -273,10 +283,6 @@ class LiveCapsule(private val context: Context) {
         }
         // 锁屏正文：到达/发车时刻 + 一句旅途寄语。
         // 人坐在车上只想知道「几点到」，路线卡片里有，锁屏这一行留给心情。
-        val blessing = Blessing.of(
-            card.progress,
-            "${card.trainNo}|${card.statusShort}|${card.progress / 10}",
-        )
         val bodyText = buildString {
             val clock = when {
                 card.arriveTimeText.isNotBlank() -> "${card.arriveTimeText} 到达"

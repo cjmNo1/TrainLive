@@ -62,10 +62,31 @@ class TripMonitorService : Service() {
         private const val MAX_IDLE_TICKS = 6 // 连续 6 次（1 分钟）无行程就自停，容错闹钟抖动
         /** 连续 3 次（30 秒）都查不到行程才撤胶囊，避免 provider 抖动导致实况闪断 */
         private const val CANCEL_AFTER_EMPTY_TICKS = 3
-        /** 动态（识屏/通知）确认到站后，再挂这么久做收尾展示 */
-        private const val ARRIVED_TAIL_MS = 20 * 60_000L
+        /**
+         * 到点后多久认定「已到站」。
+         *
+         * 票面时刻是计划值，留 5 分钟给正常误差：17:03 到，17:03~17:08
+         * 之间卡片显示「已到站」但仍算宽限，之后才真正收摊。
+         */
+        private const val CLOCK_DONE_MS = 5 * 60_000L
+        /**
+         * 认定到站后再挂多久收尾，随后撤胶囊并退出服务。
+         *
+         * 与 [Trip.TAIL_AFTER_ARRIVE_MS]（到点 +15 分钟）对齐：
+         * 17:03 到站 → 17:08 显示「已到站」→ 17:18 实况消失。
+         * 窗口结束时闹钟重排不会再把这趟车排进来，避免「停了又被拉起」的空转。
+         */
+        private const val DONE_TAIL_MS = 10 * 60_000L
         /** 时刻表查询失败后的重试间隔 */
         private const val ARRIVAL_RETRY_MS = 10 * 60_000L
+
+        /**
+         * 「即将到站」的强调色（红）。
+         *
+         * 不借用 [TripStatus] 里的枚举值：DELAYED 也是红，但语义是「晚点」，
+         * 混用会让日志和状态判断变得含混。这里就是一个纯视觉常量。
+         */
+        private const val NEARING_RED = "#E5484D"
 
         /** 航班号特征：两位航司代码开头（CA1234 / MU5678） */
         private val FLIGHT_NO = Regex("""^[A-Z]{2}[0-9]""")
@@ -153,30 +174,48 @@ class TripMonitorService : Service() {
         val merged = TripStore.merge(trip)
         val card = buildCard(trip, merged)
 
-        // 结束判定：只信「动态确认」，不信票面时间。
+        // 结束判定。
         //
-        // 票面到达时间只是计划值，实际晚点 20~40 分钟很常见。旧逻辑到点就撤，
-        // 于是出现「人还在车上、实况先没了」（13:02 发车 / 票面 14:02 到 / 14:42 消失）。
-        // 现在：识屏或通知明确说到站 → 再挂 20 分钟收尾；只有时间推断的「到站」→ 不撤，
-        // 状态继续显示，直到窗口彻底失效（arriveAt + 90min）由 findActiveTrip 兜底退出。
+        // 以前只认「动态确认到站」，时间推断的到站一律不撤，靠窗口末端
+        // arriveAt + 90 分钟兜底 —— 于是 17:03 到站，17:14 卡片还挂着。
+        // 现在两条都算：识屏/通知说到了，或者计划到达时刻过去 5 分钟（容忍晚点）。
+        // 认定之后挂 10 分钟收尾，然后撤卡片、退出服务。
         val now = System.currentTimeMillis()
-        val liveArrived = merged.status.isFinished && merged.fromSource != "time"
-        val shouldCancel = when {
-            merged.status == TripStatus.CANCELLED -> true
-            liveArrived -> {
-                val anchor = if (trip.arriveAt > 0) trip.arriveAt
-                             else trip.departAt + 2 * 60 * 60_000L
-                now >= anchor + ARRIVED_TAIL_MS
-            }
-            else -> false
-        }
+        val arriveEff = effectiveArrive(trip, merged)
+        val dynamicDone = merged.status.isFinished && merged.fromSource != "time"
+        val doneAt = if (arriveEff > 0) arriveEff + CLOCK_DONE_MS
+                     else trip.departAt + 2 * 60 * 60_000L
+        val done = dynamicDone || now >= doneAt
+        val shouldCancel = merged.status == TripStatus.CANCELLED ||
+            (done && now >= doneAt + DONE_TAIL_MS)
+
         capsule.show(card, shouldCancel)
+        if (shouldCancel) {
+            // 立刻退出：不再等外层 idle 计数，避免「已到站」之后还继续轮询
+            Log.d(TAG, "行程已结束，撤下实况并停止服务")
+            return false
+        }
         Log.d(
             TAG,
             "刷新胶囊: ${card.trainNo} [${card.statusLabel}] seat=${card.seat} gate=${card.gate} " +
-                "time=${card.timeText} arrived=${card.arriveTimeText} src=${merged.fromSource}",
+                "time=${card.timeText} arrived=${card.arriveTimeText} " +
+                "progress=${card.progress} src=${merged.fromSource}",
         )
         return true
+    }
+
+    /**
+     * 有效到达时刻：计划到达 + 晚点分钟数。
+     *
+     * 列车晚点 30 分钟时，计划时刻早就过了，直接按计划判「已到站」会把
+     * 还在车上的人当成下车了 —— 所以晚点信息优先。
+     *
+     * @return 0 表示没有可信的到达时刻
+     */
+    private fun effectiveArrive(trip: Trip, merged: TripStore.MergedTrip): Long {
+        if (trip.arriveAt <= trip.departAt) return 0L
+        val delay = merged.delayMinutes.coerceIn(0, 600)
+        return trip.arriveAt + delay * 60_000L
     }
 
     /**
@@ -281,13 +320,25 @@ class TripMonitorService : Service() {
         } else {
             ""
         }
-        // 票面到达前 5 分钟起算「即将到站」：这段时间人还在车上，
-        // 显示「已发车·途中」会让人觉得状态没跟上，但也不能直接判「已到站」。
-        // 必须带时间上界：票面时间不准时，否则过了到站点会一直挂着「即将到站」。
         val now = System.currentTimeMillis()
-        val nearing = merged.status == TripStatus.DEPARTED && trip.arriveAt > 0 &&
-            now >= trip.arriveAt - 5 * 60_000L &&
-            now <= trip.arriveAt + 30 * 60_000L
+        val arriveEff = effectiveArrive(trip, merged)
+
+        // 到达前 5 分钟起算「即将到站」：这段时间人还在车上，显示「已发车·途中」
+        // 会让人觉得状态没跟上，但也不能直接判「已到站」。
+        // 上界到「到点 + 5 分钟」为止 —— 以前给到 +30 分钟，于是 17:14 还在「即将到站」。
+        val nearing = merged.status == TripStatus.DEPARTED && arriveEff > 0 &&
+            now >= arriveEff - 5 * 60_000L &&
+            now < arriveEff + CLOCK_DONE_MS
+        // 过了到点（+5 分钟容差）就认「已到站」，卡片收尾阶段也要说人话
+        val done = arriveEff > 0 && now >= arriveEff + CLOCK_DONE_MS
+
+        // 即将到站用红色强调：这是全程唯一需要「抬眼看一眼」的节点。
+        // 以前颜色跟着 DEPARTED 走（墨灰），状态字变了颜色没变，看起来像没反应。
+        val cardColor = when {
+            done -> TripStatus.ARRIVED.color
+            nearing -> NEARING_RED
+            else -> merged.status.color
+        }
 
         return LiveCard(
             trainNo = trip.trainNo,
@@ -295,26 +346,26 @@ class TripMonitorService : Service() {
             seat = merged.seat.ifBlank { trip.seat },
             gate = merged.gate.ifBlank { trip.gate },
             gateLabel = if (flight) "登机口" else "检票口",
-            statusLabel = if (nearing) {
-                if (flight) "即将降落 · 请系好安全带" else "即将到站 · 请提前整理行李"
-            } else {
-                statusLabel(trip, merged.status, merged.delayMinutes, merged.note)
+            statusLabel = when {
+                done -> if (flight) "已到达 · 欢迎抵达" else "已到站 · 辛苦了"
+                nearing -> if (flight) "即将降落 · 请系好安全带" else "即将到站 · 请提前整理行李"
+                else -> statusLabel(trip, merged.status, merged.delayMinutes, merged.note)
             },
-            statusShort = if (nearing) {
-                if (flight) "即将降落" else "即将到站"
-            } else {
-                statusShort(merged.status, merged.delayMinutes, flight)
+            statusShort = when {
+                done -> if (flight) "已到达" else "已到站"
+                nearing -> if (flight) "即将降落" else "即将到站"
+                else -> statusShort(merged.status, merged.delayMinutes, flight)
             },
             timeText = hhmm(trip.departAt),
-            statusColor = merged.status.color,
+            statusColor = cardColor,
             isFlight = flight,
             fromStation = trip.fromStation,
             toStation = trip.toStation,
             // 到达时间解析不到时显示「—」：日历事件常被写成 1 小时占位，
             // 与其显示一个错的时刻（13:02 发车却写 14:02 到），不如明确表示未知
             arriveTimeText = if (trip.arriveAt > 0) hhmm(trip.arriveAt) else "—",
-            progress = if (nearing) 92 else progressOf(merged.status, trip, now),
-            trailing = trailingText(trip, merged, now),
+            progress = progressOf(trip, merged.status, arriveEff, done, now),
+            trailing = if (done) "" else trailingText(trip, merged, now),
         )
     }
 
@@ -360,18 +411,26 @@ class TripMonitorService : Service() {
     }
 
     /**
-     * 行程进度：只做阶段量化，不跟随时间连续爬。
+     * 行程进度：有到达时刻就按时间线性推算，到站直接 100。
      *
-     * 原因是 [LiveCard.signature] 不含 progress —— 一旦让它随时间变化并刷新，
-     * 就退回到「每个轮询周期弹一次」的老问题。轨道在这里的作用是
-     * 「表达走到哪一段了」，而不是精确里程表。
+     * 以前「即将到站」这一档写死 92，而它横跨「到点前 5 分钟 ~ 到点后 30 分钟」，
+     * 于是 17:07 了轨道还差一截、永远填不满 —— 看起来像进度条坏了。
+     * 现在不停留在任何写死的档位：时间走到哪就填到哪，到点前最多 99，
+     * 认定到站直接 100。
+     *
+     * 刷新频率由 [LiveCard.signature] 的 `progress / 10` 控制：
+     * 一趟 4 小时车程约 10 次静默刷新，不会每个轮询周期都动。
      */
-    private fun progressOf(status: TripStatus, trip: Trip, now: Long): Int = when {
-        status == TripStatus.ARRIVED || status == TripStatus.LANDED ||
-            status == TripStatus.BAGGAGE -> 100
-        trip.arriveAt > trip.departAt && now > trip.departAt -> {
-            // 有真实到达时刻时按时间线性推算，进度条才像「走到哪了」而不是跳一下到一半
-            val total = (trip.arriveAt - trip.departAt).toFloat()
+    private fun progressOf(
+        trip: Trip,
+        status: TripStatus,
+        arriveEff: Long,
+        done: Boolean,
+        now: Long,
+    ): Int = when {
+        done -> 100
+        arriveEff > trip.departAt && now > trip.departAt -> {
+            val total = (arriveEff - trip.departAt).toFloat()
             (((now - trip.departAt) / total) * 100f).toInt().coerceIn(2, 99)
         }
         status == TripStatus.DEPARTED || status == TripStatus.TAKEOFF -> 50
