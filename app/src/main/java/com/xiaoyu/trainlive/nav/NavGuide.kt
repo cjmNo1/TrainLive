@@ -69,6 +69,31 @@ data class NavGuide(
         return parts.joinToString(" · ").ifEmpty { "正在导航" }
     }
 
+    /** 方案 C 第二行小字：下一段路名（「进入 建国路」/「沿 xx 行驶」） */
+    fun subLine(): String {
+        if (arrived) return "本次导航已结束"
+        if (state == 0) return "导航已退出"
+        if (nextRoad.isNotBlank()) return "进入 $nextRoad"
+        if (curRoad.isNotBlank()) return "沿 $curRoad 行驶"
+        return ""
+    }
+
+    /** 方案 C 顶栏右侧：剩余耗时「9 分钟」 */
+    fun durationText(): String {
+        // 已到达 / 已结束时主文案已经说明了，顶栏右侧留空，避免重复
+        if (arrived || state == 0) return ""
+        val sec = remainSec?.takeIf { it > 0 } ?: return ""
+        val min = (sec + 59) / 60
+        return if (min >= 60) "${min / 60} 小时 ${min % 60} 分" else "$min 分钟"
+    }
+
+    /** 方案 C 底栏左侧：『剩余 5.7 公里』；已到达/无数据返回 null */
+    fun remainText(): String? {
+        if (arrived || state == 0) return null
+        val m = remainMeters ?: return null
+        return "剩余 ${distance(m)}"
+    }
+
     /**
      * 状态栏胶囊只放得下几个字（Flyme 胶囊定宽，约 6 个窄字符），
      * 这里只留「动作 + 最短距离」，其余信息在大卡里。

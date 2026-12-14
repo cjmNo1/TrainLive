@@ -12,6 +12,7 @@ import com.xiaoyu.trainlive.data.Trip
 import com.xiaoyu.trainlive.data.TripPrefs
 import com.xiaoyu.trainlive.data.TripStore
 import com.xiaoyu.trainlive.diag.Diag
+import com.xiaoyu.trainlive.extra.ExtraLiveRouter
 import com.xiaoyu.trainlive.nav.AmapLink
 import com.xiaoyu.trainlive.nav.NavLiveManager
 import com.xiaoyu.trainlive.nav.NavNotify
@@ -43,6 +44,9 @@ class TripNotificationListener : NotificationListenerService() {
         // 所有包名都记一份（不含日志行）：别的 ROM 上 12306 可能不是 com.MobileTicket，
         // 白名单就会静默落空，得靠这份清单反查真实包名
         Diag.seenPackage(pkg)
+
+        // 扩展实况（验证码/取件码、消息）先过一遍；它们各自带开关，不命中就静默
+        ExtraLiveRouter.onPosted(this, sbn)
 
         // 高德导航：单独一条链路，不参与行程/短信解析
         if (pkg == AmapLink.MAP_PKG) {
@@ -113,7 +117,8 @@ class TripNotificationListener : NotificationListenerService() {
      * 因为有些版本更新通知会先 remove 再 post，确认没新的导航通知才收卡。
      */
     override fun onNotificationRemoved(sbn: StatusBarNotification?) {
-        if (sbn?.packageName != AmapLink.MAP_PKG) return
+        if (sbn == null) return
+        if (sbn.packageName != AmapLink.MAP_PKG) return
         if (!NavLiveManager.isRunning()) return
         main.postDelayed({
             val stillNav = runCatching {

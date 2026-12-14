@@ -57,6 +57,9 @@ import com.xiaoyu.trainlive.data.TripStore
 import com.xiaoyu.trainlive.net.TrainSchedule
 import com.xiaoyu.trainlive.net.UpdateChecker
 import com.xiaoyu.trainlive.notification.LiveCapsule
+import com.xiaoyu.trainlive.extra.ExtraFeature
+import com.xiaoyu.trainlive.extra.ExtraLiveRouter
+import com.xiaoyu.trainlive.extra.ExtraSwitch
 import com.xiaoyu.trainlive.nav.NavLiveManager
 import com.xiaoyu.trainlive.nav.NavSwitch
 import com.xiaoyu.trainlive.scheduler.TripAlarmScheduler
@@ -74,6 +77,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var exactAlarmButton: Button
     private lateinit var sceneSwitches: Map<TripKind, Switch>
     private lateinit var navSwitch: Switch
+    private lateinit var extraSwitches: Map<ExtraFeature, Switch>
 
     // —— 检查更新 ——
     private val updatePrefs by lazy { getSharedPreferences("trainlive_update", Context.MODE_PRIVATE) }
@@ -148,6 +152,9 @@ class MainActivity : AppCompatActivity() {
             TripKind.SHOW to findViewById(R.id.switch_show),
         )
         navSwitch = findViewById(R.id.switch_nav)
+        extraSwitches = mapOf(
+            ExtraFeature.CODE to findViewById(R.id.switch_code),
+        )
         // 三页签 + 轮播容器
         pageTrips = findViewById(R.id.page_trips)
         pageStatus = findViewById(R.id.page_status)
@@ -181,6 +188,7 @@ class MainActivity : AppCompatActivity() {
         // 先恢复上次的开关状态，再挂监听
         sceneSwitches.forEach { (kind, sw) -> sw.isChecked = SceneSwitch.isEnabled(kind, this) }
         navSwitch.isChecked = NavSwitch.isEnabled(this)
+        extraSwitches.forEach { (feature, sw) -> sw.isChecked = ExtraSwitch.isEnabled(this, feature) }
         switchesInitializing = false
         val switchListener = CompoundButton.OnCheckedChangeListener { button, checked ->
             if (switchesInitializing) return@OnCheckedChangeListener
@@ -203,6 +211,19 @@ class MainActivity : AppCompatActivity() {
                 Toast.LENGTH_SHORT,
             ).show()
             refreshStatus()
+        }
+        extraSwitches.forEach { (feature, sw) ->
+            sw.setOnCheckedChangeListener { _, checked ->
+                if (switchesInitializing) return@setOnCheckedChangeListener
+                ExtraSwitch.setEnabled(this, feature, checked)
+                ExtraLiveRouter.onSwitchChanged(this, feature, checked)
+                Toast.makeText(
+                    this,
+                    "${feature.label}已${if (checked) "开启" else "关闭"}",
+                    Toast.LENGTH_SHORT,
+                ).show()
+                refreshStatus()
+            }
         }
 
         startButton.setOnClickListener { onStartClicked() }
@@ -1127,6 +1148,11 @@ class MainActivity : AppCompatActivity() {
             statusLine(this, onKinds.isNotEmpty(), "提醒场景", onKinds.joinToString(" / ").ifBlank { "全部关闭" })
             val navOn = NavSwitch.isEnabled(this@MainActivity)
             statusLine(this, navOn, "导航实况", if (navOn) "已开启（高德）" else "未开启")
+            val extraOn = ExtraSwitch.enabledList(this@MainActivity)
+            statusLine(
+                this, extraOn.isNotEmpty(), "扩展实况",
+                extraOn.joinToString(" / ") { it.label }.ifBlank { "全部关闭" },
+            )
             statusLine(
                 this, nextAlarm > 0, "下次闹钟",
                 if (nextAlarm > 0) DateFormat.format("MM-dd HH:mm", nextAlarm).toString() else "未设置",

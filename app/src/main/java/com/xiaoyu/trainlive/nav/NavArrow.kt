@@ -16,6 +16,36 @@ import android.graphics.RectF
  */
 object NavArrow {
 
+    /**
+     * 带圆角底块的转向箭头（方案 C 的右侧插画块 / 顶部来源小方标）：
+     * 底块和箭头画进同一张位图，避免依赖 drawable 着色（RemoteViews 改不了 tint）。
+     *
+     * @param radius 圆角半径（px）
+     * @param arrowScale 箭头占底块边长的比例
+     */
+    fun drawBoxed(
+        maneuverId: Int?,
+        arrowColor: Int,
+        bgColor: Int,
+        size: Int,
+        radius: Float,
+        arrowScale: Float = 0.58f,
+    ): Bitmap {
+        val s = size.coerceAtLeast(8)
+        val bmp = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        val bg = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = bgColor
+            style = Paint.Style.FILL
+        }
+        c.drawRoundRect(RectF(0f, 0f, s.toFloat(), s.toFloat()), radius, radius, bg)
+        val inner = (s * arrowScale).toInt().coerceAtLeast(8)
+        val arrow = draw(maneuverId, arrowColor, inner)
+        val off = (s - inner) / 2f
+        c.drawBitmap(arrow, off, off, null)
+        return bmp
+    }
+
     fun draw(maneuverId: Int?, color: Int, size: Int): Bitmap {
         val s = size.coerceAtLeast(8)
         val bmp = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888)

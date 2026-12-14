@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 方案 B 顶栏小方标 / 胶囊图标：锁（验证码） -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="2.6"
+        android:pathData="M7,11 h10 a2,2 0 0,1 2,2 v5 a2,2 0 0,1 -2,2 h-10 a2,2 0 0,1 -2,-2 v-5 a2,2 0 0,1 2,-2 z" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="2.6"
+        android:pathData="M8,11 V8 a4,4 0 0,1 8,0 v3" />
+</vector>

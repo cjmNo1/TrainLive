@@ -14,6 +14,15 @@
             </intent-filter>
         </receiver>
 
+        <!-- 导航实况 UI 预览：跳过 Link 直接喂 NavGuide（仅 debug） -->
+        <receiver
+            android:name=".debug.NavPreviewReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.xiaoyu.trainlive.DEBUG_NAV" />
+            </intent-filter>
+        </receiver>
+
         <!-- 把小组件的 RemoteViews 画成 PNG：桌面进程渲染的卡片 adb 截不到 -->
         <activity
             android:name=".debug.WidgetPreviewActivity"

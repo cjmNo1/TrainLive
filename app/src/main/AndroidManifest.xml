@@ -30,6 +30,11 @@
         <package android:name="ctrip.android.view" />
         <package android:name="com.Qunar" />
         <package android:name="com.autonavi.minimap" />
+        <!-- 扩展实况要显示来源 App 的名字与图标（音乐/验证码/消息/下载/通话） -->
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
     </queries>
 
     <application
@@ -137,6 +142,11 @@
         <!-- 行程变化后重排闹钟 -->
         <receiver
             android:name=".scheduler.CalendarChangeReceiver"
+            android:exported="false" />
+
+        <!-- 验证码 / 取件码实况卡片点按复制 -->
+        <receiver
+            android:name=".extra.CodeCopyReceiver"
             android:exported="false" />
 
         <!-- 负一屏 / 桌面小组件：只渲染服务算好的卡片快照 -->

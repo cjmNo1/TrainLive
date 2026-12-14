@@ -1,0 +1,513 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>验证码 / 取件码实况 · UI 设计提案</title>
+<style>
+  :root {
+    --ink: #14171F;
+    --sub: #5A6068;
+    --line: #E5E8ED;
+    --paper: #F3F5F8;
+    --green: #0E9F6E;
+    --green-soft: #E7F6EF;
+    --green-deep: #0A7F58;
+    --orange: #EF6C00;
+    --orange-soft: #FFF1E1;
+    --orange-deep: #C25400;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--paper); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "HarmonyOS Sans SC", "Microsoft YaHei", sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 48px 28px 80px; }
+  header .eyebrow { margin: 0 0 8px; font-size: 12px; letter-spacing: .18em; color: var(--green); font-weight: 600; }
+  header h1 { margin: 0; font-size: 34px; letter-spacing: -.01em; }
+  header .lead { margin: 14px 0 0; max-width: 860px; font-size: 15px; line-height: 1.75; color: var(--sub); }
+  .data {
+    margin-top: 26px; background: #fff; border: 1px solid var(--line); border-radius: 18px;
+    padding: 18px 22px; font-size: 13px; line-height: 1.8; color: var(--sub);
+  }
+  .data b { color: var(--ink); }
+  .data .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .data .chip { font-size: 12px; padding: 4px 10px; border-radius: 999px; font-weight: 500; }
+  .chip.g { background: var(--green-soft); color: var(--green-deep); }
+  .chip.o { background: var(--orange-soft); color: var(--orange-deep); }
+
+  .design { margin-top: 36px; background: #fff; border: 1px solid var(--line); border-radius: 26px; padding: 26px 28px 24px; }
+  .design-head { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+  .tag { font-size: 12px; font-weight: 700; letter-spacing: .08em; padding: 3px 10px; border-radius: 8px; background: var(--ink); color: #fff; }
+  .design.b .tag { background: #0E9F6E; }
+  .design.c .tag { background: #EF6C00; }
+  .design.d .tag { background: #3B6FE0; }
+  .design-head h2 { margin: 0; font-size: 22px; }
+  .design-head .one { font-size: 13px; color: var(--sub); margin-left: auto; }
+  .design .desc { margin: 10px 0 20px; font-size: 14px; line-height: 1.8; color: var(--sub); max-width: 920px; }
+  .design .desc b { color: var(--ink); }
+
+  .stage { display: grid; grid-template-columns: 1fr 1fr; gap: 22px; }
+  .cell-label { font-size: 11px; color: var(--sub); margin-bottom: 7px; letter-spacing: .03em; }
+  .shade {
+    border-radius: 30px; padding: 14px 14px 16px;
+    background: linear-gradient(165deg, #6E9AD4 0%, #8FB4E2 40%, #B6CFEC 100%);
+  }
+  .shade.dark { background: linear-gradient(165deg, #151D2A 0%, #1D2838 60%, #243145 100%); }
+  .bar { display: flex; align-items: center; justify-content: space-between; padding: 2px 4px 12px; }
+  .time { font-size: 12px; color: #fff; font-weight: 700; }
+  .capsule {
+    display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 9px 0 6px;
+    border-radius: 999px; font-size: 11px; font-weight: 700; line-height: 1; color: #fff; white-space: nowrap;
+  }
+  .capsule svg { width: 12px; height: 12px; display: block; }
+  .capsule.g { background: var(--green); }
+  .capsule.o { background: var(--orange); }
+  .capsule.gd { background: var(--green-deep); }
+  .capsule.od { background: var(--orange-deep); }
+  .capsule.night-g { background: rgba(14,159,110,.9); }
+  .capsule.night-o { background: rgba(239,108,0,.9); }
+
+  .card {
+    border-radius: 24px; background: rgba(255,255,255,.9); color: var(--ink);
+    padding: 9px 14px 8px; box-shadow: 0 10px 24px -18px rgba(10,30,60,.5);
+  }
+  .shade.dark .card { background: rgba(26,34,46,.94); color: #F2F5F9; }
+
+  .ico { display: grid; place-items: center; }
+  .ico svg { display: block; }
+
+  /* 公共文字 */
+  .label { font-size: 10.5px; color: var(--sub); font-weight: 600; }
+  .shade.dark .label { color: #8FA0B5; }
+  .muted { font-size: 11px; color: #8A9098; }
+  .shade.dark .muted { color: #93A2B6; }
+  .code { font-weight: 800; letter-spacing: .14em; line-height: 1.05; }
+  .code.pickup { letter-spacing: .05em; }
+  .divider { height: 1px; background: var(--line); margin-top: 6px; }
+  .shade.dark .divider { background: rgba(255,255,255,.12); }
+  .bottom { display: flex; align-items: center; justify-content: space-between; margin-top: 5px; font-size: 11px; color: var(--sub); }
+  .shade.dark .bottom { color: #9EABBD; }
+  .bottom b { color: var(--ink); font-weight: 700; }
+  .shade.dark .bottom b { color: #EAF0F8; }
+
+  /* ============ 方案 A 现状 ============ */
+  .a .card { display: flex; align-items: center; gap: 11px; padding: 10px 14px; }
+  .a .code { font-size: 27px; letter-spacing: .08em; }
+  .a .ico { width: 36px; height: 36px; flex: none; }
+  .a .col { display: flex; flex-direction: column; gap: 1px; }
+
+  /* ============ 方案 B iOS 分栏 ============ */
+  .b .badge { width: 14px; height: 14px; border-radius: 4px; display: grid; place-items: center; color: #fff; margin-right: 5px; flex: none; }
+  .b .badge svg { width: 9px; height: 9px; display: block; }
+  .b .badge.g { background: var(--green); }
+  .b .badge.o { background: var(--orange); }
+  .b .top { display: flex; align-items: center; font-size: 10.5px; font-weight: 600; color: var(--sub); }
+  .b .top .right { margin-left: auto; font-weight: 500; }
+  .shade.dark .b .top { color: #8FA0B5; }
+  .b .mid { display: flex; align-items: center; gap: 10px; margin-top: 4px; }
+  .b .code { font-size: 32px; }
+  .b .code.pickup { font-size: 28px; }
+  .b .box { width: 48px; height: 48px; border-radius: 14px; display: grid; place-items: center; margin-left: auto; flex: none; }
+  .b .box svg { width: 22px; height: 22px; }
+  .b .box.g { background: var(--green-soft); color: var(--green); }
+  .b .box.o { background: var(--orange-soft); color: var(--orange); }
+  .shade.dark .b .box.g { background: rgba(14,159,110,.22); color: #3DDC97; }
+  .shade.dark .b .box.o { background: rgba(239,108,0,.22); color: #FFB066; }
+  .shade.dark .b .code { color: #F2F5F9; }
+
+  /* ============ 方案 C 票券风 ============ */
+  .c .card { padding: 0; display: flex; overflow: hidden; min-height: 82px; }
+  .c .stub {
+    width: 62px; flex: none; color: #fff; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 4px;
+    border-radius: 24px 0 0 24px; position: relative;
+  }
+  .c .stub.g { background: linear-gradient(160deg, #12B27C, #0B8B60); }
+  .c .stub.o { background: linear-gradient(160deg, #FF8A2A, #E05F00); }
+  .c .stub svg { width: 22px; height: 22px; }
+  .c .stub span { font-size: 10px; font-weight: 700; letter-spacing: .08em; }
+  .c .perf { width: 1px; position: relative; flex: none; }
+  .c .perf::before {
+    content: ""; position: absolute; left: 0; top: 8px; bottom: 8px; width: 1px;
+    background: repeating-linear-gradient(to bottom, rgba(20,23,31,.22) 0 4px, transparent 4px 8px);
+  }
+  .shade.dark .c .perf::before {
+    background: repeating-linear-gradient(to bottom, rgba(255,255,255,.22) 0 4px, transparent 4px 8px);
+  }
+  .c .perf::after {
+    content: ""; position: absolute; left: -1px; top: 50%; width: 3px; height: 3px;
+  }
+  .c .body { flex: 1; padding: 9px 12px 8px 12px; display: flex; flex-direction: column; justify-content: center; min-width: 0; }
+  .c .top { display: flex; align-items: center; justify-content: space-between; font-size: 10.5px; color: var(--sub); font-weight: 600; }
+  .shade.dark .c .top { color: #8FA0B5; }
+  .c .code { font-size: 29px; margin-top: 1px; }
+  .c .code.pickup { font-size: 27px; }
+  .c .foot { display: flex; align-items: center; gap: 5px; margin-top: 3px; font-size: 10.5px; font-weight: 700; }
+  .c .foot.g { color: var(--green); }
+  .c .foot.o { color: var(--orange); }
+  .shade.dark .c .foot.g { color: #3DDC97; }
+  .shade.dark .c .foot.o { color: #FFB066; }
+  .c .foot svg { width: 11px; height: 11px; }
+
+  /* ============ 方案 D 柔和色卡 ============ */
+  .d .card { position: relative; padding-left: 17px; overflow: hidden; }
+  .d .card.g { background: #E7F6EF; }
+  .d .card.o { background: #FFF1E1; }
+  .shade.dark .d .card.g { background: rgba(14,159,110,.16); }
+  .shade.dark .d .card.o { background: rgba(239,108,0,.16); }
+  .d .bar-l { position: absolute; left: 0; top: 0; bottom: 0; width: 4px; }
+  .d .bar-l.g { background: var(--green); }
+  .d .bar-l.o { background: var(--orange); }
+  .d .top { display: flex; align-items: center; justify-content: space-between; font-size: 10.5px; font-weight: 700; }
+  .d .top.g { color: var(--green-deep); }
+  .d .top.o { color: var(--orange-deep); }
+  .shade.dark .d .top.g { color: #4FE0A6; }
+  .shade.dark .d .top.o { color: #FFB066; }
+  .d .mid { display: flex; align-items: center; gap: 10px; margin-top: 2px; }
+  .d .code { font-size: 31px; }
+  .d .code.pickup { font-size: 28px; }
+  .d .code.g { color: var(--green-deep); }
+  .d .code.o { color: var(--orange-deep); }
+  .shade.dark .d .code.g { color: #5FE8B1; }
+  .shade.dark .d .code.o { color: #FFBE80; }
+  .d .pill {
+    margin-left: auto; height: 26px; padding: 0 11px; border-radius: 999px; color: #fff;
+    display: inline-flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 700; white-space: nowrap;
+  }
+  .d .pill svg { width: 12px; height: 12px; }
+  .d .pill.g { background: var(--green); }
+  .d .pill.o { background: var(--orange); }
+  .d .foot { display: flex; align-items: center; justify-content: space-between; margin-top: 4px; font-size: 10.5px; color: var(--sub); }
+  .shade.dark .d .foot { color: #9EABBD; }
+
+  .side-note { margin-top: 16px; font-size: 12.5px; color: var(--sub); line-height: 1.8; }
+  .spec { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 10px; }
+  .swatch { font-size: 11px; display: inline-flex; align-items: center; gap: 5px; color: var(--sub); }
+  .swatch i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <p class="eyebrow">TRAINLIVE · 验证码 / 取件码实况</p>
+    <h1>验证码 / 取件码实况 · 4 版 UI 提案</h1>
+    <p class="lead">
+      导航实况已定方案 C（iOS 分栏风）。这一组是同一张通知卡（通知 id 3004）的展开样式：绿色 = 验证码，橙色 = 取件码（取件 / 取餐 / 取件号）。
+      每版都给「验证码」「取件码」两种形态 + 亮/暗两套，所有布局都按<b>Flyme 实况卡可用高度约 112dp、宽 341dp</b>设计，且只用 RemoteViews 支持的控件与位图。
+    </p>
+  </header>
+
+  <div class="data">
+    <b>现在线上这版（方案 A）的问题：</b>图标 + 三行文字竖排，视觉重心散、留白多；左边图标和右边大字不同基线；「来自 实况测试」和「点按复制」都是 11sp 灰字，层级平；绿色 / 橙色只出现在图标和胶囊里，卡片本身看不出是哪种码。<br>
+    <b>可固定的信息：</b>码（验证码 4~8 位数字 / 取件码 3-12 字符带连字符）、种类（验证码 / 取件码）、来源 App、有效期（验证码 5 分钟 / 取件码 30 分钟）。
+    <div class="chips">
+      <span class="chip g">验证码 #0E9F6E</span>
+      <span class="chip o">取件码 #EF6C00</span>
+      <span class="chip g">浅底 #E7F6EF</span>
+      <span class="chip o">浅底 #FFF1E1</span>
+    </div>
+  </div>
+
+  <!-- ============ 方案 A ============ -->
+  <article class="design a">
+    <div class="design-head">
+      <span class="tag">方案 A</span>
+      <h2>极简大字 · 现状</h2>
+      <span class="one">作为对照 · 只做微调</span>
+    </div>
+    <p class="desc">保留现有结构：左侧大图标，右侧「来源 · 标签 / 大字码 / 点按复制」。改动最小，只把标签改成带色小圆点、码再放大一点。</p>
+    <div class="stage">
+      <div>
+        <div class="cell-label">验证码 · 亮色</div>
+        <div class="shade">
+          <div class="bar"><span class="time">21:02</span><span class="capsule g">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>482913</span></div>
+          <div class="card">
+            <div class="ico" style="color:#0E9F6E"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></div>
+            <div class="col">
+              <div class="label" style="color:#0E9F6E">验证码 · 来自 招商银行</div>
+              <div class="code">482913</div>
+              <div class="muted">点按复制验证码</div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div>
+        <div class="cell-label">取件码 · 亮色</div>
+        <div class="shade">
+          <div class="bar"><span class="time">21:02</span><span class="capsule o">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M4 8l8-4 8 4v8l-8 4-8-4z"/><path d="M4 8l8 4 8-4M12 12v8"/></svg>3-2-1045</span></div>
+          <div class="card">
+            <div class="ico" style="color:#EF6C00"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 8l8-4 8 4v8l-8 4-8-4z"/><path d="M4 8l8 4 8-4M12 12v8"/></svg></div>
+            <div class="col">
+              <div class="label" style="color:#EF6C00">取件码 · 来自 菜鸟驿站</div>
+              <div class="code pickup">3-2-1045</div>
+              <div class="muted">点按复制取件码</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </article>
+
+  <!-- ============ 方案 B ============ -->
+  <article class="design b">
+    <div class="design-head">
+      <span class="tag">方案 B</span>
+      <h2>iOS 分栏 · 与导航 C 同族</h2>
+      <span class="one">推荐 · 两张实况卡像一套</span>
+    </div>
+    <p class="desc">
+      直接沿用导航方案 C 的三栏骨架：<b>顶栏</b>彩色小方标 +「验证码」+ 右侧来源；<b>中间</b> 32sp 超粗大字码 + 右侧浅色圆角方块里的「复制」图标；<b>底栏</b>细线分隔，左边说明「点按任意位置复制」，右边写有效期。和导航实况并排挂在通知栏时是同一套排版语言。
+    </p>
+    <div class="stage">
+      <div>
+        <div class="cell-label">验证码 · 亮色</div>
+        <div class="shade">
+          <div class="bar"><span class="time">21:02</span><span class="capsule g">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>482913</span></div>
+          <div class="card">
+            <div class="top"><span class="badge g"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></span>验证码 · 招商银行<span class="right">5 分钟内有效</span></div>
+            <div class="mid">
+              <div class="code">482913</div>
+              <div class="box g"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="8" y="8" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></div>
+            </div>
+            <div class="divider"></div>
+            <div class="bottom"><span><b>点按任意位置</b> 复制验证码</span></div>
+          </div>
+        </div>
+      </div>
+      <div>
+        <div class="cell-label">取件码 · 亮色</div>
+        <div class="shade">
+          <div class="bar"><span class="time">21:02</span><span class="capsule o">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M4 8l8-4 8 4v8l-8 4-8-4z"/><path d="M4 8l8 4 8-4M12 12v8"/></svg>3-2-1045</span></div>
+          <div class="card">
+            <div class="top"><span class="badge o"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M4 8l8-4 8 4v8l-8 4-8-4z"/><path d="M4 8l8 4 8-4M12 12v8"/></svg></span>取件码 · 菜鸟驿站<span class="right">30 分钟内有效</span></div>
+            <div class="mid">
+              <div class="code pickup">3-2-1045</div>
+              <div class="box o"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="8" y="8" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></div>
+            </div>
+            <div class="divider"></div>
+            <div class="bottom"><span><b>点按任意位置</b> 复制取件码</span></div>
+          </div>
+        </div>
+      </div>
+      <div>
+        <div class="cell-label">验证码 · 夜间</div>
+        <div class="shade dark">
+          <div class="bar"><span class="time">21:02</span><span class="capsule night-g">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>482913</span></div>
+          <div class="card">
+            <div class="top"><span class="badge g"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></span>验证码 · 招商银行<span class="right">5 分钟内有效</span></div>
+            <div class="mid">
+              <div class="code">482913</div>
+              <div class="box g"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="8" y="8" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></div>
+            </div>
+            <div class="divider"></div>
+            <div class="bottom"><span><b>点按任意位置</b> 复制验证码</span></div>
+          </div>
+        </div>
+      </div>
+      <div>
+        <div class="cell-label">取件码 · 夜间</div>
+        <div class="shade dark">
+          <div class="bar"><span class="time">21:02</span><span class="capsule night-o">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M4 8l8-4 8 4v8l-8 4-8-4z"/><path d="M4 8l8 4 8-4M12 12v8"/></svg>3-2-1045</span></div>
+          <div class="card">
+            <div class="top"><span class="badge o"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M4 8l8-4 8 4v8l-8 4-8-4z"/><path d="M4 8l8 4 8-4M12 12v8"/></svg></span>取件码 · 菜鸟驿站<span class="right">30 分钟内有效</span></div>
+            <div class="mid">
+              <div class="code pickup">3-2-1045</div>
+              <div class="box o"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="8" y="8" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></div>
+            </div>
+            <div class="divider"></div>
+            <div class="bottom"><span><b>点按任意位置</b> 复制取件码</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="spec">
+      <span class="swatch"><i style="background:#0E9F6E"></i>验证码 #0E9F6E</span>
+      <span class="swatch"><i style="background:#E7F6EF"></i>验证码浅底 #E7F6EF</span>
+      <span class="swatch"><i style="background:#EF6C00"></i>取件码 #EF6C00</span>
+      <span class="swatch"><i style="background:#FFF1E1"></i>取件码浅底 #FFF1E1</span>
+    </div>
+  </article>
+
+  <!-- ============ 方案 C ============ -->
+  <article class="design c">
+    <div class="design-head">
+      <span class="tag">方案 C</span>
+      <h2>票券风 · 左边存根</h2>
+      <span class="one">最有“取件码 / 票根”的感觉</span>
+    </div>
+    <p class="desc">
+      左侧是一块渐变色存根（图标 + 竖排「验证码 / 取件码」），中间竖虚线撕口，右侧是大字码 + 带色「点按复制」标记。取件码尤其像快递柜小票，辨识度最高、和系统其他通知长得最不一样。状态栏胶囊照旧用实色码。
+    </p>
+    <div class="stage">
+      <div>
+        <div class="cell-label">验证码 · 亮色</div>
+        <div class="shade">
+          <div class="bar"><span class="time">21:02</span><span class="capsule g">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>482913</span></div>
+          <div class="card">
+            <div class="stub g">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>
+              <span>验证码</span>
+            </div>
+            <div class="perf"></div>
+            <div class="body">
+              <div class="top"><span>来自 招商银行</span><span>5 分钟</span></div>
+              <div class="code">482913</div>
+              <div class="foot g"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><rect x="8" y="8" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg>点按复制</div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div>
+        <div class="cell-label">取件码 · 亮色</div>
+        <div class="shade">
+          <div class="bar"><span class="time">21:02</span><span class="capsule o">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M4 8l8-4 8 4v8l-8 4-8-4z"/><path d="M4 8l8 4 8-4M12 12v8"/></svg>3-2-1045</span></div>
+          <div class="card">
+            <div class="stub o">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 8l8-4 8 4v8l-8 4-8-4z"/><path d="M4 8l8 4 8-4M12 12v8"/></svg>
+              <span>取件码</span>
+            </div>
+            <div class="perf"></div>
+            <div class="body">
+              <div class="top"><span>来自 菜鸟驿站</span><span>30 分钟</span></div>
+              <div class="code pickup">3-2-1045</div>
+              <div class="foot o"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><rect x="8" y="8" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg>点按复制</div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div>
+        <div class="cell-label">验证码 · 夜间</div>
+        <div class="shade dark">
+          <div class="bar"><span class="time">21:02</span><span class="capsule night-g">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>482913</span></div>
+          <div class="card">
+            <div class="stub g">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>
+              <span>验证码</span>
+            </div>
+            <div class="perf"></div>
+            <div class="body">
+              <div class="top"><span>来自 招商银行</span><span>5 分钟</span></div>
+              <div class="code">482913</div>
+              <div class="foot g"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><rect x="8" y="8" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg>点按复制</div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div>
+        <div class="cell-label">取件码 · 夜间</div>
+        <div class="shade dark">
+          <div class="bar"><span class="time">21:02</span><span class="capsule night-o">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M4 8l8-4 8 4v8l-8 4-8-4z"/><path d="M4 8l8 4 8-4M12 12v8"/></svg>3-2-1045</span></div>
+          <div class="card">
+            <div class="stub o">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 8l8-4 8 4v8l-8 4-8-4z"/><path d="M4 8l8 4 8-4M12 12v8"/></svg>
+              <span>取件码</span>
+            </div>
+            <div class="perf"></div>
+            <div class="body">
+              <div class="top"><span>来自 菜鸟驿站</span><span>30 分钟</span></div>
+              <div class="code pickup">3-2-1045</div>
+              <div class="foot o"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><rect x="8" y="8" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg>点按复制</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </article>
+
+  <!-- ============ 方案 D ============ -->
+  <article class="design d">
+    <div class="design-head">
+      <span class="tag">方案 D</span>
+      <h2>柔和色卡 · 颜色一眼区分</h2>
+      <span class="one">绿色 = 验证码 / 橙色 = 取件码</span>
+    </div>
+    <p class="desc">
+      整张卡铺一整块浅绿 / 浅橙（夜间自动换成同色系深色半透明），左侧 4dp 实色竖条压边；大字码也用深一档的主题色直接上色，右下放实色「点按复制」胶囊。不用读字，扫一眼颜色就知道是验证码还是取件码、能不能复制。
+    </p>
+    <div class="stage">
+      <div>
+        <div class="cell-label">验证码 · 亮色</div>
+        <div class="shade">
+          <div class="bar"><span class="time">21:02</span><span class="capsule gd">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>482913</span></div>
+          <div class="card g">
+            <div class="bar-l g"></div>
+            <div class="top g"><span>验证码 · 招商银行</span><span>5 分钟内有效</span></div>
+            <div class="mid">
+              <div class="code g">482913</div>
+              <div class="pill g"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><rect x="8" y="8" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg>点按复制</div>
+            </div>
+            <div class="foot"><span>复制后去对应 App 粘贴即可</span></div>
+          </div>
+        </div>
+      </div>
+      <div>
+        <div class="cell-label">取件码 · 亮色</div>
+        <div class="shade">
+          <div class="bar"><span class="time">21:02</span><span class="capsule od">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M4 8l8-4 8 4v8l-8 4-8-4z"/><path d="M4 8l8 4 8-4M12 12v8"/></svg>3-2-1045</span></div>
+          <div class="card o">
+            <div class="bar-l o"></div>
+            <div class="top o"><span>取件码 · 菜鸟驿站</span><span>30 分钟内有效</span></div>
+            <div class="mid">
+              <div class="code o pickup">3-2-1045</div>
+              <div class="pill o"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><rect x="8" y="8" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg>点按复制</div>
+            </div>
+            <div class="foot"><span>复制后去对应 App 粘贴即可</span></div>
+          </div>
+        </div>
+      </div>
+      <div>
+        <div class="cell-label">验证码 · 夜间</div>
+        <div class="shade dark">
+          <div class="bar"><span class="time">21:02</span><span class="capsule night-g">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>482913</span></div>
+          <div class="card g">
+            <div class="bar-l g"></div>
+            <div class="top g"><span>验证码 · 招商银行</span><span>5 分钟内有效</span></div>
+            <div class="mid">
+              <div class="code g">482913</div>
+              <div class="pill g"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><rect x="8" y="8" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg>点按复制</div>
+            </div>
+            <div class="foot"><span>复制后去对应 App 粘贴即可</span></div>
+          </div>
+        </div>
+      </div>
+      <div>
+        <div class="cell-label">取件码 · 夜间</div>
+        <div class="shade dark">
+          <div class="bar"><span class="time">21:02</span><span class="capsule night-o">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M4 8l8-4 8 4v8l-8 4-8-4z"/><path d="M4 8l8 4 8-4M12 12v8"/></svg>3-2-1045</span></div>
+          <div class="card o">
+            <div class="bar-l o"></div>
+            <div class="top o"><span>取件码 · 菜鸟驿站</span><span>30 分钟内有效</span></div>
+            <div class="mid">
+              <div class="code o pickup">3-2-1045</div>
+              <div class="pill o"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><rect x="8" y="8" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg>点按复制</div>
+            </div>
+            <div class="foot"><span>复制后去对应 App 粘贴即可</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </article>
+
+  <div class="side-note">
+    <b>实现说明：</b>A / B / D 都是纯 TextView + ImageView 位图，和导航方案 C 一样用 Canvas 现画圆角块与图标；C 的左侧存根用两套圆角色块位图 + 代码里画的虚线，不需要额外 drawable，RemoteViews 全部支持。四种方案的「码、标注、有效期」都来自现有 CodeParser.Hit，不需要改解析逻辑。
+  </div>
+
+</div>
+</body>
+</html>

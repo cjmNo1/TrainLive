@@ -1,0 +1,125 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  验证码 / 取件码实况 · 展开卡片（方案 B「iOS 分栏 · 与导航 C 同族」）
+  三栏结构：
+    顶栏   彩色小方标 +「验证码 · 招商银行」        | 右侧「5 分钟内有效」
+    中间   超粗大字码（如 482913）                  | 右侧浅色圆角方块里的复制图标
+    底栏   细线分隔：「点按任意位置 复制验证码」
+  背景透明：Flyme 会把它包进系统自己的圆角容器。所有颜色/位图由 CodeLiveManager 按明暗模式写入。
+-->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/code_card_root"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@android:color/transparent"
+    android:orientation="vertical"
+    android:paddingStart="14dp"
+    android:paddingTop="8dp"
+    android:paddingEnd="14dp"
+    android:paddingBottom="7dp">
+
+    <!-- 顶栏 -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <ImageView
+            android:id="@+id/code_badge"
+            android:layout_width="14dp"
+            android:layout_height="14dp"
+            android:contentDescription="@null"
+            android:scaleType="fitCenter" />
+
+        <TextView
+            android:id="@+id/code_label"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="5dp"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:textColor="#FF5A6068"
+            android:textSize="10.5sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/code_validity"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="6dp"
+            android:maxLines="1"
+            android:textColor="#FF5A6068"
+            android:textSize="10.5sp" />
+    </LinearLayout>
+
+    <!-- 中间：大字码 + 右侧复制方块 -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <TextView
+            android:id="@+id/code_value"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:includeFontPadding="false"
+            android:letterSpacing="0.08"
+            android:maxLines="1"
+            android:textColor="#FF16181C"
+            android:textSize="31sp"
+            android:textStyle="bold" />
+
+        <ImageView
+            android:id="@+id/code_copy"
+            android:layout_width="42dp"
+            android:layout_height="42dp"
+            android:layout_marginStart="10dp"
+            android:contentDescription="@null"
+            android:scaleType="fitCenter" />
+    </LinearLayout>
+
+    <!-- 底栏分隔线：RemoteViews 不允许裸 View，用 ImageView 当线 -->
+    <ImageView
+        android:id="@+id/code_divider"
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:layout_marginTop="6dp"
+        android:background="#FFE5E8ED"
+        android:contentDescription="@null"
+        android:scaleType="fitXY" />
+
+    <!-- 底栏：点按任意位置 复制验证码/取件码 -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="5dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <TextView
+            android:id="@+id/code_hint_tap"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:maxLines="1"
+            android:text="点按任意位置"
+            android:textColor="#FF16181C"
+            android:textSize="11sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/code_hint"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="4dp"
+            android:maxLines="1"
+            android:text="复制验证码"
+            android:textColor="#FF5A6068"
+            android:textSize="11sp" />
+    </LinearLayout>
+</LinearLayout>
