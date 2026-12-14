@@ -22,10 +22,12 @@ import android.util.Log
 import android.view.View
 import android.view.accessibility.AccessibilityManager
 import android.widget.Button
+import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.CompoundButton
+import android.widget.ScrollView
 import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
@@ -34,6 +36,8 @@ import java.util.Calendar
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.ColorUtils
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import com.xiaoyu.trainlive.capture.ScreenReaderService
 import com.xiaoyu.trainlive.capture.TripNotificationListener
 import com.xiaoyu.trainlive.data.CalendarRepository
@@ -61,26 +65,27 @@ class MainActivity : AppCompatActivity() {
     private lateinit var exactAlarmButton: Button
     private lateinit var sceneSwitches: Map<TripKind, Switch>
 
-    // —— 首页「当前行程」大卡 ——
-    private lateinit var heroCard: LinearLayout
-    private lateinit var heroIcon: ImageView
-    private lateinit var heroNo: TextView
-    private lateinit var heroKind: TextView
-    private lateinit var heroStatus: TextView
-    private lateinit var heroSeat: TextView
-    private lateinit var heroSeatLabel: TextView
-    private lateinit var heroRemain: TextView
-    private lateinit var heroRemainLabel: TextView
-    private lateinit var heroGate: TextView
-    private lateinit var heroGateLabel: TextView
-    private lateinit var heroFrom: TextView
-    private lateinit var heroDep: TextView
-    private lateinit var heroTo: TextView
-    private lateinit var heroArr: TextView
-    private lateinit var heroTrack: ProgressBar
-    private lateinit var heroEmpty: TextView
-    /** updateHero 当前展示的行程，供点按编辑时取 eventId/原值；无行程为 null */
-    private var heroCurrentTrip: Trip? = null
+    // —— 底部页签 ——
+    private lateinit var pageTrips: ScrollView
+    private lateinit var pageStatus: ScrollView
+    private lateinit var pageAbout: ScrollView
+    private lateinit var tabTrips: LinearLayout
+    private lateinit var tabStatus: LinearLayout
+    private lateinit var tabAbout: LinearLayout
+
+    // —— 首页「当前行程」轮播 ——
+    // 一张卡一趟行程，左右滑动切换；卡片由 item_hero_card 动态 inflate，
+    // 所有字段都用 root.findViewById 取，互不干扰（同一 id 在不同子树里是安全的）。
+    private lateinit var heroPager: HorizontalScrollView
+    private lateinit var heroRow: LinearLayout
+    private lateinit var heroDots: LinearLayout
+    /** 轮播里正在展示的行程，顺序即页序（未结束的行程，按发车时间升序） */
+    private var heroTrips: List<Trip> = emptyList()
+    /** 当前页索引，重建轮播后用它把位置还原 */
+    private var heroIndex = 0
+    /** 滚动停止 140ms 后吸附到最近一张卡；fling 过程中一直被重置 */
+    private val snapHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private val snapRunnable = Runnable { snapToNearest() }
     /** 避免初始化时触发开关监听导致重复重排闹钟 */
     private var switchesInitializing = true
     /** 正在联网查时刻表，避免重入 */
@@ -115,23 +120,33 @@ class MainActivity : AppCompatActivity() {
             TripKind.FLIGHT to findViewById(R.id.switch_flight),
             TripKind.SHOW to findViewById(R.id.switch_show),
         )
-        heroCard = findViewById(R.id.hero_card)
-        heroIcon = findViewById(R.id.hero_icon)
-        heroNo = findViewById(R.id.hero_no)
-        heroKind = findViewById(R.id.hero_kind)
-        heroStatus = findViewById(R.id.hero_status)
-        heroSeat = findViewById(R.id.hero_seat)
-        heroSeatLabel = findViewById(R.id.hero_seat_label)
-        heroRemain = findViewById(R.id.hero_remain)
-        heroRemainLabel = findViewById(R.id.hero_remain_label)
-        heroGate = findViewById(R.id.hero_gate)
-        heroGateLabel = findViewById(R.id.hero_gate_label)
-        heroFrom = findViewById(R.id.hero_from)
-        heroDep = findViewById(R.id.hero_dep)
-        heroTo = findViewById(R.id.hero_to)
-        heroArr = findViewById(R.id.hero_arr)
-        heroTrack = findViewById(R.id.hero_track)
-        heroEmpty = findViewById(R.id.hero_empty)
+        // 三页签 + 轮播容器
+        pageTrips = findViewById(R.id.page_trips)
+        pageStatus = findViewById(R.id.page_status)
+        pageAbout = findViewById(R.id.page_about)
+        tabTrips = findViewById(R.id.tab_trips)
+        tabStatus = findViewById(R.id.tab_status)
+        tabAbout = findViewById(R.id.tab_about)
+        heroPager = findViewById(R.id.hero_pager)
+        heroRow = findViewById(R.id.hero_row)
+        heroDots = findViewById(R.id.hero_dots)
+
+        tabTrips.setOnClickListener { switchTab(0) }
+        tabStatus.setOnClickListener { switchTab(1) }
+        tabAbout.setOnClickListener { switchTab(2) }
+        setupHeroPager()
+        applyTabBarInsets()
+        switchTab(0)
+
+        // 关于页：版本号取自 PackageInfo，不依赖 buildConfig（AGP 8 默认关掉了它）
+        val ver = runCatching {
+            packageManager.getPackageInfo(packageName, 0).versionName
+        }.getOrNull().orEmpty()
+        findViewById<TextView>(R.id.about_version).text = "v$ver"
+        findViewById<TextView>(R.id.about_github).setOnClickListener {
+            runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(GITHUB_URL))) }
+                .onFailure { Toast.makeText(this, "没有可用的浏览器", Toast.LENGTH_SHORT).show() }
+        }
         // 先恢复上次的开关状态，再挂监听
         sceneSwitches.forEach { (kind, sw) -> sw.isChecked = SceneSwitch.isEnabled(kind, this) }
         switchesInitializing = false
@@ -162,6 +177,57 @@ class MainActivity : AppCompatActivity() {
         }
         exactAlarmButton.setOnClickListener { onExactAlarmClicked() }
         refreshStatus()
+    }
+
+    // ==================== 底部页签 ====================
+
+    private fun switchTab(index: Int) {
+        pageTrips.visibility = if (index == 0) View.VISIBLE else View.GONE
+        pageStatus.visibility = if (index == 1) View.VISIBLE else View.GONE
+        pageAbout.visibility = if (index == 2) View.VISIBLE else View.GONE
+        // 选中态交给 selector（res/color/tab_tint）：ViewGroup 会把 selected 分发给子 View，
+        // 图标和文字一起变色，不用逐个 setTextColor / setImageTintList
+        tabTrips.isSelected = index == 0
+        tabStatus.isSelected = index == 1
+        tabAbout.isSelected = index == 2
+        // 权限可能在系统设置里刚改过，切到状态页时重新判一次，别显示上次的旧结论
+        if (index == 1) refreshStatus()
+    }
+
+    /**
+     * 底部页签让开导航栏，页面让开状态栏。
+     *
+     * targetSdk 35 在 Android 15+ 强制 edge-to-edge，系统不再自动给内容留出状态栏与
+     * 导航栏；不补这段，页签会被手势条压住、标题会顶到状态栏上。非 edge-to-edge
+     * 的机型 insets 为 0，等于什么都没做。
+     */
+    private fun applyTabBarInsets() {
+        val bar = findViewById<LinearLayout>(R.id.tab_bar)
+        ViewCompat.setOnApplyWindowInsetsListener(bar) { v, insets ->
+            val bottom = insets.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom
+            v.setPadding(v.paddingLeft, v.paddingTop, v.paddingRight, bottom)
+            insets
+        }
+        val pages = findViewById<android.widget.FrameLayout>(R.id.page_container)
+        ViewCompat.setOnApplyWindowInsetsListener(pages) { v, insets ->
+            val top = insets.getInsets(WindowInsetsCompat.Type.statusBars()).top
+            v.setPadding(0, top, 0, 0)
+            insets
+        }
+    }
+
+    /** 滚动停止 140ms 后吸附到最近一张卡；fling 途中每次滚动变化都会把计时重置 */
+    private fun setupHeroPager() {
+        heroPager.setOnScrollChangeListener { _, _, _, _, _ ->
+            snapHandler.removeCallbacks(snapRunnable)
+            snapHandler.postDelayed(snapRunnable, 140)
+        }
+    }
+
+    override fun onDestroy() {
+        // 吸附定时器可能还挂着；Activity 走了就取消，别让它在销毁后回调
+        snapHandler.removeCallbacks(snapRunnable)
+        super.onDestroy()
     }
 
     override fun onResume() {
@@ -273,22 +339,60 @@ class MainActivity : AppCompatActivity() {
      * 排版，不再自己推断状态，否则迟早出现「App 说检票中、锁屏说候车」。
      * 轨道进度也刻意用与实况相同的线性时间推算，不做第二套算法。
      */
-    private fun updateHero() {
+    private fun buildHeroCarousel() {
         val trips = runCatching { loadTrips().first }.getOrDefault(emptyList())
         val now = System.currentTimeMillis()
 
-        // 优先「正在窗口里」的那一趟；否则最近的一趟还没结束的；全都结束了就回到空闲。
-        // 不能再退回「最后一趟」—— 历史攒多了以后，大卡会一直挂着上个月的一趟车，
-        // 用户会以为 App 还在管这趟。
-        fun windowEnd(t: Trip) = if (t.arriveAt > t.departAt) t.arriveAt else t.departAt + 6 * 3600_000L
-        val trip = trips.firstOrNull {
-            now in (it.departAt - 3 * 3600_000L)..(windowEnd(it) + 30 * 60_000L) && !it.isOver(now)
+        // 轮播只放还没结束的行程（正在路上 / 待发车），按发车时间升序 ——
+        // 已经在车上的那一趟 departAt 最早，自然排在第一张。历史进下面的清单，不占轮播。
+        heroTrips = trips.filter { !it.isOver(now) }.sortedBy { it.departAt }
+        heroIndex = heroIndex.coerceIn(0, (heroTrips.size - 1).coerceAtLeast(0))
+
+        heroRow.removeAllViews()
+        val step = cardStep()
+        val cardWidth = step - gapPx()
+
+        if (heroTrips.isEmpty()) {
+            heroRow.addView(
+                buildHeroCard(null, now),
+                LinearLayout.LayoutParams(cardWidth, LinearLayout.LayoutParams.WRAP_CONTENT),
+            )
+        } else {
+            heroTrips.forEachIndexed { i, t ->
+                val lp = LinearLayout.LayoutParams(cardWidth, LinearLayout.LayoutParams.WRAP_CONTENT)
+                // 用 marginStart 而不是在每张卡上都加 marginEnd，否则最后一张后面会多一段空白
+                if (i > 0) lp.marginStart = gapPx()
+                heroRow.addView(buildHeroCard(t, now), lp)
+            }
         }
-            ?: trips.filter { !it.isOver(now) }.minByOrNull { it.departAt }
+        refreshDots()
+
+        // 重建后把滚动位置还原到原来那一页（编辑字段会触发整页刷新，不能跳回第一张）
+        val settleTo = if (heroTrips.isEmpty()) 0 else heroIndex * step
+        heroPager.post { heroPager.scrollTo(settleTo, 0) }
+    }
+
+    /** 一张卡一趟行程；[trip] 为 null 时渲染「还没有行程」的占位卡 */
+    private fun buildHeroCard(trip: Trip?, now: Long): View {
+        val v = layoutInflater.inflate(R.layout.item_hero_card, heroRow, false)
+        val heroIcon = v.findViewById<ImageView>(R.id.hero_icon)
+        val heroNo = v.findViewById<TextView>(R.id.hero_no)
+        val heroKind = v.findViewById<TextView>(R.id.hero_kind)
+        val heroStatus = v.findViewById<TextView>(R.id.hero_status)
+        val heroSeat = v.findViewById<TextView>(R.id.hero_seat)
+        val heroSeatLabel = v.findViewById<TextView>(R.id.hero_seat_label)
+        val heroRemain = v.findViewById<TextView>(R.id.hero_remain)
+        val heroRemainLabel = v.findViewById<TextView>(R.id.hero_remain_label)
+        val heroGate = v.findViewById<TextView>(R.id.hero_gate)
+        val heroGateLabel = v.findViewById<TextView>(R.id.hero_gate_label)
+        val heroFrom = v.findViewById<TextView>(R.id.hero_from)
+        val heroDep = v.findViewById<TextView>(R.id.hero_dep)
+        val heroTo = v.findViewById<TextView>(R.id.hero_to)
+        val heroArr = v.findViewById<TextView>(R.id.hero_arr)
+        val heroTrack = v.findViewById<ProgressBar>(R.id.hero_track)
+        val heroEmpty = v.findViewById<TextView>(R.id.hero_empty)
 
         if (trip == null) {
-            heroCurrentTrip = null
-            bindHeroEditingLive()
             heroEmpty.visibility = View.VISIBLE
             heroStatus.text = "空闲"
             heroNo.text = "—"
@@ -300,22 +404,17 @@ class MainActivity : AppCompatActivity() {
             heroDep.text = "--:--"; heroArr.text = "--:--"
             heroIcon.setImageDrawable(null)
             heroTrack.progress = 0
-            return
+            return v
         }
         heroEmpty.visibility = View.GONE
-        heroCurrentTrip = trip
 
         val merged = TripStore.merge(trip)
         val flight = trip.kind == TripKind.FLIGHT
         val show = trip.kind == TripKind.SHOW
-        // App 里不跟状态换色（v1.12.1）。
-        //
-        // 通知卡片早就把这个毛病改掉了，首页大卡却还在按状态跳色：同一趟车
-        // 刷新两次，色块从橙变蓝再变绿，看着像换了个应用；而且每次抬眼都得
-        // 重新认一遍「这个色 = 现在什么阶段」。这里和卡片保持同一套分工 ——
+        // App 里不跟状态换色（v1.12.1）：
+        // 通知卡片早就把这个毛病改掉了，首页大卡却还在按状态跳色 —— 同一趟车刷新两次，
+        // 色块从橙变蓝再变绿，看着像换了个应用。这里和卡片保持同一套分工：
         // 颜色只做品牌，状态交给胶囊里那两个字说。
-        val color = ACCENT
-        val d = resources.displayMetrics.density
         val arrEff = if (trip.arriveAt > trip.departAt) trip.arriveAt else 0L
 
         heroNo.text = trip.trainNo.ifBlank { "行程" }
@@ -330,7 +429,7 @@ class MainActivity : AppCompatActivity() {
             (if (flight) "航班" else "火车") + " · " + DateFormat.format("MM-dd", trip.departAt)
         }
 
-        heroCard.setBackgroundResource(
+        v.setBackgroundResource(
             if (flight) R.drawable.bg_hero_flight else R.drawable.bg_hero,
         )
         heroIcon.setImageResource(
@@ -398,8 +497,64 @@ class MainActivity : AppCompatActivity() {
             arrEff > now -> humanLeft(arrEff - now)
             else -> "—"
         }
-        // 字段的「可编辑」下划线与点按/长按分发随当前行程刷新
-        bindHeroEditingLive()
+        // 可编辑字段的下划线与点按/长按分发绑在这一张卡自己的行程上
+        bindCardEditing(v, trip)
+        return v
+    }
+
+    // ==================== 轮播：吸附与指示点 ====================
+
+    /** 一页的跨度 = 卡宽（屏宽 - 左右各 20dp）+ 卡间距 10dp */
+    private fun cardStep(): Int {
+        val d = resources.displayMetrics.density
+        return (resources.displayMetrics.widthPixels - (40 * d).toInt()) + gapPx()
+    }
+
+    private fun gapPx(): Int = (10 * resources.displayMetrics.density).toInt()
+
+    /**
+     * 手指离开后吸附到最近一张。
+     *
+     * 不用 ViewPager2 是为了不引入新依赖（离线构建是硬约束），而且这里只有两三张卡，
+     * HorizontalScrollView + 定时吸附足够。定时器在每次滚动变化时被重置，
+     * 所以 fling 还没停就不会抢着吸附。
+     */
+    private fun snapToNearest() {
+        if (heroTrips.size <= 1) return
+        val step = cardStep()
+        if (step <= 0) return
+        val idx = ((heroPager.scrollX + step / 2) / step).coerceIn(0, heroTrips.lastIndex)
+        if (idx != heroIndex) {
+            heroIndex = idx
+            refreshDots()
+        }
+        val target = idx * step
+        // 已经在目标位置就别再 smoothScroll，否则会自己触发自己、反复微调
+        if (kotlin.math.abs(heroPager.scrollX - target) > 2) heroPager.smoothScrollTo(target, 0)
+    }
+
+    /** 指示点：一张卡时隐藏，选中那颗是品牌蓝、略大一点 */
+    private fun refreshDots() {
+        heroDots.removeAllViews()
+        if (heroTrips.size <= 1) {
+            heroDots.visibility = View.GONE
+            return
+        }
+        heroDots.visibility = View.VISIBLE
+        val d = resources.displayMetrics.density
+        heroTrips.indices.forEach { i ->
+            val on = i == heroIndex
+            val size = ((if (on) 7 else 6) * d).toInt()
+            val dot = View(this).apply {
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    cornerRadius = size / 2f
+                    setColor(if (on) ACCENT else Color.parseColor("#FFD3D8E0"))
+                }
+            }
+            val lp = LinearLayout.LayoutParams(size, size)
+            if (i > 0) lp.marginStart = (5 * d).toInt()
+            heroDots.addView(dot, lp)
+        }
     }
 
     // ==================== 大卡字段手动校正 ====================
@@ -419,30 +574,33 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    /** 给可编辑字段加下划线提示；点按编辑、长按清除恢复自动。每次刷新重新绑定，闭包捕获最新行程 */
-    private fun markEditable(tv: TextView, field: String) {
-        val ok = editable(heroCurrentTrip, field)
+    /** 给可编辑字段加下划线提示；点按编辑、长按清除恢复自动。一张卡各绑各的行程 */
+    private fun markEditable(tv: TextView, trip: Trip, field: String) {
+        val ok = editable(trip, field)
         tv.paintFlags = if (ok) tv.paintFlags or android.graphics.Paint.UNDERLINE_TEXT_FLAG
                         else tv.paintFlags and android.graphics.Paint.UNDERLINE_TEXT_FLAG.inv()
-        tv.setOnClickListener { if (ok) editField(field) }
-        tv.setOnLongClickListener { if (ok) clearField(field) else false }
+        tv.setOnClickListener { if (ok) editField(trip, field) }
+        tv.setOnLongClickListener { if (ok) clearField(trip, field) else false }
     }
 
-    /** 大卡字段统一挂编辑能力（在 updateHero 末尾调用，随当前行程实时变化） */
-    private fun bindHeroEditingLive() {
-        markEditable(heroNo, "name")
-        markEditable(heroDep, "depart")
-        markEditable(heroArr, "arrive")
-        markEditable(heroSeat, "seat")
-        markEditable(heroGate, "gate")
+    /** 一张卡上的全部可编辑点：标题 / 开始 / 散场 / 座位 / 影厅 */
+    private fun bindCardEditing(root: View, trip: Trip) {
+        markEditable(root.findViewById(R.id.hero_no), trip, "name")
+        markEditable(root.findViewById(R.id.hero_dep), trip, "depart")
+        markEditable(root.findViewById(R.id.hero_arr), trip, "arrive")
+        markEditable(root.findViewById(R.id.hero_seat), trip, "seat")
+        markEditable(root.findViewById(R.id.hero_gate), trip, "gate")
         // 演出时「开始 / 散场」两个大字本身也可点改（火车/航班时它们是站名，editable 会拒掉）
-        heroFrom.setOnClickListener { if (editable(heroCurrentTrip, "startBig")) editField("depart") }
-        heroTo.setOnClickListener { if (editable(heroCurrentTrip, "endBig")) editField("arrive") }
+        root.findViewById<TextView>(R.id.hero_from).setOnClickListener {
+            if (editable(trip, "startBig")) editField(trip, "depart")
+        }
+        root.findViewById<TextView>(R.id.hero_to).setOnClickListener {
+            if (editable(trip, "endBig")) editField(trip, "arrive")
+        }
     }
 
     /** 编辑后的落库 + 联动：重排闹钟、重排服务、刷新界面 */
-    private fun applyEdit(mutate: (TripEdit) -> TripEdit) {
-        val trip = heroCurrentTrip ?: return
+    private fun applyEdit(trip: Trip, mutate: (TripEdit) -> TripEdit) {
         val cur = TripPrefs.getEdit(trip.eventId, this) ?: TripEdit(trip.eventId)
         TripPrefs.setEdit(mutate(cur), this)
         TripAlarmScheduler.rescheduleAll(this)
@@ -450,26 +608,24 @@ class MainActivity : AppCompatActivity() {
         refreshStatus()
     }
 
-    private fun editField(field: String) {
-        val trip = heroCurrentTrip ?: return
+    private fun editField(trip: Trip, field: String) {
         if (!editable(trip, field)) return
         when (field) {
-            "name" -> editText(field, "演出名称", trip.trainNo)
+            "name" -> editText(trip, field, "演出名称", trip.trainNo)
             "depart", "arrive" -> editTime(trip, field)
-            "seat" -> editText(field, "座位", trip.seat)
-            "gate" -> editText(field, "影厅", trip.gate)
+            "seat" -> editText(trip, field, "座位", trip.seat)
+            "gate" -> editText(trip, field, "影厅", trip.gate)
         }
     }
 
-    private fun clearField(field: String): Boolean {
-        val trip = heroCurrentTrip ?: return false
+    private fun clearField(trip: Trip, field: String): Boolean {
         if (!editable(trip, field)) return false
         when (field) {
-            "name" -> applyEdit { it.copy(name = "") }
-            "depart" -> applyEdit { it.copy(departAt = 0L) }
-            "arrive" -> applyEdit { it.copy(arriveAt = 0L) }
-            "seat" -> applyEdit { it.copy(seat = "") }
-            "gate" -> applyEdit { it.copy(gate = "") }
+            "name" -> applyEdit(trip) { it.copy(name = "") }
+            "depart" -> applyEdit(trip) { it.copy(departAt = 0L) }
+            "arrive" -> applyEdit(trip) { it.copy(arriveAt = 0L) }
+            "seat" -> applyEdit(trip) { it.copy(seat = "") }
+            "gate" -> applyEdit(trip) { it.copy(gate = "") }
         }
         Toast.makeText(this, "已恢复自动识别", Toast.LENGTH_SHORT).show()
         return true
@@ -486,7 +642,7 @@ class MainActivity : AppCompatActivity() {
             { _, hour, minute ->
                 val ts = clockToMillis(trip, hour, minute, isStart)
                 if (ts > 0) {
-                    applyEdit { if (isStart) it.copy(departAt = ts) else it.copy(arriveAt = ts) }
+                    applyEdit(trip) { if (isStart) it.copy(departAt = ts) else it.copy(arriveAt = ts) }
                     Toast.makeText(this, "已手动校正${if (isStart) "开始" else "结束"}时间", Toast.LENGTH_SHORT).show()
                 }
             },
@@ -496,7 +652,7 @@ class MainActivity : AppCompatActivity() {
         )
         picker.setTitle("${if (isStart) "开始" else "结束"}时间 · 点按滚轮选择")
         picker.setButton(AlertDialog.BUTTON_NEUTRAL, "恢复自动") { _, _ ->
-            applyEdit { if (isStart) it.copy(departAt = 0L) else it.copy(arriveAt = 0L) }
+            applyEdit(trip) { if (isStart) it.copy(departAt = 0L) else it.copy(arriveAt = 0L) }
             Toast.makeText(this, "已恢复自动识别", Toast.LENGTH_SHORT).show()
         }
         picker.show()
@@ -516,7 +672,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     /** 文本字段（演出名称 / 座位 / 影厅）：留空并保存 = 恢复自动 */
-    private fun editText(field: String, label: String, current: String) {
+    private fun editText(trip: Trip, field: String, label: String, current: String) {
         val input = android.widget.EditText(this).apply {
             setText(current)
             setSingleLine()
@@ -533,7 +689,7 @@ class MainActivity : AppCompatActivity() {
             .setView(input)
             .setPositiveButton("保存") { _, _ ->
                 val value = input.text.toString().trim()
-                applyEdit {
+                applyEdit(trip) {
                     when (field) {
                         // 大卡标题是单行大字，留 24 字上限，再多会挤掉状态胶囊
                         "name" -> it.copy(name = value.take(24))
@@ -627,7 +783,7 @@ class MainActivity : AppCompatActivity() {
         notifListenerButton.text =
             if (notifOk) "通知使用权　已开启" else "开启动态 · 通知使用权"
 
-        updateHero()
+        buildHeroCarousel()
         if (hasCalendar) {
             renderTrips()
         } else {
@@ -921,5 +1077,7 @@ class MainActivity : AppCompatActivity() {
         private const val REQ_PERMS = 1001
         /** 历史出行一次展开多少条；再多就只提示剩余条数，避免一屏滚不完 */
         private const val HISTORY_PAGE = 20
+        /** 关于页的开源地址 */
+        private const val GITHUB_URL = "https://github.com/cjmNo1/TrainLive"
     }
 }

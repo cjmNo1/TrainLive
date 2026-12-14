@@ -1,586 +1,827 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  主界面 v1.11.0 ——「雾光 + 多彩」。
+  主界面 v1.17.0 —— 底部三页签（行程 / 状态 / 关于）。
 
-  设计取向（见 TrainLive-test/design.html 方向 A + B 色板）：
-  1. 页面是浅雾底（#F4F6FA），内容放在白色大圆角卡上，靠留白分层，不堆边框；
-  2. 颜色只出现在三个地方：状态胶囊、图标块、行程轨道 —— 其余一律中性色；
-  3. 顶部一张「当前行程」大卡，把车次、状态、时刻、轨道放进一屏，
-     用户打开 App 不用读表格就知道走到哪一步；
-  4. 设置项做成「彩色图标 + 文字 + 状态」的行，比纯文字按钮好扫。
+  为什么要分页：这一版之前所有东西都堆在一条长滚动里，行程一多就得一路滑到底，
+  权限、开关、列表混在一起，没有主次。现在按「看什么」拆成三页：
+
+    行程 —— 打开就要看的东西：当前行程轮播 + 行程清单
+    状态 —— 偶尔才改的东西：权限、提醒场景开关、运行情况
+    关于 —— 一次性阅读：设计初衷、原理、隐私
+
+  每一页自己滚动，底部页签固定不动，切页不丢滚动位置。
 -->
-<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="#FFF4F6FA"
-    android:fillViewport="true"
-    android:scrollbars="none">
+    android:orientation="vertical">
 
-    <LinearLayout
+    <!-- ==================== 页面容器 ==================== -->
+    <FrameLayout
+        android:id="@+id/page_container"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="vertical"
-        android:paddingStart="20dp"
-        android:paddingTop="28dp"
-        android:paddingEnd="20dp"
-        android:paddingBottom="36dp">
+        android:layout_height="0dp"
+        android:layout_weight="1">
 
-        <!-- ===== 标题 ===== -->
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:letterSpacing="0.01"
-            android:text="行程实况"
-            android:textColor="#FF10131A"
-            android:textSize="27sp"
-            android:textStyle="bold" />
-
-        <TextView
-            android:id="@+id/subtitle"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="6dp"
-            android:text="发车前 2 小时自动亮起锁屏实况，行程结束自动收起"
-            android:textColor="#FF8A8F98"
-            android:textSize="13sp" />
-
-        <!-- ===== 当前行程大卡：登机牌版式 =====
-             整张卡就是票面 —— 蓝底、白色文字，三块固定区域（票头 / 站名 / 字段）。
-             和负一屏那份是同一套语言，只是竖着排、有真实圆角与半透明格。 -->
-        <LinearLayout
-            android:id="@+id/hero_card"
+        <!-- ==================== 页一：行程 ==================== -->
+        <ScrollView
+            android:id="@+id/page_trips"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="20dp"
-            android:background="@drawable/bg_hero"
-            android:orientation="vertical"
-            android:paddingBottom="16dp">
+            android:layout_height="match_parent"
+            android:fillViewport="true"
+            android:scrollbars="none">
 
-            <!-- 票头：车次 · 类型日期 ···· 状态 -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:gravity="center_vertical"
-                android:orientation="horizontal"
-                android:paddingStart="16dp"
-                android:paddingTop="15dp"
-                android:paddingEnd="16dp">
+                android:orientation="vertical"
+                android:paddingStart="20dp"
+                android:paddingTop="24dp"
+                android:paddingEnd="20dp"
+                android:paddingBottom="24dp">
 
                 <TextView
-                    android:id="@+id/hero_no"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:letterSpacing="0.06"
-                    android:ellipsize="end"
-                    android:maxLines="1"
-                    android:text="—"
-                    android:textColor="#FFFFFFFF"
-                    android:textSize="20sp"
+                    android:letterSpacing="0.01"
+                    android:text="行程实况"
+                    android:textColor="#FF10131A"
+                    android:textSize="27sp"
                     android:textStyle="bold" />
 
                 <TextView
-                    android:id="@+id/hero_kind"
-                    android:layout_width="0dp"
+                    android:id="@+id/subtitle"
+                    android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginStart="9dp"
-                    android:layout_weight="1"
-                    android:ellipsize="end"
-                    android:maxLines="1"
-                    android:textColor="#B8FFFFFF"
+                    android:layout_marginTop="6dp"
+                    android:text="发车前 2 小时自动亮起锁屏实况，行程结束自动收起"
+                    android:textColor="#FF8A8F98"
+                    android:textSize="13sp" />
+
+                <!-- ===== 当前行程轮播 =====
+                     一趟一张卡，左右滑动切换；卡片宽 = 屏宽 - 40dp（两侧留白 20dp），
+                     卡间距 10dp。吸附与首尾回弹都在代码里算，不引 ViewPager2。 -->
+                <HorizontalScrollView
+                    android:id="@+id/hero_pager"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="18dp"
+                    android:clipToPadding="false"
+                    android:overScrollMode="never"
+                    android:scrollbars="none">
+
+                    <LinearLayout
+                        android:id="@+id/hero_row"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal" />
+                </HorizontalScrollView>
+
+                <!-- 指示点：行程只有一趟时自动隐藏 -->
+                <LinearLayout
+                    android:id="@+id/hero_dots"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:gravity="center"
+                    android:orientation="horizontal" />
+
+                <!-- ===== 主按钮 ===== -->
+                <androidx.appcompat.widget.AppCompatButton
+                    android:id="@+id/start_button"
+                    android:layout_width="match_parent"
+                    android:layout_height="54dp"
+                    android:layout_marginTop="16dp"
+                    android:background="@drawable/bg_btn_primary"
+                    android:backgroundTint="@null"
+                    android:text="启用行程提醒"
+                    android:textAllCaps="false"
+                    android:textColor="#FFFFFFFF"
+                    android:textSize="15sp"
+                    android:textStyle="bold" />
+
+                <!-- 演示入口：还没到出行那天的人，也要能先看到实况长什么样 -->
+                <TextView
+                    android:id="@+id/demo_button"
+                    android:layout_width="match_parent"
+                    android:layout_height="44dp"
+                    android:layout_marginTop="10dp"
+                    android:background="@drawable/bg_demo_chip"
+                    android:gravity="center"
+                    android:text="还没有行程？预览一下效果"
+                    android:textColor="#FF2E7BF6"
+                    android:textSize="13.5sp"
+                    android:textStyle="bold" />
+
+                <!-- ===== 识别到的行程 ===== -->
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="4dp"
+                    android:layout_marginTop="24dp"
+                    android:letterSpacing="0.06"
+                    android:text="识别到的行程"
+                    android:textColor="#FF9AA0A8"
+                    android:textSize="11sp" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:background="@drawable/bg_card"
+                    android:orientation="vertical"
+                    android:paddingStart="18dp"
+                    android:paddingTop="16dp"
+                    android:paddingEnd="18dp"
+                    android:paddingBottom="10dp">
+
+                    <TextView
+                        android:id="@+id/trip_text"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:lineSpacingExtra="8dp"
+                        android:textColor="#FF33363B"
+                        android:textSize="13sp" />
+
+                    <TextView
+                        android:id="@+id/trip_count"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginBottom="8dp"
+                        android:textColor="#FFB6BCC5"
+                        android:textSize="10.5sp" />
+
+                    <!-- 票根条在代码里按行程条数动态加进来 -->
+                    <LinearLayout
+                        android:id="@+id/trip_list"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical" />
+                </LinearLayout>
+            </LinearLayout>
+        </ScrollView>
+
+        <!-- ==================== 页二：状态 ==================== -->
+        <ScrollView
+            android:id="@+id/page_status"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:fillViewport="true"
+            android:scrollbars="none"
+            android:visibility="gone">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:paddingStart="20dp"
+                android:paddingTop="24dp"
+                android:paddingEnd="20dp"
+                android:paddingBottom="24dp">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:letterSpacing="0.01"
+                    android:text="运行状态"
+                    android:textColor="#FF10131A"
+                    android:textSize="27sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:text="权限、提醒场景与当前运行情况"
+                    android:textColor="#FF8A8F98"
+                    android:textSize="13sp" />
+
+                <!-- ===== 授权 / 设置项：彩色图标 + 说明 ===== -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="18dp"
+                    android:background="@drawable/bg_card"
+                    android:orientation="vertical"
+                    android:paddingStart="6dp"
+                    android:paddingTop="4dp"
+                    android:paddingEnd="6dp"
+                    android:paddingBottom="4dp">
+
+                    <androidx.appcompat.widget.AppCompatButton
+                        android:id="@+id/btn_exact_alarm"
+                        android:layout_width="match_parent"
+                        android:layout_height="54dp"
+                        android:background="@android:color/transparent"
+                        android:backgroundTint="@null"
+                        android:drawableStart="@drawable/ic_bell"
+                        android:drawablePadding="12dp"
+                        android:drawableTint="#FFF59E0B"
+                        android:gravity="start|center_vertical"
+                        android:paddingStart="12dp"
+                        android:paddingEnd="12dp"
+                        android:text="授权精确闹钟"
+                        android:textAllCaps="false"
+                        android:textColor="#FF10131A"
+                        android:textSize="14sp" />
+
+                    <View
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp"
+                        android:layout_marginStart="46dp"
+                        android:background="#0D000000" />
+
+                    <androidx.appcompat.widget.AppCompatButton
+                        android:id="@+id/btn_a11y"
+                        android:layout_width="match_parent"
+                        android:layout_height="54dp"
+                        android:background="@android:color/transparent"
+                        android:backgroundTint="@null"
+                        android:drawableStart="@drawable/ic_ticket"
+                        android:drawablePadding="12dp"
+                        android:drawableTint="#FF3F7BFF"
+                        android:gravity="start|center_vertical"
+                        android:paddingStart="12dp"
+                        android:paddingEnd="12dp"
+                        android:text="开启识屏 · 无障碍读屏"
+                        android:textAllCaps="false"
+                        android:textColor="#FF10131A"
+                        android:textSize="14sp" />
+
+                    <View
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp"
+                        android:layout_marginStart="46dp"
+                        android:background="#0D000000" />
+
+                    <androidx.appcompat.widget.AppCompatButton
+                        android:id="@+id/btn_notif_listener"
+                        android:layout_width="match_parent"
+                        android:layout_height="54dp"
+                        android:background="@android:color/transparent"
+                        android:backgroundTint="@null"
+                        android:drawableStart="@drawable/ic_calendar"
+                        android:drawablePadding="12dp"
+                        android:drawableTint="#FF22C55E"
+                        android:gravity="start|center_vertical"
+                        android:paddingStart="12dp"
+                        android:paddingEnd="12dp"
+                        android:text="开启动态 · 通知使用权"
+                        android:textAllCaps="false"
+                        android:textColor="#FF10131A"
+                        android:textSize="14sp" />
+                </LinearLayout>
+
+                <!-- ===== 提醒场景 ===== -->
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="4dp"
+                    android:layout_marginTop="24dp"
+                    android:letterSpacing="0.06"
+                    android:text="提醒场景"
+                    android:textColor="#FF9AA0A8"
+                    android:textSize="11sp" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:background="@drawable/bg_card"
+                    android:orientation="vertical"
+                    android:paddingStart="18dp"
+                    android:paddingTop="4dp"
+                    android:paddingEnd="18dp"
+                    android:paddingBottom="4dp">
+
+                    <Switch
+                        android:id="@+id/switch_train"
+                        android:layout_width="match_parent"
+                        android:layout_height="54dp"
+                        android:checked="true"
+                        android:text="🚄  火车票"
+                        android:textColor="#FF10131A"
+                        android:textSize="15sp" />
+
+                    <View
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp"
+                        android:background="#0D000000" />
+
+                    <Switch
+                        android:id="@+id/switch_flight"
+                        android:layout_width="match_parent"
+                        android:layout_height="54dp"
+                        android:checked="true"
+                        android:text="✈️  航班"
+                        android:textColor="#FF10131A"
+                        android:textSize="15sp" />
+
+                    <View
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp"
+                        android:background="#0D000000" />
+
+                    <Switch
+                        android:id="@+id/switch_show"
+                        android:layout_width="match_parent"
+                        android:layout_height="54dp"
+                        android:text="🎬  电影演出"
+                        android:textColor="#FF10131A"
+                        android:textSize="15sp" />
+                </LinearLayout>
+
+                <!-- ===== 运行状态明细 ===== -->
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="4dp"
+                    android:layout_marginTop="24dp"
+                    android:letterSpacing="0.06"
+                    android:text="当前运行情况"
+                    android:textColor="#FF9AA0A8"
+                    android:textSize="11sp" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:background="@drawable/bg_card"
+                    android:orientation="vertical"
+                    android:paddingStart="18dp"
+                    android:paddingTop="16dp"
+                    android:paddingEnd="18dp"
+                    android:paddingBottom="16dp">
+
+                    <TextView
+                        android:id="@+id/status_text"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:lineSpacingExtra="9dp"
+                        android:textColor="#FF33363B"
+                        android:textSize="13sp" />
+                </LinearLayout>
+
+                <!-- ===== 使用方式 ===== -->
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="4dp"
+                    android:layout_marginTop="24dp"
+                    android:letterSpacing="0.06"
+                    android:text="使用方式"
+                    android:textColor="#FF9AA0A8"
                     android:textSize="11sp" />
 
                 <TextView
-                    android:id="@+id/hero_status"
-                    android:layout_width="wrap_content"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:background="@drawable/bg_pill_glass"
-                    android:maxLines="1"
-                    android:paddingStart="10dp"
-                    android:paddingTop="4dp"
-                    android:paddingEnd="10dp"
-                    android:paddingBottom="4dp"
-                    android:text="待发车"
-                    android:textColor="#FFFFFFFF"
-                    android:textSize="11sp"
-                    android:textStyle="bold" />
+                    android:layout_marginTop="8dp"
+                    android:background="@drawable/bg_card"
+                    android:lineSpacingExtra="9dp"
+                    android:padding="16dp"
+                    android:text="1. 授权精确闹钟，否则无法到点唤醒\n2. 智行 / 12306 / 航旅纵横把行程「添加到日历」\n3. 开启识屏与通知监听，可自动补全座位、检票口与实时状态\n4. 回到「行程」页点「启用行程提醒」，发车前 2 小时锁屏出现实况，结束后自动收起"
+                    android:textColor="#FF5A5F68"
+                    android:textSize="12.5sp" />
             </LinearLayout>
+        </ScrollView>
 
-            <!-- 站名行：出发 —— 航线 —— 到达 -->
+        <!-- ==================== 页三：关于 ==================== -->
+        <ScrollView
+            android:id="@+id/page_about"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:fillViewport="true"
+            android:scrollbars="none"
+            android:visibility="gone">
+
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:baselineAligned="false"
-                android:gravity="bottom"
-                android:orientation="horizontal"
-                android:paddingStart="16dp"
-                android:paddingEnd="16dp">
+                android:orientation="vertical"
+                android:paddingStart="20dp"
+                android:paddingTop="24dp"
+                android:paddingEnd="20dp"
+                android:paddingBottom="24dp">
 
-                <LinearLayout
+                <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:orientation="vertical">
+                    android:letterSpacing="0.01"
+                    android:text="关于"
+                    android:textColor="#FF10131A"
+                    android:textSize="27sp"
+                    android:textStyle="bold" />
 
-                    <TextView
-                        android:id="@+id/hero_from"
-                        android:layout_width="wrap_content"
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:text="设计初衷与实现原理"
+                    android:textColor="#FF8A8F98"
+                    android:textSize="13sp" />
+
+                <!-- 品牌区：与首页大卡同一套票面语言，深蓝底白字 -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="18dp"
+                    android:background="@drawable/bg_hero"
+                    android:orientation="vertical"
+                    android:paddingStart="20dp"
+                    android:paddingTop="20dp"
+                    android:paddingEnd="20dp"
+                    android:paddingBottom="20dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:ellipsize="end"
-                        android:maxLines="1"
-                        android:text="—"
-                        android:textColor="#FFFFFFFF"
-                        android:textSize="24sp"
-                        android:textStyle="bold" />
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
 
-                    <TextView
-                        android:id="@+id/hero_dep"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="1dp"
-                        android:maxLines="1"
-                        android:text="--:--"
-                        android:textColor="#C8FFFFFF"
-                        android:textSize="11sp" />
-                </LinearLayout>
+                        <ImageView
+                            android:layout_width="30dp"
+                            android:layout_height="30dp"
+                            android:contentDescription="@null"
+                            android:src="@drawable/ic_train_card"
+                            android:tint="#FFFFFFFF" />
 
-                <FrameLayout
-                    android:layout_width="0dp"
-                    android:layout_height="22dp"
-                    android:layout_marginStart="12dp"
-                    android:layout_marginEnd="12dp"
-                    android:layout_weight="1">
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="11dp"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
 
-                    <FrameLayout
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:letterSpacing="0.04"
+                                android:text="TrainLive"
+                                android:textColor="#FFFFFFFF"
+                                android:textSize="19sp"
+                                android:textStyle="bold" />
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="2dp"
+                                android:text="行程实况 · 开源 · 无广告"
+                                android:textColor="#B8FFFFFF"
+                                android:textSize="11sp" />
+                        </LinearLayout>
+
+                        <TextView
+                            android:id="@+id/about_version"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:background="@drawable/bg_pill_glass"
+                            android:paddingStart="10dp"
+                            android:paddingTop="4dp"
+                            android:paddingEnd="10dp"
+                            android:paddingBottom="4dp"
+                            android:text="v1.17.0"
+                            android:textColor="#FFFFFFFF"
+                            android:textSize="11sp"
+                            android:textStyle="bold" />
+                    </LinearLayout>
+
+                    <View
                         android:layout_width="match_parent"
                         android:layout_height="1dp"
-                        android:layout_gravity="center_vertical"
-                        android:background="@drawable/hero_route_line" />
-
-                    <ImageView
-                        android:id="@+id/hero_icon"
-                        android:layout_width="13dp"
-                        android:layout_height="13dp"
-                        android:layout_gravity="center"
-                        android:contentDescription="@null"
-                        android:src="@drawable/ic_train_card"
-                        android:tint="#CCFFFFFF" />
-                </FrameLayout>
-
-                <LinearLayout
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:gravity="end"
-                    android:orientation="vertical">
+                        android:layout_marginTop="16dp"
+                        android:background="#26FFFFFF" />
 
                     <TextView
-                        android:id="@+id/hero_to"
-                        android:layout_width="wrap_content"
+                        android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:ellipsize="end"
-                        android:maxLines="1"
-                        android:text="—"
+                        android:layout_marginTop="14dp"
+                        android:lineSpacingExtra="3dp"
+                        android:text="实况窗不该是旗舰机的特权"
                         android:textColor="#FFFFFFFF"
-                        android:textSize="24sp"
+                        android:textSize="20sp"
                         android:textStyle="bold" />
 
                     <TextView
-                        android:id="@+id/hero_arr"
-                        android:layout_width="wrap_content"
+                        android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="1dp"
-                        android:maxLines="1"
-                        android:text="--:--"
+                        android:layout_marginTop="8dp"
+                        android:lineSpacingExtra="5dp"
+                        android:text="火车、航班、演出，行程走到哪一步，锁屏上就该看得见。"
                         android:textColor="#C8FFFFFF"
+                        android:textSize="12.5sp" />
+                </LinearLayout>
+
+                <!-- ===== 为什么做这个 ===== -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="18dp"
+                    android:background="@drawable/bg_card"
+                    android:orientation="vertical"
+                    android:padding="18dp">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:letterSpacing="0.06"
+                        android:text="为什么做这个"
+                        android:textColor="#FF9AA0A8"
                         android:textSize="11sp" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:lineSpacingExtra="8dp"
+                        android:text="换新机器之后，锁屏上再也看不到「还有 40 分钟到站」——火车和航班的实况窗被收掉了，只剩下一块安静的通知栏。\n\n市面上的替代品，要么要注册登录、要么按月订阅、要么在通知里塞广告。这个 App 只做一件事：把行程做回实况窗，别的一概不做。"
+                        android:textColor="#FF33363B"
+                        android:textSize="13sp" />
                 </LinearLayout>
+
+                <!-- ===== 它怎么工作 ===== -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="14dp"
+                    android:background="@drawable/bg_card"
+                    android:orientation="vertical"
+                    android:padding="18dp">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:letterSpacing="0.06"
+                        android:text="它怎么工作"
+                        android:textColor="#FF9AA0A8"
+                        android:textSize="11sp" />
+
+                    <!-- 三路来源：一行一个，图标块 + 说明 -->
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="14dp"
+                        android:orientation="horizontal">
+
+                        <ImageView
+                            android:layout_width="18dp"
+                            android:layout_height="18dp"
+                            android:layout_marginTop="2dp"
+                            android:contentDescription="@null"
+                            android:src="@drawable/ic_calendar"
+                            android:tint="#FF22C55E" />
+
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="12dp"
+                            android:layout_weight="1"
+                            android:lineSpacingExtra="6dp"
+                            android:text="日历：读出车次、起止站与计划时刻"
+                            android:textColor="#FF33363B"
+                            android:textSize="13sp" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:orientation="horizontal">
+
+                        <ImageView
+                            android:layout_width="18dp"
+                            android:layout_height="18dp"
+                            android:layout_marginTop="2dp"
+                            android:contentDescription="@null"
+                            android:src="@drawable/ic_ticket"
+                            android:tint="#FF3F7BFF" />
+
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="12dp"
+                            android:layout_weight="1"
+                            android:lineSpacingExtra="6dp"
+                            android:text="识屏：看得懂订单页上的座位与检票口"
+                            android:textColor="#FF33363B"
+                            android:textSize="13sp" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:orientation="horizontal">
+
+                        <ImageView
+                            android:layout_width="18dp"
+                            android:layout_height="18dp"
+                            android:layout_marginTop="2dp"
+                            android:contentDescription="@null"
+                            android:src="@drawable/ic_bell"
+                            android:tint="#FFF59E0B" />
+
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="12dp"
+                            android:layout_weight="1"
+                            android:lineSpacingExtra="6dp"
+                            android:text="通知：接住订票 App 推来的延误与登机口变更"
+                            android:textColor="#FF33363B"
+                            android:textSize="13sp" />
+                    </LinearLayout>
+
+                    <View
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp"
+                        android:layout_marginTop="16dp"
+                        android:background="#0D000000" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="14dp"
+                        android:lineSpacingExtra="8dp"
+                        android:text="三路信息按车次 / 航班号合成一份行程。到达时刻以 12306 官方时刻表为准，其余状态在本地按时间推演：待发车 → 运行中 → 即将到站 → 已到站。\n\n不猜，也不编。查不到就老实显示「—」，宁可少说一句，也不给你一个错的时间。"
+                        android:textColor="#FF33363B"
+                        android:textSize="13sp" />
+                </LinearLayout>
+
+                <!-- ===== 关于隐私 ===== -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="14dp"
+                    android:background="@drawable/bg_card"
+                    android:orientation="vertical"
+                    android:padding="18dp">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:letterSpacing="0.06"
+                        android:text="关于隐私"
+                        android:textColor="#FF9AA0A8"
+                        android:textSize="11sp" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:lineSpacingExtra="8dp"
+                        android:text="不注册、不登录、不上传行程。没有统计 SDK，没有广告位，也没有「云端大脑」。\n\n唯一一次联网，是拿车次号去 12306 查计划到达时刻，查完就存在本机。卸载即清空。"
+                        android:textColor="#FF33363B"
+                        android:textSize="13sp" />
+                </LinearLayout>
+
+                <!-- ===== 开源 ===== -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="14dp"
+                    android:background="@drawable/bg_card"
+                    android:orientation="vertical"
+                    android:padding="18dp">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:letterSpacing="0.06"
+                        android:text="开源"
+                        android:textColor="#FF9AA0A8"
+                        android:textSize="11sp" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:lineSpacingExtra="8dp"
+                        android:text="源码在 GitHub 上，MIT 协议——看得懂、改得动、也随时能自己编译一份。发现问题欢迎提 issue。"
+                        android:textColor="#FF33363B"
+                        android:textSize="13sp" />
+
+                    <TextView
+                        android:id="@+id/about_github"
+                        android:layout_width="match_parent"
+                        android:layout_height="44dp"
+                        android:layout_marginTop="10dp"
+                        android:background="@drawable/bg_demo_chip"
+                        android:gravity="center"
+                        android:text="github.com/cjmNo1/TrainLive"
+                        android:textColor="#FF2E7BF6"
+                        android:textSize="13sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="20dp"
+                    android:gravity="center"
+                    android:lineSpacingExtra="5dp"
+                    android:text="用 Kotlin 写的，没有一行代码来自反编译。\n愿你每一趟都准点。"
+                    android:textColor="#FF9AA0A8"
+                    android:textSize="11sp" />
             </LinearLayout>
+        </ScrollView>
+    </FrameLayout>
 
-            <!-- 字段行：座位 / 检票口 / 剩余 -->
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="14dp"
-                android:baselineAligned="false"
-                android:orientation="horizontal"
-                android:paddingStart="16dp"
-                android:paddingEnd="16dp">
+    <!-- ==================== 底部页签 ==================== -->
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:background="#0D000000" />
 
-                <LinearLayout
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:background="@drawable/bg_cell_glass"
-                    android:orientation="vertical"
-                    android:paddingStart="9dp"
-                    android:paddingTop="7dp"
-                    android:paddingEnd="9dp"
-                    android:paddingBottom="8dp">
+    <LinearLayout
+        android:id="@+id/tab_bar"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="#FFFFFFFF"
+        android:elevation="8dp"
+        android:orientation="horizontal"
+        android:paddingTop="6dp">
 
-                    <TextView
-                        android:id="@+id/hero_seat_label"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="车厢 · 座位"
-                        android:textColor="#B0FFFFFF"
-                        android:textSize="9sp" />
-
-                    <TextView
-                        android:id="@+id/hero_seat"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="1dp"
-                        android:ellipsize="end"
-                        android:maxLines="1"
-                        android:text="—"
-                        android:textColor="#FFFFFFFF"
-                        android:textSize="12.5sp"
-                        android:textStyle="bold" />
-                </LinearLayout>
-
-                <LinearLayout
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="8dp"
-                    android:layout_weight="1"
-                    android:background="@drawable/bg_cell_glass"
-                    android:orientation="vertical"
-                    android:paddingStart="9dp"
-                    android:paddingTop="7dp"
-                    android:paddingEnd="9dp"
-                    android:paddingBottom="8dp">
-
-                    <TextView
-                        android:id="@+id/hero_gate_label"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="检票口"
-                        android:textColor="#B0FFFFFF"
-                        android:textSize="9sp" />
-
-                    <TextView
-                        android:id="@+id/hero_gate"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="1dp"
-                        android:ellipsize="end"
-                        android:maxLines="1"
-                        android:text="—"
-                        android:textColor="#FFFFFFFF"
-                        android:textSize="12.5sp"
-                        android:textStyle="bold" />
-                </LinearLayout>
-
-                <LinearLayout
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="8dp"
-                    android:layout_weight="1.35"
-                    android:background="@drawable/bg_cell_glass"
-                    android:orientation="vertical"
-                    android:paddingStart="9dp"
-                    android:paddingTop="7dp"
-                    android:paddingEnd="9dp"
-                    android:paddingBottom="8dp">
-
-                    <TextView
-                        android:id="@+id/hero_remain_label"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="剩余"
-                        android:textColor="#B0FFFFFF"
-                        android:textSize="9sp" />
-
-                    <TextView
-                        android:id="@+id/hero_remain"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="1dp"
-                        android:ellipsize="end"
-                        android:maxLines="1"
-                        android:text="—"
-                        android:textColor="#FFFFFFFF"
-                        android:textSize="12.5sp"
-                        android:textStyle="bold" />
-                </LinearLayout>
-            </LinearLayout>
-
-            <!-- 行程轨道 -->
-            <ProgressBar
-                android:id="@+id/hero_track"
-                style="?android:attr/progressBarStyleHorizontal"
-                android:layout_width="match_parent"
-                android:layout_height="6dp"
-                android:layout_marginStart="16dp"
-                android:layout_marginTop="14dp"
-                android:layout_marginEnd="16dp"
-                android:max="100"
-                android:progress="0"
-                android:progressDrawable="@drawable/hero_track" />
-
-            <!-- 没有行程时的替代文案 -->
-            <TextView
-                android:id="@+id/hero_empty"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="16dp"
-                android:layout_marginTop="12dp"
-                android:layout_marginEnd="16dp"
-                android:lineSpacingExtra="5dp"
-                android:text="还没有进行中的行程
-授权日历后，这里会显示最近一趟车/航班"
-                android:textColor="#C4FFFFFF"
-                android:textSize="12sp"
-                android:visibility="gone" />
-        </LinearLayout>
-
-        <!-- ===== 主按钮 ===== -->
-        <androidx.appcompat.widget.AppCompatButton
-            android:id="@+id/start_button"
-            android:layout_width="match_parent"
-            android:layout_height="54dp"
-            android:layout_marginTop="18dp"
-            android:background="@drawable/bg_btn_primary"
-            android:backgroundTint="@null"
-            android:text="启用行程提醒"
-            android:textAllCaps="false"
-            android:textColor="#FFFFFFFF"
-            android:textSize="15sp"
-            android:textStyle="bold" />
-
-        <!-- 演示入口：还没到出行那天的人，也要能先看到实况长什么样 -->
-        <TextView
-            android:id="@+id/demo_button"
-            android:layout_width="match_parent"
-            android:layout_height="44dp"
-            android:layout_marginTop="10dp"
-            android:background="@drawable/bg_demo_chip"
+        <LinearLayout
+            android:id="@+id/tab_trips"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:background="?attr/selectableItemBackgroundBorderless"
             android:gravity="center"
-            android:text="还没有行程？预览一下效果"
-            android:textColor="#FF2E7BF6"
-            android:textSize="13.5sp"
-            android:textStyle="bold" />
-
-        <!-- ===== 授权 / 设置项：彩色图标 + 说明 ===== -->
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="14dp"
-            android:background="@drawable/bg_card"
             android:orientation="vertical"
-            android:paddingStart="6dp"
-            android:paddingTop="4dp"
-            android:paddingEnd="6dp"
-            android:paddingBottom="4dp">
+            android:paddingTop="7dp"
+            android:paddingBottom="8dp">
 
-            <androidx.appcompat.widget.AppCompatButton
-                android:id="@+id/btn_exact_alarm"
-                android:layout_width="match_parent"
-                android:layout_height="54dp"
-                android:background="@android:color/transparent"
-                android:backgroundTint="@null"
-                android:drawableStart="@drawable/ic_bell"
-                android:drawablePadding="12dp"
-                android:drawableTint="#FFF59E0B"
-                android:gravity="start|center_vertical"
-                android:paddingStart="12dp"
-                android:paddingEnd="12dp"
-                android:text="授权精确闹钟"
-                android:textAllCaps="false"
-                android:textColor="#FF10131A"
-                android:textSize="14sp" />
-
-            <View
-                android:layout_width="match_parent"
-                android:layout_height="1dp"
-                android:layout_marginStart="46dp"
-                android:background="#0D000000" />
-
-            <androidx.appcompat.widget.AppCompatButton
-                android:id="@+id/btn_a11y"
-                android:layout_width="match_parent"
-                android:layout_height="54dp"
-                android:background="@android:color/transparent"
-                android:backgroundTint="@null"
-                android:drawableStart="@drawable/ic_ticket"
-                android:drawablePadding="12dp"
-                android:drawableTint="#FF3F7BFF"
-                android:gravity="start|center_vertical"
-                android:paddingStart="12dp"
-                android:paddingEnd="12dp"
-                android:text="开启识屏 · 无障碍读屏"
-                android:textAllCaps="false"
-                android:textColor="#FF10131A"
-                android:textSize="14sp" />
-
-            <View
-                android:layout_width="match_parent"
-                android:layout_height="1dp"
-                android:layout_marginStart="46dp"
-                android:background="#0D000000" />
-
-            <androidx.appcompat.widget.AppCompatButton
-                android:id="@+id/btn_notif_listener"
-                android:layout_width="match_parent"
-                android:layout_height="54dp"
-                android:background="@android:color/transparent"
-                android:backgroundTint="@null"
-                android:drawableStart="@drawable/ic_calendar"
-                android:drawablePadding="12dp"
-                android:drawableTint="#FF22C55E"
-                android:gravity="start|center_vertical"
-                android:paddingStart="12dp"
-                android:paddingEnd="12dp"
-                android:text="开启动态 · 通知使用权"
-                android:textAllCaps="false"
-                android:textColor="#FF10131A"
-                android:textSize="14sp" />
-        </LinearLayout>
-
-        <!-- ===== 提醒场景 ===== -->
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="4dp"
-            android:layout_marginTop="24dp"
-            android:letterSpacing="0.06"
-            android:text="提醒场景"
-            android:textColor="#FF9AA0A8"
-            android:textSize="11sp" />
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:background="@drawable/bg_card"
-            android:orientation="vertical"
-            android:paddingStart="18dp"
-            android:paddingTop="4dp"
-            android:paddingEnd="18dp"
-            android:paddingBottom="4dp">
-
-            <Switch
-                android:id="@+id/switch_train"
-                android:layout_width="match_parent"
-                android:layout_height="54dp"
-                android:checked="true"
-                android:text="🚄  火车票"
-                android:textColor="#FF10131A"
-                android:textSize="15sp" />
-
-            <View
-                android:layout_width="match_parent"
-                android:layout_height="1dp"
-                android:background="#0D000000" />
-
-            <Switch
-                android:id="@+id/switch_flight"
-                android:layout_width="match_parent"
-                android:layout_height="54dp"
-                android:checked="true"
-                android:text="✈️  航班"
-                android:textColor="#FF10131A"
-                android:textSize="15sp" />
-
-            <View
-                android:layout_width="match_parent"
-                android:layout_height="1dp"
-                android:background="#0D000000" />
-
-            <Switch
-                android:id="@+id/switch_show"
-                android:layout_width="match_parent"
-                android:layout_height="54dp"
-                android:text="🎬  电影演出"
-                android:textColor="#FF10131A"
-                android:textSize="15sp" />
-        </LinearLayout>
-
-        <!-- ===== 运行状态 ===== -->
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="4dp"
-            android:layout_marginTop="24dp"
-            android:letterSpacing="0.06"
-            android:text="运行状态"
-            android:textColor="#FF9AA0A8"
-            android:textSize="11sp" />
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:background="@drawable/bg_card"
-            android:orientation="vertical"
-            android:paddingStart="18dp"
-            android:paddingTop="16dp"
-            android:paddingEnd="18dp"
-            android:paddingBottom="16dp">
+            <ImageView
+                android:layout_width="22dp"
+                android:layout_height="22dp"
+                android:contentDescription="@null"
+                android:src="@drawable/ic_train_card"
+                android:tint="@color/tab_tint" />
 
             <TextView
-                android:id="@+id/status_text"
-                android:layout_width="match_parent"
+                android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:lineSpacingExtra="9dp"
-                android:textColor="#FF33363B"
-                android:textSize="13sp" />
-        </LinearLayout>
-
-        <!-- ===== 识别到的行程 ===== -->
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="4dp"
-            android:layout_marginTop="24dp"
-            android:letterSpacing="0.06"
-            android:text="识别到的行程"
-            android:textColor="#FF9AA0A8"
-            android:textSize="11sp" />
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:background="@drawable/bg_card"
-            android:orientation="vertical"
-            android:paddingStart="18dp"
-            android:paddingTop="16dp"
-            android:paddingEnd="18dp"
-            android:paddingBottom="10dp">
-
-            <TextView
-                android:id="@+id/trip_text"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:lineSpacingExtra="8dp"
-                android:textColor="#FF33363B"
-                android:textSize="13sp" />
-
-            <TextView
-                android:id="@+id/trip_count"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginBottom="8dp"
-                android:textColor="#FFB6BCC5"
+                android:layout_marginTop="3dp"
+                android:text="行程"
+                android:textColor="@color/tab_tint"
                 android:textSize="10.5sp" />
-
-            <!-- 票根条在代码里按行程条数动态加进来 -->
-            <LinearLayout
-                android:id="@+id/trip_list"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="vertical" />
         </LinearLayout>
 
-        <TextView
-            android:layout_width="match_parent"
+        <LinearLayout
+            android:id="@+id/tab_status"
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_marginStart="4dp"
-            android:layout_marginTop="20dp"
-            android:lineSpacingExtra="7dp"
-            android:text="使用方式\n1. 授权精确闹钟，否则无法到点唤醒\n2. 智行 / 12306 / 航旅纵横把行程「添加到日历」\n3. 开启识屏与通知监听，可自动补全座位、检票口与实时状态\n4. 点「启用行程提醒」，发车前 2 小时锁屏出现实况，结束后自动收起"
-            android:textColor="#FF8A8F98"
-            android:textSize="12sp" />
+            android:layout_weight="1"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:gravity="center"
+            android:orientation="vertical"
+            android:paddingTop="7dp"
+            android:paddingBottom="8dp">
 
+            <ImageView
+                android:layout_width="22dp"
+                android:layout_height="22dp"
+                android:contentDescription="@null"
+                android:src="@drawable/ic_bell"
+                android:tint="@color/tab_tint" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="3dp"
+                android:text="状态"
+                android:textColor="@color/tab_tint"
+                android:textSize="10.5sp" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/tab_about"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:gravity="center"
+            android:orientation="vertical"
+            android:paddingTop="7dp"
+            android:paddingBottom="8dp">
+
+            <ImageView
+                android:layout_width="22dp"
+                android:layout_height="22dp"
+                android:contentDescription="@null"
+                android:src="@drawable/ic_info"
+                android:tint="@color/tab_tint" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="3dp"
+                android:text="关于"
+                android:textColor="@color/tab_tint"
+                android:textSize="10.5sp" />
+        </LinearLayout>
     </LinearLayout>
-</ScrollView>
+</LinearLayout>
