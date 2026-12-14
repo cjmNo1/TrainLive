@@ -33,14 +33,43 @@ object TripParser {
         NEVER_MATCH
     }
 
-    // 车次号：G/D/C/Z/T/K/S + 1~4 位数字（火车）
-    private val TRAIN_NO_REGEX = rx("""\b([GDCZTSK][0-9]{1,4})\b""", RegexOption.IGNORE_CASE)
+    // 车次号：G/D/C/Z/T/K/S/L/Y/N/A + 1~4 位数字（火车）
+    //
+    // 1.17.1 补上 N / L / Y / A：12306 的管内、临客、旅游、按需车次都在这几个字头里，
+    // 「N398次列车」以前一条正则都吃不到，整趟行程直接被丢掉。纯数字的普快（1461 次）
+    // 另走 TRAIN_NO_CN_REGEX —— 裸 4 位数字太容易误伤日期，必须靠「次」字锚定。
+    private val TRAIN_NO_REGEX = rx("""\b([GDCZTSKYLNA][0-9]{1,4})\b""", RegexOption.IGNORE_CASE)
+    // 「1461次」「1462次列车」这种不带字母的普快
+    private val TRAIN_NO_CN_REGEX = rx("""(?:^|[^0-9A-Za-z])([GDCZTSKYLNA]?[0-9]{4})\s*次""")
     // 航班号：2 位字母航司代码 + 2~4 位数字（CA1234 / MU5678 / CZ3101）
     private val FLIGHT_NO_REGEX = rx("""\b([A-Z]{2}[0-9]{2,4})\b""", RegexOption.IGNORE_CASE)
+    /** 航班专属字眼：用来分辨「T2」到底是航站楼还是 T 字头车次 */
+    private val FLIGHT_HINT_REGEX = rx(
+        """航班|机场|航站楼|登机|值机|起飞|落地|航空|承运""", RegexOption.IGNORE_CASE,
+    )
 
     // 站名/机场对：A → B / A-B / A至B / A飞往B / 北京首都→上海浦东
     private val STATION_PAIR_REGEX = rx(
         """([\u4e00-\u9fa5]{2,8})(?:站|机场|国际机场)?\s*(?:→|->|—|－|-|至|到|飞往|开往)\s*([\u4e00-\u9fa5]{2,8})(?:站|机场|国际机场)?"""
+    )
+    /**
+     * 12306「添加到日历」的描述句式：
+     *   「您购买的从深圳开往东莞东的N398次列车，将于07:30分准时发车[铁路12306]」
+     *
+     * 必须先按「从…开往…」取，再退回 [STATION_PAIR_REGEX]：后者是贪婪的，
+     * 在这句话上会把出发站取成「您购买的从深圳」、到达站取成「东莞东的」。
+     */
+    private val FROM_TO_REGEX = rx(
+        """(?:从|由)\s*([\u4e00-\u9fa5]{2,8}?)\s*(?:开往|发往|飞往|前往|至)\s*([\u4e00-\u9fa5]{2,8})"""
+    )
+    /**
+     * 描述里写死的发车时刻：「将于07:30分准时发车」。
+     *
+     * 12306 写进日历的是「提前 N 小时」的提醒日程：DTSTART 是提醒时刻、DTEND 才是发车时刻
+     * （本例 03:30–07:30，真发车 07:30）。只认 DTSTART 会让整趟车早 4 小时。
+     */
+    private val DEPART_CLOCK_REGEX = rx(
+        """([01]?[0-9]|2[0-3])(?::|：)([0-5][0-9])\s*分?\s*(?:准时)?(?:发车|开车|出发)"""
     )
 
     // —— 电影 / 演出 ——
@@ -165,13 +194,27 @@ object TripParser {
         // 电影/演出先判：这类日历事件里没有车次号，靠关键词识别。
         // 且必须先于车次/航班判断 —— 演出标题里若恰好出现「G2483」之类的串，
         // 也应该按演出处理（场馆、影厅、排座那套解析和火车完全不同）。
-        val trainNo: String? = TRAIN_NO_REGEX.find(allText)?.groupValues?.get(1)
-            ?: FLIGHT_NO_REGEX.find(allText)?.groupValues?.get(1)
+        // 车次 / 航班号。顺序有讲究：
+        //  - 「MU2451 首都T2-虹桥T2」里的 T2 同时长得像 T 字头车次，若先跑车次正则，
+        //    这趟航班会被当成火车 T2。所以有航班号、且车次候选短得可疑（≤3 位）或文本里
+        //    出现「航班 / 登机 / 航站楼」时，优先认航班。
+        //  - 「N398次列车」这类管内 / 临客走 TRAIN_NO_REGEX；纯数字普快（1461 次）
+        //    走带「次」字锚定的第二条 —— 裸 4 位数字太容易误伤日期。
+        val flightNo = FLIGHT_NO_REGEX.find(allText)?.groupValues?.get(1)
+        val trainHit = TRAIN_NO_REGEX.find(allText)?.groupValues?.get(1)
+            ?: TRAIN_NO_CN_REGEX.find(allText)?.groupValues?.get(1)
+        val flightWins = flightNo != null &&
+            (FLIGHT_HINT_REGEX.containsMatchIn(allText) || (trainHit?.length ?: 9) <= 3)
+        val trainNo: String? = when {
+            flightWins -> flightNo
+            trainHit != null -> trainHit
+            else -> flightNo
+        }
         if (trainNo == null && SHOW_HINT_REGEX.containsMatchIn(allText)) {
             return parseShow(eventId, title, location, begin, end, allText)
         }
         if (trainNo == null) {
-            Log.d(TAG, "跳过事件 $eventId：未识别到车次/航班 ($title)")
+            Log.d(TAG, "跳过事件 $eventId：未识别到车次/航班 ($title / ${allText.take(120)})")
             return null
         }
         val kind = if (FLIGHT_NO_REGEX.matches(trainNo)) TripKind.FLIGHT else TripKind.TRAIN
@@ -182,10 +225,24 @@ object TripParser {
             return null
         }
 
-        // 站名对
-        val stationMatch = STATION_PAIR_REGEX.find(allText)
-        val from = stationMatch?.groupValues?.get(1)?.trim().orEmpty()
-        val to = stationMatch?.groupValues?.get(2)?.trim().orEmpty()
+        // 站名对：「从 A 开往 B」优先，退回通用连接词写法，最后清洗掉虚词
+        val fromTo = FROM_TO_REGEX.find(allText)
+        val stationMatch = if (fromTo == null) STATION_PAIR_REGEX.find(allText) else null
+        val from = cleanStation(fromTo?.groupValues?.get(1) ?: stationMatch?.groupValues?.get(1))
+        val to = cleanStation(fromTo?.groupValues?.get(2) ?: stationMatch?.groupValues?.get(2))
+
+        // 发车时刻：12306 写进日历的是「提前 N 小时」的提醒日程
+        // （DTSTART=03:30 提醒时刻，DTEND=07:30 真发车），只认 DTSTART 会早整整 4 小时。
+        // 描述里明写「07:30分准时发车」时以描述为准；正好对上 DTEND 就直接用 DTEND（自带日期）。
+        val descDepart = DEPART_CLOCK_REGEX.find(allText)?.let { m ->
+            clockAt(begin, m.groupValues[1].toInt(), m.groupValues[2].toInt())
+        } ?: 0L
+        val departAt = when {
+            descDepart <= 0 -> begin
+            sameHourMinute(descDepart, end) -> end
+            descDepart < begin - 12 * 60 * 60_000L -> descDepart + DAY_MS
+            else -> descDepart
+        }
 
         // 座位、检票口
         val seat = extractSeat(allText)
@@ -202,22 +259,25 @@ object TripParser {
         //  1. 文本里带标签的时刻（「到达：包头 17:03」）—— 最可信
         //  2. 日历 DTEND —— 只在不是「1 小时占位」时才用
         //  3. 占位时退回文本里任意晚于发车的 HH:mm（排除与占位值相同的那个）
-        val span = end - begin
-        val labeledArrive = extractLabeledArrive(allText, begin)
-        val clockArrive = extractClockAfter(allText, begin)
-        val placeholder = span in PLACEHOLDER_MIN..PLACEHOLDER_MAX
+        //
+        // 占位判断必须用原始的 DTSTART→DTEND 跨度：发车时刻被改到 DTEND 之后，
+        // end - departAt 会变成 0，拿它判断就永远「不是占位」。
+        val rawSpan = end - begin
+        val labeledArrive = extractLabeledArrive(allText, departAt)
+        val clockArrive = extractClockAfter(allText, departAt)
+        val placeholder = rawSpan in PLACEHOLDER_MIN..PLACEHOLDER_MAX
         val arriveAt = when {
             labeledArrive > 0 -> labeledArrive
             placeholder ->
                 if (clockArrive > 0 && !sameMinute(clockArrive, end)) clockArrive else 0L
-            end > begin -> end
+            end > departAt + 5 * 60_000L -> end
             else -> 0L
         }
 
         Log.d(
             TAG,
-            "解析成功: $trainNo $from→$to begin=$begin end=$end arrive=$arriveAt " +
-                "seat=$seat gate=$gate",
+            "解析成功: $trainNo $from→$to begin=$begin depart=$departAt end=$end " +
+                "arrive=$arriveAt seat=$seat gate=$gate",
         )
         return Trip(
             eventId = eventId,
@@ -225,7 +285,7 @@ object TripParser {
             // 解析不到就留空（卡片会显示「—」）。以前填「出发站」，结果被当成真实站名展示
             fromStation = from,
             toStation = to,
-            departAt = begin,
+            departAt = departAt,
             arriveAt = arriveAt,
             seat = seat,
             gate = gate,
@@ -363,6 +423,29 @@ object TripParser {
     /** 两个时刻是否落在同一分钟（用于识别「文本里的时间就是那个 1 小时占位值」） */
     private fun sameMinute(a: Long, b: Long): Boolean =
         a / 60_000L == b / 60_000L
+
+    /** 两个时刻的「时:分」是否一致（日期允许不同，用来判断描述里的发车时刻是否就是 DTEND） */
+    private fun sameHourMinute(a: Long, b: Long): Boolean {
+        val ca = java.util.Calendar.getInstance().apply { timeInMillis = a }
+        val cb = java.util.Calendar.getInstance().apply { timeInMillis = b }
+        return ca.get(java.util.Calendar.HOUR_OF_DAY) == cb.get(java.util.Calendar.HOUR_OF_DAY) &&
+            ca.get(java.util.Calendar.MINUTE) == cb.get(java.util.Calendar.MINUTE)
+    }
+
+    /**
+     * 站名清洗。
+     *
+     * 12306 的句子是「您购买的从深圳开往东莞东的N398次列车」，贪婪的站点正则会把
+     * 「您购买的从深圳」「东莞东的」整段吞进去——清洗一次，卡片上才不会出现这种句子。
+     */
+    private val STATION_NOISE_HEAD =
+        rx("""^(?:您|我|本人)?(?:已)?(?:购买的|预订的|订购的)?(?:从|由|自)?\s*""")
+    private val STATION_NOISE_TAIL = rx("""(?:的|站|机场|航站楼)$""")
+
+    private fun cleanStation(raw: String?): String = raw.orEmpty().trim()
+        .replace(STATION_NOISE_HEAD, "")
+        .replace(STATION_NOISE_TAIL, "")
+        .trim()
 
     /** 把「时:分」贴到发车那天的日期上 */
     private fun clockAt(departAt: Long, hour: Int, minute: Int): Long {

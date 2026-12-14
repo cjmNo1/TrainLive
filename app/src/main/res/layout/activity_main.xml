@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  主界面 v1.17.1 —— 底部三页签（行程 / 状态 / 关于）。
+  主界面 v1.17.2 —— 底部三页签（行程 / 状态 / 关于）。
 
   为什么要分页：这一版之前所有东西都堆在一条长滚动里，行程一多就得一路滑到底，
   权限、开关、列表混在一起，没有主次。现在按「看什么」拆成三页：
@@ -481,7 +481,7 @@
                             android:paddingTop="4dp"
                             android:paddingEnd="10dp"
                             android:paddingBottom="4dp"
-                            android:text="v1.17.1"
+                            android:text="v1.17.2"
                             android:textColor="#FFFFFFFF"
                             android:textSize="11sp"
                             android:textStyle="bold" />

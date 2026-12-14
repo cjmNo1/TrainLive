@@ -3,7 +3,6 @@ package com.xiaoyu.trainlive
 import android.Manifest
 import android.accessibilityservice.AccessibilityServiceInfo
 import android.app.AlertDialog
-import android.app.TimePickerDialog
 import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -22,6 +21,7 @@ import android.util.Log
 import android.view.View
 import android.view.accessibility.AccessibilityManager
 import android.widget.Button
+import android.widget.DatePicker
 import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -30,6 +30,7 @@ import android.widget.CompoundButton
 import android.widget.ScrollView
 import android.widget.Switch
 import android.widget.TextView
+import android.widget.TimePicker
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import java.util.Calendar
@@ -558,16 +559,20 @@ class MainActivity : AppCompatActivity() {
     }
 
     // ==================== 大卡字段手动校正 ====================
-    // 演出：开始 / 结束 / 座位 / 影厅都能点按改；航班：只开放到达（落地）时间。
-    // 火车不开放——到达已有 12306 自动核对，避免和那套逻辑打架。
+    // 演出：名称 / 开始 / 散场 / 座位 / 影厅；航班：落地时间；火车：发车时间。
+    // 火车为什么也开放发车：12306「添加到日历」写的是「提前 N 小时」的提醒日程，
+    // 有的版本还会把日期写成前一天（12/27 07:30 的车，日历落在 12/26 03:30–07:30），
+    // 这种错只能人工兜底。到达仍由 12306 时刻表核对，所以不开放。
 
     /** 当前大卡是否允许编辑某个字段；顺便决定是否显示「可点按改」的虚线提示 */
     private fun editable(t: Trip?, field: String): Boolean {
         val trip = t ?: return false
         return when (field) {
             "name" -> trip.kind == TripKind.SHOW
-            // 「开始 / 散场」两个大字只在演出场景存在；航班的大字是机场名，不挂点击
-            "depart", "startBig", "endBig" -> trip.kind == TripKind.SHOW
+            // 「开始 / 散场」两个大字只在演出场景存在；火车/航班的大字是站名，不挂点击
+            "startBig", "endBig" -> trip.kind == TripKind.SHOW
+            // 发车时刻三种票都开放：火车遇上日历写错日期时，只有这里能救
+            "depart" -> true
             "arrive" -> trip.kind == TripKind.SHOW || trip.kind == TripKind.FLIGHT
             "seat", "gate" -> trip.kind == TripKind.SHOW
             else -> false
@@ -631,44 +636,68 @@ class MainActivity : AppCompatActivity() {
         return true
     }
 
-    /** 滚轮时间选择；点「清除」等于恢复自动识别 */
+    /**
+     * 时间校正：日期 + 时:分 一起选。
+     *
+     * 只让选时:分是不够的 —— 12306「添加到日历」有的版本会把日期整整写错一天
+     * （12/27 07:30 的车落成 12/26 03:30–07:30），日期选不了就只能干看着。
+     */
     private fun editTime(trip: Trip, field: String) {
         val isStart = field == "depart"
+        val label = when {
+            field == "arrive" -> if (trip.kind == TripKind.SHOW) "散场" else "落地"
+            trip.kind == TripKind.SHOW -> "开场"
+            else -> "发车"
+        }
         val currentMs = if (isStart) trip.departAt else trip.arriveAt
         val baseMs = if (currentMs > 0) currentMs else System.currentTimeMillis()
         val cal = Calendar.getInstance().apply { timeInMillis = baseMs }
-        val picker = TimePickerDialog(
-            this,
-            { _, hour, minute ->
-                val ts = clockToMillis(trip, hour, minute, isStart)
-                if (ts > 0) {
-                    applyEdit(trip) { if (isStart) it.copy(departAt = ts) else it.copy(arriveAt = ts) }
-                    Toast.makeText(this, "已手动校正${if (isStart) "开始" else "结束"}时间", Toast.LENGTH_SHORT).show()
-                }
-            },
-            cal.get(Calendar.HOUR_OF_DAY),
-            cal.get(Calendar.MINUTE),
-            true,
-        )
-        picker.setTitle("${if (isStart) "开始" else "结束"}时间 · 点按滚轮选择")
-        picker.setButton(AlertDialog.BUTTON_NEUTRAL, "恢复自动") { _, _ ->
-            applyEdit(trip) { if (isStart) it.copy(departAt = 0L) else it.copy(arriveAt = 0L) }
-            Toast.makeText(this, "已恢复自动识别", Toast.LENGTH_SHORT).show()
-        }
-        picker.show()
-    }
 
-    /** 把时:分落在合理的那一天：开始沿用原日期；结束早于开始则视为次日 */
-    private fun clockToMillis(trip: Trip, hour: Int, minute: Int, isStart: Boolean): Long {
-        val anchor = if (trip.departAt > 0) trip.departAt else System.currentTimeMillis()
-        val c = Calendar.getInstance().apply { timeInMillis = anchor }
-        c.set(Calendar.HOUR_OF_DAY, hour)
-        c.set(Calendar.MINUTE, minute)
-        c.set(Calendar.SECOND, 0)
-        c.set(Calendar.MILLISECOND, 0)
-        var t = c.timeInMillis
-        if (!isStart && t <= trip.departAt) t += 24 * 60 * 60_000L
-        return t
+        val datePicker = DatePicker(this).apply {
+            init(cal.get(Calendar.YEAR), cal.get(Calendar.MONTH), cal.get(Calendar.DAY_OF_MONTH)) { _, _, _, _ -> }
+        }
+        val timePicker = TimePicker(this).apply {
+            setIs24HourView(true)
+            hour = cal.get(Calendar.HOUR_OF_DAY)
+            minute = cal.get(Calendar.MINUTE)
+        }
+        val pad = (20 * resources.displayMetrics.density).toInt()
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(pad, pad / 2, pad, 0)
+            addView(datePicker)
+            addView(timePicker)
+        }
+
+        AlertDialog.Builder(this)
+            .setTitle("${label}时间 · 日期和时刻都能改")
+            .setView(ScrollView(this).apply { addView(box) })
+            .setPositiveButton("保存") { _, _ ->
+                val ts = Calendar.getInstance().apply {
+                    set(
+                        datePicker.year, datePicker.month, datePicker.dayOfMonth,
+                        timePicker.hour, timePicker.minute, 0,
+                    )
+                    set(Calendar.MILLISECOND, 0)
+                }.timeInMillis
+                applyEdit(trip) { e ->
+                    if (isStart) {
+                        // 原来就有到达时间的，跟着平移，别让到达跑到发车前面
+                        val oldDep = if (e.departAt > 0) e.departAt else trip.departAt
+                        val span = if (trip.arriveAt > 0 && oldDep > 0) trip.arriveAt - oldDep else 0L
+                        e.copy(departAt = ts, arriveAt = if (span > 0) ts + span else e.arriveAt)
+                    } else {
+                        e.copy(arriveAt = ts)
+                    }
+                }
+                Toast.makeText(this, "已手动校正${label}时间", Toast.LENGTH_SHORT).show()
+            }
+            .setNeutralButton("恢复自动") { _, _ ->
+                applyEdit(trip) { if (isStart) it.copy(departAt = 0L) else it.copy(arriveAt = 0L) }
+                Toast.makeText(this, "已恢复自动识别", Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton("取消", null)
+            .show()
     }
 
     /** 文本字段（演出名称 / 座位 / 影厅）：留空并保存 = 恢复自动 */
