@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.text.format.DateFormat
 import android.util.Log
+import com.xiaoyu.trainlive.capture.ScreenReaderService
 import com.xiaoyu.trainlive.capture.TripNotificationListener
 import com.xiaoyu.trainlive.data.Trip
 import com.xiaoyu.trainlive.data.TripKind
@@ -57,6 +58,7 @@ class FixtureReceiver : BroadcastReceiver() {
                 "sms" -> sms(ctx, intent)
                 "clear" -> clearFixtures(ctx)
                 "dump" -> dump(ctx)
+                "tree" -> tree(ctx)
                 else -> Log.w(TAG, "未知 cmd")
             }
         } catch (t: Throwable) {
@@ -250,11 +252,40 @@ class FixtureReceiver : BroadcastReceiver() {
         }
     }
 
+    /** 把识屏服务此刻看到的节点树打到 logcat（tag=Tree），用来查 WebView/自绘页面读不到的原因 */
+    private fun tree(ctx: Context) {
+        val svc = ScreenReaderService.instance
+        if (svc == null) {
+            Log.w(TAG, "tree：识屏服务未连接")
+            return
+        }
+        val text = ScreenReaderService.lastText
+        Log.i(TREE_TAG, "=== lastText (${text.length} chars) ===")
+        var i = 0
+        while (i < text.length) {
+            val end = minOf(i + 3000, text.length)
+            Log.i(TREE_TAG, text.substring(i, end))
+            i = end
+        }
+        Log.i(TREE_TAG, "=== lastText end ===")
+        val tree = svc.dumpActiveTree()
+        Log.i(TREE_TAG, "=== tree (${tree.length} chars) ===")
+        // logcat 单条有长度上限，切成 3000 字一段
+        i = 0
+        while (i < tree.length) {
+            val end = minOf(i + 3000, tree.length)
+            Log.i(TREE_TAG, tree.substring(i, end))
+            i = end
+        }
+        Log.i(TREE_TAG, "=== tree end ===")
+    }
+
     private fun hhmm(ts: Long): String =
         if (ts <= 0L) "—" else DateFormat.format("MM-dd HH:mm", ts).toString()
 
     companion object {
         private const val TAG = "Fixture"
+        private const val TREE_TAG = "Tree"
         private const val PREFS = "trainlive_prefs"
         private const val KEY_TRIPS = "captured_trips"
         private const val KEY_LIVE = "live_states"

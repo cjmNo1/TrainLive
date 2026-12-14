@@ -21,6 +21,14 @@ object LiveTextParser {
 
     private const val TAG = "LiveTextParser"
 
+    /** 解析完整行程时，车次前后各取多少字当上下文（日期在前、时刻/站名在后；太长会串到别的车次） */
+    private const val CONTEXT_BEFORE = 72
+    private const val CONTEXT_AFTER = 220
+
+    /** 判状态时车次前后各取多少字（比行程上下文宽些，通知里状态词常隔得远；但别把整页新闻带进来） */
+    private const val STATUS_BEFORE = 160
+    private const val STATUS_AFTER = 260
+
     /** 永不匹配，正则编译失败时降级用（兼容性兜底，见 TripParser.rx） */
     private val NEVER_MATCH = Regex("\u0000neverseen\u0000")
 
@@ -57,6 +65,11 @@ object LiveTextParser {
         """(?:检票口|登机口|登机门)[号]?\s*(?::|：)?\s*([A-Za-z0-9]{1,5})""",
         RegexOption.IGNORE_CASE,
     )
+    /** 带冒号的检票口可以是中文（12306 的「检票口: 一层1号检票口」）；必须带冒号，避免「检票口已开」被吞成检票口 */
+    private val GATE_COLON_REGEX = rx(
+        """(?:检票口|登机口|登机门)\s*(?::|：)\s*([\u4e00-\u9fa5A-Za-z0-9]{1,10})""",
+        RegexOption.IGNORE_CASE,
+    )
     private val GATE_SUFFIX_REGEX = rx(
         """(?<![0-9:：])([A-Za-z0-9]{1,5})\s*(?:检票口|登机口)""",
         RegexOption.IGNORE_CASE,
@@ -82,6 +95,14 @@ object LiveTextParser {
     )
 
     /**
+     * 12306 首页「本人行程」卡片：`08:22从包头12:04到达北京北历时 历时3小时42分`
+     * —— 出发/到达站夹在时刻之间、带「从」「到达」两个字，STATION_PAIR_REGEX 抓不到。
+     */
+    private val STATION_HOME_REGEX = rx(
+        """从([\u4e00-\u9fa5]{2,8})\s*[0-9]{1,2}[:：][0-9]{2}\s*到达\s*([\u4e00-\u9fa5]{2,8}?)(?=历时|乘车|检票|座位|点击|计划|[\s,，。;；]|$)"""
+    )
+
+    /**
      * 12306「本人车票」卡片布局：`07:30 N398 08:09 深圳 12月27日(周日) 东莞东`
      * —— 出发站与到达站之间夹着日期，没有任何箭头或「到」字，
      * STATION_PAIR_REGEX 抓不到，单独补一条「站名 日期 站名」的形态。
@@ -99,30 +120,41 @@ object LiveTextParser {
     /** 座位号简写（航班常见）：32A / 12C —— 没有「车」「座」这些字，单独认 */
     private val SEAT_PLAIN_REGEX = rx("""[0-9]{1,3}\s*[A-Fa-f]""")
 
-    /** 识别到的号 + 场景：交通两类 */
-    private data class Code(val no: String, val kind: TripKind)
+    /** 识别到的号 + 场景：交通两类。index 是它在整段文字里的位置，供按车次局部取上下文 */
+    private data class Code(val no: String, val kind: TripKind, val index: Int = 0)
 
     private fun findCode(compact: String): Code? {
-        val train = TRAIN_NO_REGEX.find(compact)?.groupValues?.get(1)?.uppercase()
-        val flight = FLIGHT_NO_REGEX.find(compact)?.groupValues?.get(1)?.uppercase()
+        val trainM = TRAIN_NO_REGEX.find(compact)
+        val flightM = FLIGHT_NO_REGEX.find(compact)
+        val train = trainM?.groupValues?.get(1)?.uppercase()
+        val flight = flightM?.groupValues?.get(1)?.uppercase()
         // 车次是「单字母+数字」，航班是「两字母+数字」，但登机口号也长成 C12 那样。
         // 文案里有航班语境时优先认航班号，否则 "MU5108 … 登机口 C12" 会被当成 C12 次列车。
         if (flight != null && (train == null || FLIGHT_CONTEXT_REGEX.containsMatchIn(compact))) {
-            return Code(flight, TripKind.FLIGHT)
+            return Code(flight, TripKind.FLIGHT, flightM?.range?.first ?: 0)
         }
-        if (train != null) return Code(train, TripKind.TRAIN)
+        if (train != null) return Code(train, TripKind.TRAIN, trainM?.range?.first ?: 0)
         // 纯数字车次放最后：航班的「MU5108」里含 5108，先给带字母的规则机会
         TRAIN_PURE_NUM_REGEX.findAll(compact).firstOrNull {
             val v = it.groupValues[1]
             !v.startsWith("19") && !v.startsWith("20")
-        }?.groupValues?.get(1)?.let {
-            Log.d(TAG, "按纯数字车次识别：$it")
-            return Code(it, TripKind.TRAIN)
+        }?.let {
+            Log.d(TAG, "按纯数字车次识别：${it.groupValues[1]}")
+            return Code(it.groupValues[1], TripKind.TRAIN, it.range.first)
         }
         return null
     }
 
     private fun isFlight(code: String) = FLIGHT_NO_REGEX.matches(code)
+
+    /** 页面上出现的所有车次/航班号（按出现顺序去重）。列表页会一次列出好几趟，判断是不是列表页用 */
+    fun distinctCodes(text: String): List<String> {
+        val compact = text.replace(Regex("\\s+"), " ")
+        val out = LinkedHashSet<String>()
+        TRAIN_NO_REGEX.findAll(compact).forEach { out.add(it.groupValues[1].uppercase()) }
+        FLIGHT_NO_REGEX.findAll(compact).forEach { out.add(it.groupValues[1].uppercase()) }
+        return out.toList()
+    }
 
     /**
      * 解析动态状态：屏幕/通知文字 → 结构化状态。
@@ -137,7 +169,13 @@ object LiveTextParser {
             return null
         }
 
-        val (status, gate, seat, delay, note) = parseTransport(compact, code)
+        // 整页 H5 里满是新闻/广告（「列车晚点」「已取消」），不能整页拿去判状态；
+        // 和 parseFullTrip 一样只取车次附近这一段（通知/短信很短，取完仍是全文）
+        val winStart = (code.index - STATUS_BEFORE).coerceAtLeast(0)
+        val winEnd = (code.index + STATUS_AFTER).coerceAtMost(compact.length)
+        val seg = compact.substring(winStart, winEnd)
+
+        val (status, gate, seat, delay, note) = parseTransport(seg, code)
 
         Log.d(TAG, "解析成功 [${code.kind}][$source]: ${code.no} status=$status gate=$gate seat=$seat")
         return TripLiveState(
@@ -195,11 +233,12 @@ object LiveTextParser {
         val note: String,
     )
 
-    /** 检票口 / 登机口：前缀式优先，拿不到再看后缀式 */
+    /** 检票口 / 登机口：带冒号的最优先（可为中文名），再看前缀英文数字，最后看后缀式 */
     private fun findGate(compact: String): String =
-        (GATE_LABEL_REGEX.find(compact)?.groupValues?.get(1)
+        (GATE_COLON_REGEX.find(compact)?.groupValues?.get(1)?.takeIf { it.isNotBlank() }
+            ?: GATE_LABEL_REGEX.find(compact)?.groupValues?.get(1)
             ?: GATE_SUFFIX_REGEX.find(compact)?.groupValues?.get(1))
-            ?.uppercase().orEmpty()
+            ?.trim()?.uppercase().orEmpty()
 
     /** 座位号提取：先按「座位:」定位，再按车+座格式全局找 */
     private fun extractSeat(compact: String): String {
@@ -214,7 +253,7 @@ object LiveTextParser {
         var s = raw.trim()
         val cut = s.lastIndexOfAny(charArrayOf('从', '自', '由'))
         if (cut in 0 until s.lastIndex - 1) s = s.substring(cut + 1)
-        return s.removeSuffix("的").removeSuffix("站").trim()
+        return s.removeSuffix("的").removeSuffix("站").removeSuffix("历时").trim()
     }
 
     /**
@@ -224,13 +263,29 @@ object LiveTextParser {
         val compact = text.replace(Regex("\\s+"), " ")
         val code = findCode(compact) ?: return null
 
-        val timeM = TIME_REGEX.find(compact) ?: return null
+        // 只取车次前后这一段来解析，不能整页取：
+        // 12306 首页查询区有「出发日期 12月14日」，本人车票列表里还有一堆旧票，
+        // 直接对整页 find 日期/站名会抓到别的上下文（实测把 12 月 19 日的车算成了今天）。
+        val winStart = (code.index - CONTEXT_BEFORE).coerceAtLeast(0)
+        val winEnd = (code.index + CONTEXT_AFTER).coerceAtMost(compact.length)
+        val seg = compact.substring(winStart, winEnd)
+        val codePos = code.index - winStart
+
+        val timeM = TIME_REGEX.find(seg) ?: return null
         val hour = (timeM.groupValues[1].ifBlank { timeM.groupValues[3] }).toIntOrNull() ?: return null
         val minute = (timeM.groupValues[2].ifBlank { timeM.groupValues[4] }).toIntOrNull() ?: return null
         if (hour !in 0..23 || minute !in 0..59) return null
 
+        // 日期取离车次最近的那个：首页卡片日期在车次后（…12月19日周六08:22），
+        // 本人车票/订单页日期在车次前（乘车日期：2026年12月19日 周六 G2482车次）
         val cal = Calendar.getInstance()
-        val dateM = DATE_REGEX.find(compact)
+        val dateM = DATE_REGEX.findAll(seg).minByOrNull { m ->
+            when {
+                m.range.last < codePos -> codePos - m.range.last
+                m.range.first > codePos -> m.range.first - codePos
+                else -> 0
+            }
+        }
         if (dateM != null) {
             val month = dateM.groupValues[1].toIntOrNull()
             val day = dateM.groupValues[2].toIntOrNull()
@@ -252,11 +307,14 @@ object LiveTextParser {
         }
         val departAt = cal.timeInMillis
 
-        val stationM = STATION_PAIR_REGEX.find(compact) ?: STATION_CARD_REGEX.find(compact)
+        // 首页「从包头12:04到达北京北」放最前：它最具体，且能避免被页面别处的「X 到 Y」抢走
+        val stationM = STATION_HOME_REGEX.find(seg)
+            ?: STATION_PAIR_REGEX.find(seg)
+            ?: STATION_CARD_REGEX.find(seg)
         val from = cleanStation(stationM?.groupValues?.get(1).orEmpty())
         val to = cleanStation(stationM?.groupValues?.get(2).orEmpty())
-        val seat = extractSeat(compact)
-        val gate = findGate(compact)
+        val seat = extractSeat(seg)
+        val gate = findGate(seg)
 
         val syntheticId = -(code.no + departAt).hashCode().toLong()
         Log.d(TAG, "抓拍完整事件 [${code.kind}][$source]: ${code.no} @$departAt seat=$seat")
