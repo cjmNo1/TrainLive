@@ -161,12 +161,16 @@ object TripPrefs {
             .firstOrNull { it.substringBefore(SEP) == key } ?: return null
         val p = raw.split(SEP)
         if (p.size < 5) return null
+        // 兼容 1.16.0 的旧格式（无 name 段）：第 6 段起才是 name
+        val hasName = p.size >= 6
+        val off = if (hasName) 1 else 0
         return TripEdit(
             eventId = eventId,
-            departAt = p[1].toLongOrNull() ?: 0L,
-            arriveAt = p[2].toLongOrNull() ?: 0L,
-            seat = p[3],
-            gate = p[4],
+            name = if (hasName) p[1] else "",
+            departAt = p[1 + off].toLongOrNull() ?: 0L,
+            arriveAt = p[2 + off].toLongOrNull() ?: 0L,
+            seat = p[3 + off],
+            gate = p[4 + off],
         )
     }
 
@@ -179,7 +183,7 @@ object TripPrefs {
             .filterNot { it.substringBefore(SEP) == key }
         val updated: Set<String> =
             if (edit.isEmpty()) others.toSet()
-            else others.toSet() + enc(key, edit.departAt, edit.arriveAt, edit.seat, edit.gate)
+            else others.toSet() + enc(key, edit.name, edit.departAt, edit.arriveAt, edit.seat, edit.gate)
         sp(context).edit().putStringSet(KEY_EDITS, updated).apply()
     }
 

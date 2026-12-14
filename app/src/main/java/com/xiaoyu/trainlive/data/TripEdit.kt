@@ -8,6 +8,7 @@ package com.xiaoyu.trainlive.data
  *
  * @param eventId 行程唯一 ID（日历事件 id 或演示/抓拍的负 id）。用 id 而不是车次+时间做 key，
  *                是因为用户可能改的就是开始时间，一改 key 就变、覆盖会丢。
+ * @param name     手动校正的演出名称（覆盖解析出的片名）；空 = 不覆盖
  * @param departAt 手动校正的开始时刻（毫秒）；0 = 不覆盖
  * @param arriveAt 手动校正的结束/到达时刻（毫秒）；0 = 不覆盖
  * @param seat     手动校正的座位；空 = 不覆盖
@@ -15,11 +16,12 @@ package com.xiaoyu.trainlive.data
  */
 data class TripEdit(
     val eventId: Long,
+    val name: String = "",
     val departAt: Long = 0L,
     val arriveAt: Long = 0L,
     val seat: String = "",
     val gate: String = "",
 ) {
     fun isEmpty(): Boolean =
-        departAt <= 0L && arriveAt <= 0L && seat.isBlank() && gate.isBlank()
+        name.isBlank() && departAt <= 0L && arriveAt <= 0L && seat.isBlank() && gate.isBlank()
 }

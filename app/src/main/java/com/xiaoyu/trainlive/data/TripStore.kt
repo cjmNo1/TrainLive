@@ -87,8 +87,9 @@ object TripStore {
         // 12306 自动核对（仅火车会写 arrive_auto）
         val auto = TripPrefs.getArriveAuto(trip, ctx)
         if (auto > 0L) result = result.copy(arriveAt = auto)
-        // 用户手动校正：演出四字段 + 航班到达时间
+        // 用户手动校正：演出名称/四字段 + 航班到达时间
         val edit = TripPrefs.getEdit(trip.eventId, ctx) ?: return result
+        if (edit.name.isNotBlank()) result = result.copy(trainNo = edit.name)
         if (edit.departAt > 0L) result = result.copy(departAt = edit.departAt)
         if (edit.arriveAt > 0L) result = result.copy(arriveAt = edit.arriveAt)
         if (edit.seat.isNotBlank()) result = result.copy(seat = edit.seat)

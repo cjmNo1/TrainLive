@@ -314,8 +314,16 @@ class MainActivity : AppCompatActivity() {
         val arrEff = if (trip.arriveAt > trip.departAt) trip.arriveAt else 0L
 
         heroNo.text = trip.trainNo.ifBlank { "行程" }
-        heroKind.text = (if (show) "电影演出" else if (flight) "航班" else "火车") +
-            " · " + DateFormat.format("MM-dd", trip.departAt)
+        // 演出：把场馆挪到类型行，让左右两侧的大字留给「开始 / 散场」这对对称标签
+        heroKind.text = if (show) {
+            buildString {
+                append("演出")
+                if (trip.fromStation.isNotBlank()) append(" · ").append(trip.fromStation)
+                append(" · ").append(DateFormat.format("MM-dd", trip.departAt))
+            }
+        } else {
+            (if (flight) "航班" else "火车") + " · " + DateFormat.format("MM-dd", trip.departAt)
+        }
 
         heroCard.setBackgroundResource(
             if (flight) R.drawable.bg_hero_flight else R.drawable.bg_hero,
@@ -345,8 +353,10 @@ class MainActivity : AppCompatActivity() {
         heroGateLabel.text = if (show) "影厅" else if (flight) "登机口" else "检票口"
         heroGate.text = merged.gate.ifBlank { "—" }
 
-        heroFrom.text = trip.fromStation.ifBlank { "—" }
-        heroTo.text = trip.toStation.ifBlank { "—" }
+        // 演出：左右两侧的大字用「开始 / 散场」这对对称标签，场馆已挪到类型行，
+        // 时刻仍放在各自下方的小字里。这样一眼就看得出「几点开场、几点散场」。
+        heroFrom.text = if (show) "开始" else trip.fromStation.ifBlank { "—" }
+        heroTo.text = if (show) "散场" else trip.toStation.ifBlank { "—" }
         heroDep.text = DateFormat.format("HH:mm", trip.departAt)
         heroArr.text = if (arrEff > 0) DateFormat.format("HH:mm", arrEff) else "--:--"
 
@@ -395,7 +405,9 @@ class MainActivity : AppCompatActivity() {
     private fun editable(t: Trip?, field: String): Boolean {
         val trip = t ?: return false
         return when (field) {
-            "depart" -> trip.kind == TripKind.SHOW
+            "name" -> trip.kind == TripKind.SHOW
+            // 「开始 / 散场」两个大字只在演出场景存在；航班的大字是机场名，不挂点击
+            "depart", "startBig", "endBig" -> trip.kind == TripKind.SHOW
             "arrive" -> trip.kind == TripKind.SHOW || trip.kind == TripKind.FLIGHT
             "seat", "gate" -> trip.kind == TripKind.SHOW
             else -> false
@@ -411,12 +423,16 @@ class MainActivity : AppCompatActivity() {
         tv.setOnLongClickListener { if (ok) clearField(field) else false }
     }
 
-    /** 大卡四个字段统一挂编辑能力（在 updateHero 末尾调用，随当前行程实时变化） */
+    /** 大卡字段统一挂编辑能力（在 updateHero 末尾调用，随当前行程实时变化） */
     private fun bindHeroEditingLive() {
+        markEditable(heroNo, "name")
         markEditable(heroDep, "depart")
         markEditable(heroArr, "arrive")
         markEditable(heroSeat, "seat")
         markEditable(heroGate, "gate")
+        // 演出时「开始 / 散场」两个大字本身也可点改（火车/航班时它们是站名，editable 会拒掉）
+        heroFrom.setOnClickListener { if (editable(heroCurrentTrip, "startBig")) editField("depart") }
+        heroTo.setOnClickListener { if (editable(heroCurrentTrip, "endBig")) editField("arrive") }
     }
 
     /** 编辑后的落库 + 联动：重排闹钟、重排服务、刷新界面 */
@@ -433,6 +449,7 @@ class MainActivity : AppCompatActivity() {
         val trip = heroCurrentTrip ?: return
         if (!editable(trip, field)) return
         when (field) {
+            "name" -> editText(field, "演出名称", trip.trainNo)
             "depart", "arrive" -> editTime(trip, field)
             "seat" -> editText(field, "座位", trip.seat)
             "gate" -> editText(field, "影厅", trip.gate)
@@ -443,6 +460,7 @@ class MainActivity : AppCompatActivity() {
         val trip = heroCurrentTrip ?: return false
         if (!editable(trip, field)) return false
         when (field) {
+            "name" -> applyEdit { it.copy(name = "") }
             "depart" -> applyEdit { it.copy(departAt = 0L) }
             "arrive" -> applyEdit { it.copy(arriveAt = 0L) }
             "seat" -> applyEdit { it.copy(seat = "") }
@@ -492,7 +510,7 @@ class MainActivity : AppCompatActivity() {
         return t
     }
 
-    /** 文本字段（座位 / 影厅）：留空并保存 = 恢复自动 */
+    /** 文本字段（演出名称 / 座位 / 影厅）：留空并保存 = 恢复自动 */
     private fun editText(field: String, label: String, current: String) {
         val input = android.widget.EditText(this).apply {
             setText(current)
@@ -503,12 +521,20 @@ class MainActivity : AppCompatActivity() {
         }
         AlertDialog.Builder(this)
             .setTitle("修改$label")
-            .setMessage("演出票的座位/影厅常识别不到，可在这里手动填写；留空保存则恢复自动识别。")
+            .setMessage(
+                if (field == "name") "标题取自日历事件名，识别不全或太啰嗦时可以改成你想要的说法；留空保存则恢复自动。"
+                else "演出票的座位/影厅常识别不到，可在这里手动填写；留空保存则恢复自动识别。",
+            )
             .setView(input)
             .setPositiveButton("保存") { _, _ ->
                 val value = input.text.toString().trim()
                 applyEdit {
-                    if (field == "seat") it.copy(seat = value) else it.copy(gate = value)
+                    when (field) {
+                        // 大卡标题是单行大字，留 24 字上限，再多会挤掉状态胶囊
+                        "name" -> it.copy(name = value.take(24))
+                        "seat" -> it.copy(seat = value)
+                        else -> it.copy(gate = value)
+                    }
                 }
                 Toast.makeText(
                     this,
