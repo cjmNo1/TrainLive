@@ -73,15 +73,27 @@ object TripStore {
     }
 
     /**
-     * 贴上 12306 时刻表查到的「计划到达时刻」（如果有）。
+     * 贴上修正值：用户手动校正（最高优先） > 12306 时刻表核对 > 日历解析原值。
      *
      * 12306 写进日历的那个「1 小时占位」不可信，核对过官方时刻表的值才准。
-     * 用户不再需要手动补到达时间 —— 查不到就退回日历解析值，宁可显示占位也不瞎猜。
+     * 用户在首页大卡上手动改过的字段则最优先 —— 自动识别错了就得能人工兜底。
+     *
+     * 每个字段独立判断：用户只改了座位，就不要把开始/结束时间一起冻住，
+     * 日历后续补上正确时刻仍能自动更新。
      */
     fun withOverride(trip: Trip): Trip {
         val ctx = appContext ?: return trip
+        var result = trip
+        // 12306 自动核对（仅火车会写 arrive_auto）
         val auto = TripPrefs.getArriveAuto(trip, ctx)
-        return if (auto > 0L) trip.copy(arriveAt = auto) else trip
+        if (auto > 0L) result = result.copy(arriveAt = auto)
+        // 用户手动校正：演出四字段 + 航班到达时间
+        val edit = TripPrefs.getEdit(trip.eventId, ctx) ?: return result
+        if (edit.departAt > 0L) result = result.copy(departAt = edit.departAt)
+        if (edit.arriveAt > 0L) result = result.copy(arriveAt = edit.arriveAt)
+        if (edit.seat.isNotBlank()) result = result.copy(seat = edit.seat)
+        if (edit.gate.isNotBlank()) result = result.copy(gate = edit.gate)
+        return result
     }
 
     /**

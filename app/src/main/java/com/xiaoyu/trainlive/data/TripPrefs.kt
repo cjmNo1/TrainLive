@@ -14,6 +14,7 @@ object TripPrefs {
     private const val KEY_SCHEDULED = "scheduled_event_ids"
     private const val KEY_NEXT_ALARM = "next_alarm_at"
     private const val KEY_ARRIVE_AUTO = "arrive_auto"
+    private const val KEY_EDITS = "trip_edits"
     private const val SEP = "\u001f" // 单元分隔符，正常文本不会出现
 
     private fun sp(context: Context): SharedPreferences =
@@ -149,6 +150,37 @@ object TripPrefs {
         val updated: Set<String> =
             if (arriveAt <= 0L) others.toSet() else others.toSet() + enc(key, arriveAt)
         sp(context).edit().putStringSet(KEY_ARRIVE_AUTO, updated).apply()
+    }
+
+    // ---------- 用户手动校正的字段 ----------
+
+    /** 取某趟行程的手动校正；没有返回 null */
+    fun getEdit(eventId: Long, context: Context): TripEdit? {
+        val key = eventId.toString()
+        val raw = (sp(context).getStringSet(KEY_EDITS, emptySet()) ?: emptySet())
+            .firstOrNull { it.substringBefore(SEP) == key } ?: return null
+        val p = raw.split(SEP)
+        if (p.size < 5) return null
+        return TripEdit(
+            eventId = eventId,
+            departAt = p[1].toLongOrNull() ?: 0L,
+            arriveAt = p[2].toLongOrNull() ?: 0L,
+            seat = p[3],
+            gate = p[4],
+        )
+    }
+
+    /**
+     * 存某趟行程的手动校正；[TripEdit.isEmpty] 时删除该条（= 恢复全自动）。
+     */
+    fun setEdit(edit: TripEdit, context: Context) {
+        val key = edit.eventId.toString()
+        val others = (sp(context).getStringSet(KEY_EDITS, emptySet()) ?: emptySet())
+            .filterNot { it.substringBefore(SEP) == key }
+        val updated: Set<String> =
+            if (edit.isEmpty()) others.toSet()
+            else others.toSet() + enc(key, edit.departAt, edit.arriveAt, edit.seat, edit.gate)
+        sp(context).edit().putStringSet(KEY_EDITS, updated).apply()
     }
 
     // ---------- 闹钟记账 ----------

@@ -2,6 +2,8 @@ package com.xiaoyu.trainlive
 
 import android.Manifest
 import android.accessibilityservice.AccessibilityServiceInfo
+import android.app.AlertDialog
+import android.app.TimePickerDialog
 import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -28,6 +30,7 @@ import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
+import java.util.Calendar
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.ColorUtils
@@ -36,6 +39,7 @@ import com.xiaoyu.trainlive.capture.TripNotificationListener
 import com.xiaoyu.trainlive.data.CalendarRepository
 import com.xiaoyu.trainlive.data.SceneSwitch
 import com.xiaoyu.trainlive.data.Trip
+import com.xiaoyu.trainlive.data.TripEdit
 import com.xiaoyu.trainlive.data.TripKind
 import com.xiaoyu.trainlive.data.TripPrefs
 import com.xiaoyu.trainlive.data.TripStatus
@@ -75,6 +79,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var heroArr: TextView
     private lateinit var heroTrack: ProgressBar
     private lateinit var heroEmpty: TextView
+    /** updateHero 当前展示的行程，供点按编辑时取 eventId/原值；无行程为 null */
+    private var heroCurrentTrip: Trip? = null
     /** 避免初始化时触发开关监听导致重复重排闹钟 */
     private var switchesInitializing = true
     /** 正在联网查时刻表，避免重入 */
@@ -276,6 +282,8 @@ class MainActivity : AppCompatActivity() {
             ?: trips.maxByOrNull { it.departAt }
 
         if (trip == null) {
+            heroCurrentTrip = null
+            bindHeroEditingLive()
             heroEmpty.visibility = View.VISIBLE
             heroStatus.text = "空闲"
             heroNo.text = "—"
@@ -290,6 +298,7 @@ class MainActivity : AppCompatActivity() {
             return
         }
         heroEmpty.visibility = View.GONE
+        heroCurrentTrip = trip
 
         val merged = TripStore.merge(trip)
         val flight = trip.kind == TripKind.FLIGHT
@@ -374,6 +383,141 @@ class MainActivity : AppCompatActivity() {
             arrEff > now -> humanLeft(arrEff - now)
             else -> "—"
         }
+        // 字段的「可编辑」下划线与点按/长按分发随当前行程刷新
+        bindHeroEditingLive()
+    }
+
+    // ==================== 大卡字段手动校正 ====================
+    // 演出：开始 / 结束 / 座位 / 影厅都能点按改；航班：只开放到达（落地）时间。
+    // 火车不开放——到达已有 12306 自动核对，避免和那套逻辑打架。
+
+    /** 当前大卡是否允许编辑某个字段；顺便决定是否显示「可点按改」的虚线提示 */
+    private fun editable(t: Trip?, field: String): Boolean {
+        val trip = t ?: return false
+        return when (field) {
+            "depart" -> trip.kind == TripKind.SHOW
+            "arrive" -> trip.kind == TripKind.SHOW || trip.kind == TripKind.FLIGHT
+            "seat", "gate" -> trip.kind == TripKind.SHOW
+            else -> false
+        }
+    }
+
+    /** 给可编辑字段加下划线提示；点按编辑、长按清除恢复自动。每次刷新重新绑定，闭包捕获最新行程 */
+    private fun markEditable(tv: TextView, field: String) {
+        val ok = editable(heroCurrentTrip, field)
+        tv.paintFlags = if (ok) tv.paintFlags or android.graphics.Paint.UNDERLINE_TEXT_FLAG
+                        else tv.paintFlags and android.graphics.Paint.UNDERLINE_TEXT_FLAG.inv()
+        tv.setOnClickListener { if (ok) editField(field) }
+        tv.setOnLongClickListener { if (ok) clearField(field) else false }
+    }
+
+    /** 大卡四个字段统一挂编辑能力（在 updateHero 末尾调用，随当前行程实时变化） */
+    private fun bindHeroEditingLive() {
+        markEditable(heroDep, "depart")
+        markEditable(heroArr, "arrive")
+        markEditable(heroSeat, "seat")
+        markEditable(heroGate, "gate")
+    }
+
+    /** 编辑后的落库 + 联动：重排闹钟、重排服务、刷新界面 */
+    private fun applyEdit(mutate: (TripEdit) -> TripEdit) {
+        val trip = heroCurrentTrip ?: return
+        val cur = TripPrefs.getEdit(trip.eventId, this) ?: TripEdit(trip.eventId)
+        TripPrefs.setEdit(mutate(cur), this)
+        TripAlarmScheduler.rescheduleAll(this)
+        TripAlarmScheduler.startIfActive(this)
+        refreshStatus()
+    }
+
+    private fun editField(field: String) {
+        val trip = heroCurrentTrip ?: return
+        if (!editable(trip, field)) return
+        when (field) {
+            "depart", "arrive" -> editTime(trip, field)
+            "seat" -> editText(field, "座位", trip.seat)
+            "gate" -> editText(field, "影厅", trip.gate)
+        }
+    }
+
+    private fun clearField(field: String): Boolean {
+        val trip = heroCurrentTrip ?: return false
+        if (!editable(trip, field)) return false
+        when (field) {
+            "depart" -> applyEdit { it.copy(departAt = 0L) }
+            "arrive" -> applyEdit { it.copy(arriveAt = 0L) }
+            "seat" -> applyEdit { it.copy(seat = "") }
+            "gate" -> applyEdit { it.copy(gate = "") }
+        }
+        Toast.makeText(this, "已恢复自动识别", Toast.LENGTH_SHORT).show()
+        return true
+    }
+
+    /** 滚轮时间选择；点「清除」等于恢复自动识别 */
+    private fun editTime(trip: Trip, field: String) {
+        val isStart = field == "depart"
+        val currentMs = if (isStart) trip.departAt else trip.arriveAt
+        val baseMs = if (currentMs > 0) currentMs else System.currentTimeMillis()
+        val cal = Calendar.getInstance().apply { timeInMillis = baseMs }
+        val picker = TimePickerDialog(
+            this,
+            { _, hour, minute ->
+                val ts = clockToMillis(trip, hour, minute, isStart)
+                if (ts > 0) {
+                    applyEdit { if (isStart) it.copy(departAt = ts) else it.copy(arriveAt = ts) }
+                    Toast.makeText(this, "已手动校正${if (isStart) "开始" else "结束"}时间", Toast.LENGTH_SHORT).show()
+                }
+            },
+            cal.get(Calendar.HOUR_OF_DAY),
+            cal.get(Calendar.MINUTE),
+            true,
+        )
+        picker.setTitle("${if (isStart) "开始" else "结束"}时间 · 点按滚轮选择")
+        picker.setButton(AlertDialog.BUTTON_NEUTRAL, "恢复自动") { _, _ ->
+            applyEdit { if (isStart) it.copy(departAt = 0L) else it.copy(arriveAt = 0L) }
+            Toast.makeText(this, "已恢复自动识别", Toast.LENGTH_SHORT).show()
+        }
+        picker.show()
+    }
+
+    /** 把时:分落在合理的那一天：开始沿用原日期；结束早于开始则视为次日 */
+    private fun clockToMillis(trip: Trip, hour: Int, minute: Int, isStart: Boolean): Long {
+        val anchor = if (trip.departAt > 0) trip.departAt else System.currentTimeMillis()
+        val c = Calendar.getInstance().apply { timeInMillis = anchor }
+        c.set(Calendar.HOUR_OF_DAY, hour)
+        c.set(Calendar.MINUTE, minute)
+        c.set(Calendar.SECOND, 0)
+        c.set(Calendar.MILLISECOND, 0)
+        var t = c.timeInMillis
+        if (!isStart && t <= trip.departAt) t += 24 * 60 * 60_000L
+        return t
+    }
+
+    /** 文本字段（座位 / 影厅）：留空并保存 = 恢复自动 */
+    private fun editText(field: String, label: String, current: String) {
+        val input = android.widget.EditText(this).apply {
+            setText(current)
+            setSingleLine()
+            hint = "输入$label，留空则恢复自动识别"
+            val pad = (20 * resources.displayMetrics.density).toInt()
+            setPadding(pad, pad / 2, pad, pad / 2)
+        }
+        AlertDialog.Builder(this)
+            .setTitle("修改$label")
+            .setMessage("演出票的座位/影厅常识别不到，可在这里手动填写；留空保存则恢复自动识别。")
+            .setView(input)
+            .setPositiveButton("保存") { _, _ ->
+                val value = input.text.toString().trim()
+                applyEdit {
+                    if (field == "seat") it.copy(seat = value) else it.copy(gate = value)
+                }
+                Toast.makeText(
+                    this,
+                    if (value.isEmpty()) "已恢复自动识别" else "$label 已更新",
+                    Toast.LENGTH_SHORT,
+                ).show()
+            }
+            .setNegativeButton("取消", null)
+            .show()
     }
 
     /** 演出场景的状态词，与实况卡片保持同一套说法 */
