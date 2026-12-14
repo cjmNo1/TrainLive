@@ -16,6 +16,9 @@ object TripStore {
 
     private const val TAG = "TripStore"
 
+    /** 检票口/座位这类票面事实的保留时长：一周（状态本身仍按 10 分钟判新鲜） */
+    private const val FACTS_TTL_MS = 7 * 24 * 3600_000L
+
     /** 车次号 -> 最新动态状态 */
     private val liveStates = mutableMapOf<String, TripLiveState>()
     private val lock = Any()
@@ -38,9 +41,16 @@ object TripStore {
         synchronized(lock) {
             val old = liveStates[state.trainNo]
             if (old == null || state.updatedAt >= old.updatedAt) {
-                liveStates[state.trainNo] = state
+                // 检票口/座位是「票面事实」，不是会过期的动态：
+                // 后续读屏只读到首页（上面写着「暂无检票口信息」→ gate 为空）时，
+                // 不能把先前从订单页抓到的检票口冲掉。
+                val merged = state.copy(
+                    gate = state.gate.ifBlank { old?.gate.orEmpty() },
+                    seat = if (state.seat.isBlank()) old?.seat.orEmpty() else state.seat,
+                )
+                liveStates[state.trainNo] = merged
                 appContext?.let { TripPrefs.saveLiveStates(liveStates.values, it) }
-                Log.d(TAG, "保存动态 ${state.trainNo}: ${state.status.label} src=${state.source}")
+                Log.d(TAG, "保存动态 ${state.trainNo}: ${state.status.label} src=${state.source} gate=${merged.gate}")
             }
         }
     }
@@ -60,11 +70,23 @@ object TripStore {
             liveStates[trainNo]?.takeIf { it.isFresh(now) }
         }
 
-    /** 清理过期状态，避免内存堆积 */
+    /**
+     * 票面事实（检票口/座位）：保留得比「动态状态」久得多。
+     *
+     * 状态 10 分钟就过期是合理的（检票/发车会推进），但检票口不会因为
+     * 10 分钟没读屏就失效 —— 之前两者共用一个 TTL，用户在订单页抓到检票口，
+     * 过一阵回到首页，检票口就变回「—」了，看起来像「识别不到」。
+     */
+    fun getLiveFacts(trainNo: String, now: Long = System.currentTimeMillis()): TripLiveState? =
+        synchronized(lock) {
+            liveStates[trainNo]?.takeIf { now - it.updatedAt in 0..FACTS_TTL_MS }
+        }
+
+    /** 清理过期状态，避免内存堆积（按票面事实的 TTL 保留，状态本身仍按 10 分钟判新鲜） */
     fun cleanExpired(now: Long = System.currentTimeMillis()) {
         synchronized(lock) {
             val before = liveStates.size
-            liveStates.entries.removeIf { !it.value.isFresh(now) }
+            liveStates.entries.removeIf { now - it.value.updatedAt !in 0..FACTS_TTL_MS }
             if (before != liveStates.size) {
                 appContext?.let { TripPrefs.saveLiveStates(liveStates.values, it) }
                 Log.d(TAG, "清理过期动态 ${before - liveStates.size} 条")
@@ -172,13 +194,15 @@ object TripStore {
 
     fun merge(trip: Trip, now: Long = System.currentTimeMillis()): MergedTrip {
         val live = getLiveState(trip.trainNo, now)
+        // 状态过期了，但检票口/座位还留着：这两项不该跟着 10 分钟的 TTL 一起消失
+        val facts = live ?: getLiveFacts(trip.trainNo, now)
         val inferred = inferStatus(trip, now)
         if (live == null) {
-            // 无动态数据时，按场景 + 时间推断基础状态
+            // 无新鲜状态时，按场景 + 时间推断基础状态；检票口/座位仍用留存的票面事实
             return MergedTrip(
                 trip = trip,
-                gate = trip.gate,
-                seat = trip.seat,
+                gate = facts?.gate?.ifBlank { trip.gate } ?: trip.gate,
+                seat = facts?.let { richerText(it.seat, trip.seat) } ?: trip.seat,
                 status = inferred,
                 delayMinutes = 0,
                 note = "",

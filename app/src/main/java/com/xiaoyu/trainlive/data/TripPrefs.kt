@@ -23,6 +23,10 @@ object TripPrefs {
     private fun enc(vararg fields: Any?): String =
         fields.joinToString(SEP) { (it?.toString() ?: "").replace(SEP, " ") }
 
+    /** 旧版本把 12306 的「暂无检票口信息」当检票口存了下来，读的时候顺手清掉 */
+    private fun cleanGate(raw: String): String =
+        if (raw.contains("暂无") || raw.contains("未公布") || raw.contains("待定")) "" else raw
+
     // ---------- 动态状态 ----------
 
     fun saveLiveStates(states: Collection<TripLiveState>, context: Context) {
@@ -39,7 +43,7 @@ object TripPrefs {
             if (p.size < 7) null else try {
                 TripLiveState(
                     trainNo = p[0],
-                    gate = p[1],
+                    gate = cleanGate(p[1]),
                     delayMinutes = p[2].toIntOrNull() ?: 0,
                     status = runCatching { TripStatus.valueOf(p[3]) }
                         .getOrDefault(TripStatus.UPCOMING),
@@ -68,7 +72,7 @@ object TripPrefs {
                     departAt = p[4].toLong(),
                     arriveAt = p[5].toLong(),
                     seat = p[6],
-                    gate = p[7],
+                    gate = cleanGate(p[7]),
                     rawTitle = p[8],
                     kind = if (p.size >= 10) TripKind.from(p[9]) else TripKind.TRAIN,
                 )
@@ -80,10 +84,34 @@ object TripPrefs {
     /** @return true 表示这是新增行程（调用方可据此重新排闹钟） */
     fun addCapturedTrip(trip: Trip, context: Context): Boolean {
         val current = loadCapturedTrips(context).toMutableList()
-        if (current.any { it.trainNo == trip.trainNo && it.departAt == trip.departAt }) return false
+        val idx = current.indexOfFirst { it.trainNo == trip.trainNo && it.departAt == trip.departAt }
+        if (idx >= 0) {
+            // 同一趟车第二次抓拍：不新增，但把更完整的座位/检票口补进去。
+            // 之前直接 return，导致首页先抓到「暂无检票口」后，后来在订单页
+            // 抓到真检票口也存不下来，状态一过期就变回「—」。
+            val old = current[idx]
+            val seat = richer(trip.seat, old.seat)
+            val gate = richer(trip.gate, old.gate)
+            if (seat != old.seat || gate != old.gate) {
+                current[idx] = old.copy(seat = seat, gate = gate)
+                saveCapturedTrips(current, context)
+            }
+            return false
+        }
         current.add(trip)
         saveCapturedTrips(current, context)
         return true
+    }
+
+    /** 取信息更完整的那个值（识屏常只给半截，别把完整值冲成残的） */
+    private fun richer(a: String, b: String): String {
+        val x = a.trim()
+        val y = b.trim()
+        if (x.isEmpty()) return y
+        if (y.isEmpty()) return x
+        if (x == y || y.contains(x)) return y
+        if (x.contains(y)) return x
+        return if (x.length >= y.length) x else y
     }
 
     /**

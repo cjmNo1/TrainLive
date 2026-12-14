@@ -840,10 +840,9 @@ class MainActivity : AppCompatActivity() {
     }
 
     // ==================== 大卡字段手动校正 ====================
-    // 演出：名称 / 开始 / 散场 / 座位 / 影厅；航班：落地时间；火车：发车时间。
-    // 火车为什么也开放发车：12306「添加到日历」写的是「提前 N 小时」的提醒日程，
-    // 有的版本还会把日期写成前一天（12/27 07:30 的车，日历落在 12/26 03:30–07:30），
-    // 这种错只能人工兜底。到达仍由 12306 时刻表核对，所以不开放。
+    // 演出：名称 / 开始 / 散场 / 座位 / 影厅；航班：落地时间。
+    // 火车的发车时刻不开放编辑：12306 的时间直接可信，开放后反而容易被误点改掉。
+    // 到达同样不开放（由 12306 时刻表核对）。
 
     /** 当前大卡是否允许编辑某个字段；顺便决定是否显示「可点按改」的虚线提示 */
     private fun editable(t: Trip?, field: String): Boolean {
@@ -852,8 +851,8 @@ class MainActivity : AppCompatActivity() {
             "name" -> trip.kind == TripKind.SHOW
             // 「开始 / 散场」两个大字只在演出场景存在；火车/航班的大字是站名，不挂点击
             "startBig", "endBig" -> trip.kind == TripKind.SHOW
-            // 发车时刻三种票都开放：火车遇上日历写错日期时，只有这里能救
-            "depart" -> true
+            // 开始时间只有演出可改；火车/航班的发车时间以 12306/航司为准，不给编辑
+            "depart" -> trip.kind == TripKind.SHOW
             "arrive" -> trip.kind == TripKind.SHOW || trip.kind == TripKind.FLIGHT
             "seat", "gate" -> trip.kind == TripKind.SHOW
             else -> false
@@ -865,8 +864,16 @@ class MainActivity : AppCompatActivity() {
         val ok = editable(trip, field)
         tv.paintFlags = if (ok) tv.paintFlags or android.graphics.Paint.UNDERLINE_TEXT_FLAG
                         else tv.paintFlags and android.graphics.Paint.UNDERLINE_TEXT_FLAG.inv()
-        tv.setOnClickListener { if (ok) editField(trip, field) }
-        tv.setOnLongClickListener { if (ok) clearField(trip, field) else false }
+        if (ok) {
+            tv.setOnClickListener { editField(trip, field) }
+            tv.setOnLongClickListener { clearField(trip, field) }
+        } else {
+            // 不可编辑的字段彻底摘掉点按/长按，别让无障碍把它当按钮念出来
+            tv.setOnClickListener(null)
+            tv.setOnLongClickListener(null)
+            tv.isClickable = false
+            tv.isLongClickable = false
+        }
     }
 
     /** 一张卡上的全部可编辑点：标题 / 开始 / 散场 / 座位 / 影厅 */
@@ -876,12 +883,17 @@ class MainActivity : AppCompatActivity() {
         markEditable(root.findViewById(R.id.hero_arr), trip, "arrive")
         markEditable(root.findViewById(R.id.hero_seat), trip, "seat")
         markEditable(root.findViewById(R.id.hero_gate), trip, "gate")
-        // 演出时「开始 / 散场」两个大字本身也可点改（火车/航班时它们是站名，editable 会拒掉）
-        root.findViewById<TextView>(R.id.hero_from).setOnClickListener {
-            if (editable(trip, "startBig")) editField(trip, "depart")
-        }
-        root.findViewById<TextView>(R.id.hero_to).setOnClickListener {
-            if (editable(trip, "endBig")) editField(trip, "arrive")
+        // 演出时「开始 / 散场」两个大字本身也可点改；火车/航班时它们是站名，不挂点击
+        val from = root.findViewById<TextView>(R.id.hero_from)
+        val to = root.findViewById<TextView>(R.id.hero_to)
+        if (trip.kind == TripKind.SHOW) {
+            from.setOnClickListener { editField(trip, "depart") }
+            to.setOnClickListener { editField(trip, "arrive") }
+        } else {
+            from.setOnClickListener(null)
+            to.setOnClickListener(null)
+            from.isClickable = false
+            to.isClickable = false
         }
     }
 
@@ -1040,10 +1052,15 @@ class MainActivity : AppCompatActivity() {
         setColor(color ?: Color.parseColor("#14000000"))
     }
 
-    /** 剩余时长：超过 1 小时给「X 小时 Y 分」，否则「X 分钟」 */
+    /** 剩余时长：一天以上按「X 天 Y 小时」，否则「X 小时 Y 分」/「X 分钟」 */
     private fun humanLeft(ms: Long): String {
         val mins = (ms / 60_000L).coerceAtLeast(1).toInt()
+        val days = mins / (24 * 60)
         return when {
+            days >= 1 -> {
+                val restHours = (mins % (24 * 60)) / 60
+                if (restHours == 0) "$days 天" else "$days 天 $restHours 小时"
+            }
             mins < 60 -> "$mins 分钟"
             mins % 60 == 0 -> "${mins / 60} 小时"
             else -> "${mins / 60} 小时 ${mins % 60} 分"

@@ -233,12 +233,17 @@ object LiveTextParser {
         val note: String,
     )
 
+    /** 占位文案：12306 没放检票口时写「检票口: 暂无检票口信息」，不能当检票口 */
+    private val GATE_PLACEHOLDER_REGEX = rx("""暂无|未公布|未分配|待定|未知|候定|^无$""")
+
     /** 检票口 / 登机口：带冒号的最优先（可为中文名），再看前缀英文数字，最后看后缀式 */
     private fun findGate(compact: String): String =
         (GATE_COLON_REGEX.find(compact)?.groupValues?.get(1)?.takeIf { it.isNotBlank() }
             ?: GATE_LABEL_REGEX.find(compact)?.groupValues?.get(1)
             ?: GATE_SUFFIX_REGEX.find(compact)?.groupValues?.get(1))
-            ?.trim()?.uppercase().orEmpty()
+            ?.trim()
+            ?.takeUnless { GATE_PLACEHOLDER_REGEX.containsMatchIn(it) }
+            ?.uppercase().orEmpty()
 
     /** 座位号提取：先按「座位:」定位，再按车+座格式全局找 */
     private fun extractSeat(compact: String): String {
