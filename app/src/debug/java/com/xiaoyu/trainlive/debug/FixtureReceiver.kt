@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.text.format.DateFormat
 import android.util.Log
+import com.xiaoyu.trainlive.capture.TripNotificationListener
 import com.xiaoyu.trainlive.data.Trip
 import com.xiaoyu.trainlive.data.TripKind
 import com.xiaoyu.trainlive.data.TripLiveState
@@ -35,6 +36,7 @@ import com.xiaoyu.trainlive.scheduler.TripMonitorService
  *              --el depIn 10 --el arrIn 190 --es seat 03车06B号 --es gate 3
  *   cmd=live   动态状态：--es no G9999 --es status CHECKING|DELAYED|... \
  *              --es gate 3 --es seat 03车06B号 --ei delay 25
+ *   cmd=sms    短信兜底：--es text "短信正文"（不给就用 N398 那条样例）
  *   cmd=clear  清掉注入的票 / 动态状态 / 已渲染的通知
  *   cmd=dump   把当前行程与融合状态打到 logcat（tag=Fixture）
  */
@@ -52,6 +54,7 @@ class FixtureReceiver : BroadcastReceiver() {
                     inject(ctx, trip)
                 }
                 "live" -> live(ctx, intent)
+                "sms" -> sms(ctx, intent)
                 "clear" -> clearFixtures(ctx)
                 "dump" -> dump(ctx)
                 else -> Log.w(TAG, "未知 cmd")
@@ -149,6 +152,22 @@ class FixtureReceiver : BroadcastReceiver() {
     }
 
     // ---------- 动态状态（模拟「开始检票」「晚点 25 分」这类推送） ----------
+
+    /** 短信兜底：把一段短信正文喂给真实的短信通道，验证「通知 → 行程」整条路 */
+    private fun sms(ctx: Context, intent: Intent) {
+        val text = intent.getStringExtra("text")
+            ?: "您购买的从深圳开往东莞东的N398次列车，将于07:30分准时发车[铁路12306]"
+        val trip = TripNotificationListener.captureTripFromSms(text, ctx)
+        if (trip == null) {
+            Log.i(TAG, "短信未成行（缺车次/时间/站名，或场景关着，或这趟已经存过）: ${text.take(40)}")
+        } else {
+            Log.i(
+                TAG,
+                "短信成行 ${trip.kind} ${trip.trainNo} ${trip.fromStation}→${trip.toStation} " +
+                    "@${hhmm(trip.departAt)} seat=${trip.seat.ifBlank { "-" }}",
+            )
+        }
+    }
 
     private fun live(ctx: Context, intent: Intent) {
         val no = intent.getStringExtra("no") ?: "G9999"
