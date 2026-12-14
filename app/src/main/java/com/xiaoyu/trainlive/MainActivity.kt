@@ -57,6 +57,8 @@ import com.xiaoyu.trainlive.data.TripStore
 import com.xiaoyu.trainlive.net.TrainSchedule
 import com.xiaoyu.trainlive.net.UpdateChecker
 import com.xiaoyu.trainlive.notification.LiveCapsule
+import com.xiaoyu.trainlive.nav.NavLiveManager
+import com.xiaoyu.trainlive.nav.NavSwitch
 import com.xiaoyu.trainlive.scheduler.TripAlarmScheduler
 import com.xiaoyu.trainlive.util.TripParser
 
@@ -71,6 +73,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var notifListenerButton: Button
     private lateinit var exactAlarmButton: Button
     private lateinit var sceneSwitches: Map<TripKind, Switch>
+    private lateinit var navSwitch: Switch
 
     // —— 检查更新 ——
     private val updatePrefs by lazy { getSharedPreferences("trainlive_update", Context.MODE_PRIVATE) }
@@ -144,6 +147,7 @@ class MainActivity : AppCompatActivity() {
             TripKind.FLIGHT to findViewById(R.id.switch_flight),
             TripKind.SHOW to findViewById(R.id.switch_show),
         )
+        navSwitch = findViewById(R.id.switch_nav)
         // 三页签 + 轮播容器
         pageTrips = findViewById(R.id.page_trips)
         pageStatus = findViewById(R.id.page_status)
@@ -176,6 +180,7 @@ class MainActivity : AppCompatActivity() {
         registerDownloadReceiver()
         // 先恢复上次的开关状态，再挂监听
         sceneSwitches.forEach { (kind, sw) -> sw.isChecked = SceneSwitch.isEnabled(kind, this) }
+        navSwitch.isChecked = NavSwitch.isEnabled(this)
         switchesInitializing = false
         val switchListener = CompoundButton.OnCheckedChangeListener { button, checked ->
             if (switchesInitializing) return@OnCheckedChangeListener
@@ -187,6 +192,18 @@ class MainActivity : AppCompatActivity() {
             refreshStatus()
         }
         sceneSwitches.values.forEach { it.setOnCheckedChangeListener(switchListener) }
+        // 导航实况是独立一条链路：不走日历/闹钟，只跟着高德导航通知走
+        navSwitch.setOnCheckedChangeListener { _, checked ->
+            if (switchesInitializing) return@setOnCheckedChangeListener
+            NavSwitch.setEnabled(this, checked)
+            if (!checked) NavLiveManager.stop()
+            Toast.makeText(
+                this,
+                if (checked) "导航实况已开启，高德开始导航后自动亮起" else "导航实况已关闭",
+                Toast.LENGTH_SHORT,
+            ).show()
+            refreshStatus()
+        }
 
         startButton.setOnClickListener { onStartClicked() }
         // 演示入口：没有真实行程的人也能先看到状态栏、通知卡、小组件长什么样
@@ -1108,6 +1125,8 @@ class MainActivity : AppCompatActivity() {
                     else -> "已开启 · 未连接（可能被系统冻结）"
                 })
             statusLine(this, onKinds.isNotEmpty(), "提醒场景", onKinds.joinToString(" / ").ifBlank { "全部关闭" })
+            val navOn = NavSwitch.isEnabled(this@MainActivity)
+            statusLine(this, navOn, "导航实况", if (navOn) "已开启（高德）" else "未开启")
             statusLine(
                 this, nextAlarm > 0, "下次闹钟",
                 if (nextAlarm > 0) DateFormat.format("MM-dd HH:mm", nextAlarm).toString() else "未设置",

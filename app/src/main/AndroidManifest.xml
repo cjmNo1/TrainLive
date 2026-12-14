@@ -20,7 +20,8 @@
     <!-- 关于页「检查更新」：下载新版本 apk 后唤起系统安装器（用户仍需单独允许「安装未知应用」） -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
-    <!-- 诊断页要列出「已装的票务 App」核对包名；Android 11+ 不声明 queries 就查不到别的包 -->
+    <!-- 诊断页要列出「已装的票务 App」核对包名；Android 11+ 不声明 queries 就查不到别的包。
+        高德导航实况还要 bindService 它的 Link SDK 服务、取它的 uid，所以一并声明 com.autonavi.minimap -->
     <queries>
         <package android:name="com.MobileTicket" />
         <package android:name="com.yipiao" />
@@ -28,6 +29,7 @@
         <package android:name="com.umetrip.android.msky.app" />
         <package android:name="ctrip.android.view" />
         <package android:name="com.Qunar" />
+        <package android:name="com.autonavi.minimap" />
     </queries>
 
     <application

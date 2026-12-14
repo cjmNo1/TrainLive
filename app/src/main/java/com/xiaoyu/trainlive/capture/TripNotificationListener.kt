@@ -2,6 +2,8 @@ package com.xiaoyu.trainlive.capture
 
 import android.app.Notification
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import android.util.Log
@@ -10,6 +12,10 @@ import com.xiaoyu.trainlive.data.Trip
 import com.xiaoyu.trainlive.data.TripPrefs
 import com.xiaoyu.trainlive.data.TripStore
 import com.xiaoyu.trainlive.diag.Diag
+import com.xiaoyu.trainlive.nav.AmapLink
+import com.xiaoyu.trainlive.nav.NavLiveManager
+import com.xiaoyu.trainlive.nav.NavNotify
+import com.xiaoyu.trainlive.nav.NavSwitch
 import com.xiaoyu.trainlive.scheduler.TripAlarmScheduler
 import com.xiaoyu.trainlive.util.LiveTextParser
 
@@ -21,9 +27,14 @@ import com.xiaoyu.trainlive.util.LiveTextParser
  *  - 读屏：用户主动打开 App 看页面时触发（前台、主动查看）
  *  - 通知监听：App 在后台推送时也能抓到（后台、被动接收）
  *
+ * 另外兼任「高德导航实况」的触发器：看见高德导航那条常驻通知 → 去绑 Link SDK，
+ * 拿结构化转向/里程推实况；通知消失或出现结束关键词 → 收卡。
+ *
  * 用户需在系统「通知使用权」设置里授权一次；之后完全无感。
  */
 class TripNotificationListener : NotificationListenerService() {
+
+    private val main = Handler(Looper.getMainLooper())
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
         if (sbn == null) return
@@ -32,6 +43,12 @@ class TripNotificationListener : NotificationListenerService() {
         // 所有包名都记一份（不含日志行）：别的 ROM 上 12306 可能不是 com.MobileTicket，
         // 白名单就会静默落空，得靠这份清单反查真实包名
         Diag.seenPackage(pkg)
+
+        // 高德导航：单独一条链路，不参与行程/短信解析
+        if (pkg == AmapLink.MAP_PKG) {
+            handleAmap(sbn.notification)
+            return
+        }
 
         // ⚠️ 顺序很关键：短信包不在 WATCHED_PACKAGES 里，
         // 先查白名单会把短信整条提前 return 掉（1.18.1 的短信兜底就是这么失效的）
@@ -78,6 +95,36 @@ class TripNotificationListener : NotificationListenerService() {
         Log.d(TAG, "通知更新 [$pkg]: ${state.kind} ${state.trainNo} ${state.status.label} seat=${state.seat}")
     }
 
+    /** 高德导航通知 → 启动/刷新/结束导航实况 */
+    private fun handleAmap(n: Notification?) {
+        if (n == null) return
+        if (!NavSwitch.isEnabled(this)) return
+        if (NavNotify.isEnd(n)) {
+            NavLiveManager.stop()
+            return
+        }
+        if (!NavNotify.isNav(n)) return
+        val (main, sub) = NavNotify.fallback(n)
+        NavLiveManager.start(this, main, sub)
+    }
+
+    /**
+     * 高德撤掉通知（导航结束/退出）：延迟 1.5 秒确认一下，
+     * 因为有些版本更新通知会先 remove 再 post，确认没新的导航通知才收卡。
+     */
+    override fun onNotificationRemoved(sbn: StatusBarNotification?) {
+        if (sbn?.packageName != AmapLink.MAP_PKG) return
+        if (!NavLiveManager.isRunning()) return
+        main.postDelayed({
+            val stillNav = runCatching {
+                activeNotifications?.any { s ->
+                    s.packageName == AmapLink.MAP_PKG && s.notification?.let { NavNotify.isNav(it) } == true
+                } == true
+            }.getOrDefault(false)
+            if (!stillNav) NavLiveManager.stop()
+        }, 1_500L)
+    }
+
     private fun notificationText(sbn: StatusBarNotification): String {
         val extras = sbn.notification.extras ?: return ""
         val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty()
@@ -113,6 +160,11 @@ class TripNotificationListener : NotificationListenerService() {
         connected = false
         Diag.log("服务", "通知监听被断开（授权被撤或服务被回收）")
         super.onListenerDisconnected()
+    }
+
+    override fun onDestroy() {
+        main.removeCallbacksAndMessages(null)
+        super.onDestroy()
     }
 
     companion object {
