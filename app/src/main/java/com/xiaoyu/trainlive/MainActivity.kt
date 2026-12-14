@@ -3,8 +3,12 @@ package com.xiaoyu.trainlive
 import android.Manifest
 import android.accessibilityservice.AccessibilityServiceInfo
 import android.app.AlertDialog
+import android.app.DownloadManager
+import android.content.BroadcastReceiver
 import android.content.ComponentName
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.content.res.ColorStateList
 import android.graphics.Color
@@ -12,6 +16,7 @@ import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Environment
 import android.provider.Settings
 import android.text.Spannable
 import android.text.SpannableStringBuilder
@@ -50,6 +55,7 @@ import com.xiaoyu.trainlive.data.TripPrefs
 import com.xiaoyu.trainlive.data.TripStatus
 import com.xiaoyu.trainlive.data.TripStore
 import com.xiaoyu.trainlive.net.TrainSchedule
+import com.xiaoyu.trainlive.net.UpdateChecker
 import com.xiaoyu.trainlive.notification.LiveCapsule
 import com.xiaoyu.trainlive.scheduler.TripAlarmScheduler
 import com.xiaoyu.trainlive.util.TripParser
@@ -65,6 +71,23 @@ class MainActivity : AppCompatActivity() {
     private lateinit var notifListenerButton: Button
     private lateinit var exactAlarmButton: Button
     private lateinit var sceneSwitches: Map<TripKind, Switch>
+
+    // —— 检查更新 ——
+    private val updatePrefs by lazy { getSharedPreferences("trainlive_update", Context.MODE_PRIVATE) }
+    /**
+     * 正在下载的更新包 id；-1 表示没有在等的下载。
+     * 写在 SharedPreferences 里而不是内存：下载中用户切走、Activity 被回收后，
+     * 回来还能接着把包装上，不必重下一遍。
+     */
+    private var pendingDownloadId: Long
+        get() = updatePrefs.getLong("pending_dl", -1L)
+        set(value) {
+            updatePrefs.edit().putLong("pending_dl", value).apply()
+        }
+    /** 下载完成广播的接收器，onDestroy 时反注册 */
+    private var downloadReceiver: BroadcastReceiver? = null
+    /** 本次更新流程是否已经引导过「安装未知应用」——避免下完再弹一次同样的窗 */
+    private var installGuideShown = false
 
     // —— 底部页签 ——
     private lateinit var pageTrips: ScrollView
@@ -144,10 +167,13 @@ class MainActivity : AppCompatActivity() {
             packageManager.getPackageInfo(packageName, 0).versionName
         }.getOrNull().orEmpty()
         findViewById<TextView>(R.id.about_version).text = "v$ver"
+        findViewById<TextView>(R.id.about_current).text = "v$ver"
         findViewById<TextView>(R.id.about_github).setOnClickListener {
             runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(GITHUB_URL))) }
                 .onFailure { Toast.makeText(this, "没有可用的浏览器", Toast.LENGTH_SHORT).show() }
         }
+        findViewById<TextView>(R.id.btn_check_update).setOnClickListener { checkUpdate(ver) }
+        registerDownloadReceiver()
         // 先恢复上次的开关状态，再挂监听
         sceneSwitches.forEach { (kind, sw) -> sw.isChecked = SceneSwitch.isEnabled(kind, this) }
         switchesInitializing = false
@@ -228,7 +254,251 @@ class MainActivity : AppCompatActivity() {
     override fun onDestroy() {
         // 吸附定时器可能还挂着；Activity 走了就取消，别让它在销毁后回调
         snapHandler.removeCallbacks(snapRunnable)
+        downloadReceiver?.let { runCatching { unregisterReceiver(it) } }
+        downloadReceiver = null
         super.onDestroy()
+    }
+
+    // ==================== 检查更新 ====================
+    // 只查 GitHub 的 releases/latest：不注册、不上报，点一次查一次。
+
+    /** 点「检查更新」：后台查最新 Release，有新版本就弹窗 */
+    private fun checkUpdate(currentVersion: String) {
+        val btn = findViewById<TextView>(R.id.btn_check_update)
+        val hint = findViewById<TextView>(R.id.about_update_hint)
+        btn.isEnabled = false
+        btn.text = "检查中…"
+        hint.text = "正在查 GitHub…"
+
+        Thread {
+            val r = UpdateChecker.check(currentVersion)
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                btn.isEnabled = true
+                btn.text = "检查更新"
+                when (r) {
+                    is UpdateChecker.Result.UpToDate -> {
+                        hint.text = "已是最新版本"
+                        Toast.makeText(this, "已经是最新版本 v$currentVersion", Toast.LENGTH_SHORT).show()
+                    }
+                    is UpdateChecker.Result.Failed -> {
+                        hint.text = "没查成，待会儿再试"
+                        Toast.makeText(this, r.message, Toast.LENGTH_SHORT).show()
+                    }
+                    is UpdateChecker.Result.Newer -> {
+                        hint.text = "发现新版本 ${r.info.tag}"
+                        showUpdateDialog(r.info, currentVersion)
+                    }
+                }
+            }
+        }.start()
+    }
+
+    private fun showUpdateDialog(info: UpdateChecker.UpdateInfo, currentVersion: String) {
+        val meta = buildString {
+            append("当前 v").append(currentVersion)
+            append("   ·   最新 ").append(info.tag)
+            UpdateChecker.sizeText(info.apkSize).takeIf { it.isNotEmpty() }?.let { append("   ·   ").append(it) }
+            if (info.publishedAt.isNotEmpty()) append("   ·   ").append(info.publishedAt)
+        }
+        val body = info.notes.ifBlank { "这次没写更新说明，去 Release 页面看提交记录吧。" }
+
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("发现新版本 ${info.tag}")
+            .setMessage("$meta\n\n" + plainNotes(body, 700))
+            .setPositiveButton(if (info.apkUrl != null) "下载并安装" else "去 Release 页") { _, _ ->
+                if (info.apkUrl != null) downloadApk(info) else openUrl(info.pageUrl)
+            }
+            .setNeutralButton("去 GitHub", null)
+            .setNegativeButton("稍后", null)
+            .create()
+        dialog.setOnShowListener {
+            // 「去 GitHub」只是看一眼，不关窗——回来还能接着点下载
+            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener { openUrl(info.pageUrl) }
+        }
+        dialog.show()
+    }
+
+    /** Release 说明是 Markdown：去掉标题井号与加粗星号，超长截断，弹窗里别糊成一团 */
+    private fun plainNotes(md: String, max: Int): String {
+        val t = md
+            .replace("```", "")
+            .replace("**", "")
+            .replace("`", "")
+            .replace(Regex("(?m)^#{1,6}\\s*"), "")
+            .replace(Regex("(?m)^\\s*[-*+]\\s+"), "· ")
+            .replace(Regex("(?m)^\\s*---\\s*$"), "")
+            .replace(Regex("\n{3,}"), "\n\n")
+            .trim()
+        return if (t.length <= max) t else t.take(max).trimEnd() + "\n…（余下见 Release 页面）"
+    }
+
+    /** 走系统 DownloadManager 下到「下载」目录，下完自动唤起安装器 */
+    private fun downloadApk(info: UpdateChecker.UpdateInfo) {
+        val url = info.apkUrl
+        if (url == null) {
+            openUrl(info.pageUrl)
+            return
+        }
+        val dm = getSystemService(DownloadManager::class.java)
+        if (dm == null) {
+            openUrl(url)
+            return
+        }
+        val fileName = "TrainLive-${info.version}.apk"
+
+        // 上一份已经下过就别重复下：下完的直接装，还在下的就等着
+        val existId = pendingDownloadId
+        if (existId > 0) {
+            when (queryDownload(dm, existId).first) {
+                DownloadManager.STATUS_SUCCESSFUL -> {
+                    installDownloaded(existId)
+                    return
+                }
+                DownloadManager.STATUS_RUNNING,
+                DownloadManager.STATUS_PENDING,
+                DownloadManager.STATUS_PAUSED,
+                -> {
+                    Toast.makeText(this, "更新包正在下载，下完会自动弹安装", Toast.LENGTH_SHORT).show()
+                    return
+                }
+                else -> Unit
+            }
+        }
+
+        val req = DownloadManager.Request(Uri.parse(url))
+            .setTitle("TrainLive ${info.tag}")
+            .setDescription("正在下载更新包…")
+            .setMimeType("application/vnd.android.package-archive")
+            .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+            .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, fileName)
+
+        pendingDownloadId = runCatching { dm.enqueue(req) }.getOrElse {
+            Log.w("MainActivity", "DownloadManager 入队失败", it)
+            Toast.makeText(this, "下载没起来，改用浏览器", Toast.LENGTH_SHORT).show()
+            openUrl(url)
+            return
+        }
+        Toast.makeText(this, "正在下载 $fileName，下完自动弹安装", Toast.LENGTH_SHORT).show()
+        // 新一轮更新流程：安装前的权限引导允许再弹一次
+        installGuideShown = false
+    }
+
+    private fun registerDownloadReceiver() {
+        if (downloadReceiver != null) return
+        val r = object : BroadcastReceiver() {
+            override fun onReceive(ctx: Context?, intent: Intent?) {
+                if (intent?.action != DownloadManager.ACTION_DOWNLOAD_COMPLETE) return
+                val id = intent.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1L)
+                if (id <= 0 || id != pendingDownloadId) return
+                pendingDownloadId = -1L
+                installDownloaded(id)
+            }
+        }
+        downloadReceiver = r
+        runCatching {
+            ContextCompat.registerReceiver(
+                this, r, IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE),
+                ContextCompat.RECEIVER_EXPORTED,
+            )
+        }.onFailure { Log.w("MainActivity", "下载完成广播注册失败", it) }
+    }
+
+    /** 回前台时补查一次下载结果：Activity 被回收期间收到的完成广播是没人接的 */
+    private fun resumePendingDownload() {
+        val id = pendingDownloadId
+        if (id <= 0) return
+        val dm = getSystemService(DownloadManager::class.java) ?: return
+        val (status, reason) = queryDownload(dm, id)
+        when (status) {
+            DownloadManager.STATUS_SUCCESSFUL -> installDownloaded(id)
+            DownloadManager.STATUS_FAILED -> {
+                pendingDownloadId = -1
+                Toast.makeText(this, "更新包下载失败（${reasonText(reason)}），去 Release 页面手动下", Toast.LENGTH_LONG).show()
+            }
+            // 还在下 / 暂停中：等完成广播，不打扰
+            else -> Unit
+        }
+    }
+
+    private fun queryDownload(dm: DownloadManager, id: Long): Pair<Int, Int> = runCatching {
+        val c = dm.query(DownloadManager.Query().setFilterById(id))
+        try {
+            if (!c.moveToFirst()) return@runCatching -1 to 0
+            val status = c.getInt(c.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
+            val reason = c.getColumnIndex(DownloadManager.COLUMN_REASON).takeIf { it >= 0 }
+                ?.let { c.getInt(it) } ?: 0
+            status to reason
+        } finally {
+            c.close()
+        }
+    }.getOrDefault(-1 to 0)
+
+    private fun reasonText(reason: Int): String = when (reason) {
+        DownloadManager.ERROR_FILE_ERROR -> "文件写入失败"
+        DownloadManager.ERROR_INSUFFICIENT_SPACE -> "存储空间不够"
+        DownloadManager.ERROR_HTTP_DATA_ERROR -> "传输中断"
+        DownloadManager.ERROR_CANNOT_RESUME -> "无法继续下载"
+        DownloadManager.ERROR_UNKNOWN -> "未知原因"
+        else -> "错误码 $reason"
+    }
+
+    private fun installDownloaded(id: Long) {
+        val dm = getSystemService(DownloadManager::class.java) ?: return
+        val (status, reason) = queryDownload(dm, id)
+        if (status != DownloadManager.STATUS_SUCCESSFUL) {
+            if (status == DownloadManager.STATUS_FAILED) {
+                pendingDownloadId = -1
+                Toast.makeText(this, "更新包没下完（${reasonText(reason)}），去 Release 页面手动下载", Toast.LENGTH_LONG).show()
+            }
+            return
+        }
+        // 权限没开：引导窗弹过一次就够，id 留着——用户从设置页回来 onResume 会自动续上安装
+        if (!ensureInstallPermission()) return
+        pendingDownloadId = -1
+
+        val uri = dm.getUriForDownloadedFile(id)
+        if (uri == null) {
+            Toast.makeText(this, "找不到下载好的文件，去「下载」里手动装", Toast.LENGTH_LONG).show()
+            return
+        }
+        val i = Intent(Intent.ACTION_VIEW)
+            .setDataAndType(uri, "application/vnd.android.package-archive")
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+        runCatching { startActivity(i) }.onFailure {
+            Log.w("MainActivity", "唤起安装器失败", it)
+            Toast.makeText(this, "没能唤起安装器，去「下载」里手动装", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    /** Android 8+ 装 apk 要「安装未知应用」授权，缺了就引导去开 */
+    private fun ensureInstallPermission(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return true
+        if (packageManager.canRequestPackageInstalls()) return true
+        if (installGuideShown) {
+            Toast.makeText(this, "还得在系统设置里允许「安装未知应用」，才能装上更新包", Toast.LENGTH_LONG).show()
+            return false
+        }
+        installGuideShown = true
+        AlertDialog.Builder(this)
+            .setTitle("还要开一个开关")
+            .setMessage("系统要求先允许本应用「安装未知应用」，才能装上更新包。下载已经在进行，开完开关回来再点一次即可。")
+            .setPositiveButton("去开启") { _, _ ->
+                runCatching {
+                    startActivity(
+                        Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName"))
+                    )
+                }.onFailure { Toast.makeText(this, "没找到对应的设置页，请手动在系统设置里搜「安装未知应用」", Toast.LENGTH_LONG).show() }
+            }
+            .setNegativeButton("稍后", null)
+            .show()
+        return false
+    }
+
+    private fun openUrl(url: String) {
+        runCatching {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }.onFailure { Toast.makeText(this, "没有可用的浏览器", Toast.LENGTH_SHORT).show() }
     }
 
     override fun onResume() {
@@ -241,6 +511,7 @@ class MainActivity : AppCompatActivity() {
         TripAlarmScheduler.startIfActive(this)
         syncArrivals()
         refreshStatus()
+        resumePendingDownload()
     }
 
     /** Android 12+ 精确闹钟权限：跳系统设置页授权 */
