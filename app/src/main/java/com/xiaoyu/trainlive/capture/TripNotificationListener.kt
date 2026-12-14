@@ -4,6 +4,7 @@ import android.app.Notification
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import android.util.Log
@@ -36,6 +37,8 @@ import com.xiaoyu.trainlive.util.LiveTextParser
 class TripNotificationListener : NotificationListenerService() {
 
     private val main = Handler(Looper.getMainLooper())
+    private var lastAmapBody = ""
+    private var lastAmapLogAt = 0L
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
         if (sbn == null) return
@@ -108,8 +111,15 @@ class TripNotificationListener : NotificationListenerService() {
             return
         }
         if (!NavNotify.isNav(n)) return
-        val (main, sub) = NavNotify.fallback(n)
-        NavLiveManager.start(this, main, sub)
+        val body = NavNotify.body(n)
+        val now = SystemClock.elapsedRealtime()
+        if (body != lastAmapBody && now - lastAmapLogAt > 3_000L) {
+            lastAmapBody = body
+            lastAmapLogAt = now
+            Diag.log("高德", "通知：${body.take(300)}")
+        }
+        val fb = NavNotify.fallback(n)
+        NavLiveManager.start(this, fb.main, fb.sub)
     }
 
     /**

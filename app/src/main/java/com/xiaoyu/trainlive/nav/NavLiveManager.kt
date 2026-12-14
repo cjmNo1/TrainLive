@@ -18,6 +18,8 @@ import android.util.Log
  *  - 不占 FGS，也就不会多一条「应用正在运行」的常驻通知，只留实况本身。
  *
  * 数据源优先级：高德 Link SDK 结构化数据 > 高德导航通知文案兜底。
+ * 注意：Link SDK（车机/眼镜那套）只在驾车类模式（驾车/摩托）下发转向引导，
+ * 步行/骑行导航拿不到 type4，会一直走通知文案兜底（NavNotify 已按模式/距离/时长解析）。
  */
 object NavLiveManager {
 
