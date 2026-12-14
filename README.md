@@ -4,7 +4,7 @@
 > 精确闹钟唤醒 + 三源融合（日历 · 识屏 · 通知），自动生成带状态变色的实况胶囊。
 > 零 API Key、零 root、无广告，没有行程时完全不运行。
 
-![version](https://img.shields.io/badge/version-1.17.0-2E7BF6)
+![version](https://img.shields.io/badge/version-1.17.1-2E7BF6)
 ![platform](https://img.shields.io/badge/Android-8.0%2B-3DDC84)
 ![license](https://img.shields.io/badge/license-MIT-blue)
 
@@ -35,18 +35,30 @@
   </tr>
 </table>
 
-### App 首页
+### App 三页签
+
+<table align="center">
+  <tr>
+    <td align="center" width="50%"><img src="docs/shots/20-app-trips.png" width="96%"></td>
+    <td align="center" width="50%"><img src="docs/shots/21-app-show.png" width="96%"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub><b>行程</b> · 一趟一张卡，左右滑动轮播<br>大卡下方是票根列表，已结束的收进「历史出行」</sub></td>
+    <td align="center"><sub><b>演出票</b> · 左侧「开始」右侧「散场」<br>场馆并入类型行，座位与影厅各占一格</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/shots/22-app-status.png" width="96%"></td>
+    <td align="center"><img src="docs/shots/23-app-about.png" width="96%"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub><b>状态</b> · 权限、提醒场景开关、当前运行情况<br>偶尔才改的东西退到第二页</sub></td>
+    <td align="center"><sub><b>关于</b> · 设计初衷、三源原理、隐私与开源<br>一次读完，不打扰日常使用</sub></td>
+  </tr>
+</table>
 
 <p align="center">
-  <img src="docs/shots/14-app-ticket.png" width="96%" alt="App 首页 · 火车蓝票面与航班红票面">
-  <br>
-  <sub>首页大卡与负一屏同一套票面：票头（车次 + 状态）→ 站名与航线 → 三格字段（座位 / 检票口 / 剩余）→ 轨道。<b>左火车蓝、右航班红</b>，连座位标签都会从「车厢 · 座位」改成「座位」</sub>
-</p>
-
-<p align="center">
-  <img src="docs/shots/15-app-list.png" width="82%" alt="行程列表 · 票根条">
-  <br>
-  <sub>下面的行程列表也是票根条：左边一道彩色票根（火车蓝 / 航班红），右边「车次 · 车次类型 · 站名 · 时刻座位」。**已结束的行程收进「历史出行」折叠组**，主列表只留即将出发与正在进行的，攒再多也不会把要坐的挤到屏幕外</sub>
+  <sub>打开就是「行程」：当前行程一张大卡轮播 + 下面的票根清单。权限与开关在「状态」，来历与原理在「关于」——
+  <b>每页自己滚动，底部页签固定</b>，行程攒到几十条也不会把要坐的那趟挤到屏幕外</sub>
 </p>
 
 ### 锁屏与通知栏
@@ -67,6 +79,12 @@
   <tr>
     <td align="center"><sub>通知栏卡片 · 火车 <code>G2561</code> · 运行中</sub></td>
     <td align="center"><sub>通知栏卡片 · 航班 <code>MU5108</code> · 飞行中</sub></td>
+  </tr>
+  <tr>
+    <td align="center" colspan="2"><img src="docs/shots/24-notif-show.png" width="48%"></td>
+  </tr>
+  <tr>
+    <td align="center" colspan="2"><sub>通知栏卡片 · 演出《红楼梦》· 待开场：同样是票面，<b>左「开始」右「散场」</b>，中间一条轨道走完整场</sub></td>
   </tr>
   <tr>
     <td align="center"><img src="docs/shots/06-states.png" width="96%"></td>
@@ -492,6 +510,7 @@ Flyme 的实况通知没有公开 SDK，能用的只有「往通知里塞私有 
 
 | 版本 | 内容 |
 |---|---|
+| 1.17.1 | **关于页文案重写**：去掉「旗舰机」「换新机器」的说法——做这个 App 不是给谁的特权，也不是换机之后的补偿心理，而是 Flyme 那套行程实况窗早已没人维护、卡片一张张被收掉，干脆自己把场景补回来（为爱发电）。关于页大标题改为「没人维护的实况窗，自己补上」，「为什么做这个」改为「为什么还做这个」，正文重写为三段：系统侧功能退场 → 同类产品要登录 / 订阅 / 广告 → 自己写一个补回来 |
 | 1.17.0 | **底部三页签 + 行程轮播 + 关于页**：①原来一条长滚动的界面拆成「行程 / 状态 / 关于」三页，每页独立滚动、底部页签固定，打开就是行程；②首页大卡从「只显示一趟」改成轮播，一趟一张、左右滑动切换、带指示点（只有一趟时隐藏），吸附是 HorizontalScrollView 手写实现的，没有引入 ViewPager2；③新增关于页：品牌票面卡 + 设计初衷 + 三源原理 + 隐私声明 + 开源地址，版本号取自 PackageInfo；④大卡抽出成 `item_hero_card.xml`，多份 inflate 各自 `findViewById`，编辑（名称 / 座位 / 影厅 / 开始 / 散场 / 落地）仍逐卡独立生效；⑤补 edge-to-edge 处理：页签让开导航栏、页面让开状态栏（targetSdk 35 在 Android 15+ 强制全屏） |
 | 1.16.2 | **行程列表分段，历史出行折叠**：已结束的行程不再混在列表里抢位置——主列表只放「即将出行 / 进行中」（全量、按发车时间升序），已结束的收进一行 `历史出行 N 条 · 展开 ▾` 的折叠组，点开才展开最近 20 条（更多时提示剩余条数），再点收起。判定口径与实况撤卡一致：到达后 +15 分钟才算结束，晚点时人还在车上不会被突然挪进历史。首页大卡同步收紧——全部行程都已结束时回到「空闲」，不再挂着最后一趟历史行程 |
 | 1.16.1 | **演出大卡改版 + 名称可改**：①演出名称（大卡标题）点一下即可修改，留空恢复自动，上限 24 字；②大卡站名行改为左右对称——左侧大字「开始」、右侧大字「散场」，各自下方是时刻，场馆并入顶部类型行（"演出 · 场馆 · 日期"），几点开场几点散场一眼看清；③「开始 / 散场」两个大字本身也可点改对应时刻。校正记录新增 `name` 段，兼容 1.16.0 的旧格式（无 name 段仍能正确读取） |
