@@ -104,10 +104,14 @@ class TripNotificationListener : NotificationListenerService() {
         if (n == null) return
         if (!NavSwitch.isEnabled(this)) return
         if (NavNotify.isEnd(n)) {
+            Diag.log("导航", "识别到高德「导航结束」通知")
             NavLiveManager.stop()
             return
         }
-        if (!NavNotify.isNav(n)) return
+        if (!NavNotify.isNav(n)) {
+            Diag.log("导航", "高德通知未识别为导航中（正文=${NavNotify.body(n).take(80)}）")
+            return
+        }
         val (main, sub) = NavNotify.fallback(n)
         NavLiveManager.start(this, main, sub)
     }

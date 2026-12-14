@@ -22,6 +22,7 @@ import java.util.concurrent.Executors
 import javax.crypto.Cipher
 import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.SecretKeySpec
+import com.xiaoyu.trainlive.diag.Diag
 
 /**
  * 高德「结构化导航」取数：绑定高德自带的 Link SDK 服务（车机/眼镜用的那套 AIDL），
@@ -77,6 +78,46 @@ object AmapLink {
 
     val isBound: Boolean get() = bound
 
+    // ---------------------------------------------------------------- 诊断快照（App 内可见，无需 adb）
+    // Diag 缓冲只有 160 行，type4 每秒一帧，直接写会刷掉其它记录，所以只在关键节点 + 节流写。
+    private var diagPhase = "未启动"
+    private var diagError = ""
+    @Volatile private var frameCount = 0
+    @Volatile private var lastFrameAt = 0L
+    private var lastDiagFrameAt = 0L
+    private var lastDiagManeuver: Int? = null
+    private var lastDiagRawAt = 0L
+    private var diagRawCount = 0
+    private var diagWalkSampleDone = false
+    private var diagWalk101SampleDone = false
+    private var diagWalkStructSampleDone = false
+    @Volatile private var callbackCount = 0
+
+    private fun diag(phase: String, msg: String, error: String = "") {
+        diagPhase = phase
+        if (error.isNotEmpty()) diagError = error
+        Diag.log("导航", msg)
+    }
+
+    /** 当前链路状态摘要，供诊断面板直接展示，一眼看出卡在哪一步 */
+    fun diagSnapshot(now: Long = SystemClock.elapsedRealtime()): String {
+        val g = guide
+        return buildString {
+            append("阶段=$diagPhase")
+            if (diagError.isNotEmpty()) append(" · 错误=$diagError")
+            append("\n绑定=$bound 注册=$registered 重试=$attempts${if (slowMode) "(慢速)" else ""}")
+            append(" · 回调数=$callbackCount · 引导帧=$frameCount")
+            if (lastFrameAt > 0L) append(" · 末帧=${(now - lastFrameAt) / 1000}s前")
+            if (g != null) {
+                append("\n引导: maneuver=${g.maneuverId}(${g.maneuver ?: "?"})")
+                append(" 段距=${g.segmentMeters ?: "-"}m")
+                append(" 剩余=${g.remainMeters ?: "-"}m/${g.remainSec ?: "-"}s")
+                append(" 路名=${g.nextRoad.ifBlank { g.curRoad }.ifBlank { "-" }}")
+                append(" 状态=${g.state}")
+            }
+        }
+    }
+
     // ---------------------------------------------------------------- 生命周期
 
     fun ensureStarted(context: Context) {
@@ -85,11 +126,14 @@ object AmapLink {
         if (bound || conn != null) return
         val now = SystemClock.elapsedRealtime()
         if (slowMode && now - lastAttemptAt < 5_000L) return
+        diag("准备绑定", "启动 Link 取数：准备 bindService")
         bind()
     }
 
     fun stop() {
+        diag("已停止", "导航结束，停止 Link 取数；累计收到 $frameCount 帧")
         wanting = false
+        diagPhase = "未启动"
         val c = app
         val cc = conn
         conn = null
@@ -120,7 +164,7 @@ object AmapLink {
             }.getOrDefault(-1)
         }
         if (mapUid < 0) {
-            Log.d(TAG, "高德地图未安装")
+            diag("失败", "高德地图未安装（包名 $MAP_PKG 不可见或未安装）", "高德未安装/包不可见")
             return
         }
         val connection = object : ServiceConnection {
@@ -129,6 +173,7 @@ object AmapLink {
                 bound = true
                 attempts = 0
                 slowMode = false
+                diag("已绑定", "bindService 成功，服务已连接，开始注册回调")
                 worker.execute { register(service, token) }
             }
 
@@ -143,7 +188,7 @@ object AmapLink {
         val ok = runCatching {
             c.bindService(intent, connection, Context.BIND_AUTO_CREATE)
         }.onFailure {
-            Log.d(TAG, "bind 异常: ${it.javaClass.simpleName}:${it.message}")
+            diag("重试中", "bind 异常: ${it.javaClass.simpleName}:${it.message}", "bind 异常 ${it.javaClass.simpleName}")
         }.getOrDefault(false)
         Log.d(TAG, "bind=$ok 第 $attempts 次")
         if (!ok) {
@@ -175,6 +220,7 @@ object AmapLink {
         if (token != generation) return
         try {
             if (service.interfaceDescriptor != CONTROL) {
+                diag("失败", "接口描述符不符：实际=${service.interfaceDescriptor} 期望=$CONTROL", "接口变更/不符")
                 retry(token, "接口描述符不符：${service.interfaceDescriptor}")
                 return
             }
@@ -187,7 +233,10 @@ object AmapLink {
             }
             val ok = auth.optString("status") == "success"
             Log.d(TAG, "authenticate=${if (ok) "success" else auth.optString("status")}")
-            if (!ok) {
+            if (ok) {
+                diag("已认证", "authenticate=success，拿到 token")
+            } else {
+                diag("失败", "authenticate=${auth.optString("status")}（原始：${auth.toString().take(160)}）", "认证未通过")
                 retry(token, "认证未通过")
                 return
             }
@@ -200,7 +249,10 @@ object AmapLink {
             }
             registered = accepted
             Log.d(TAG, "registered=$accepted")
-            if (!accepted) {
+            if (accepted) {
+                diag("已注册", "registerListener 成功，等待高德推送引导帧")
+            } else {
+                diag("失败", "registerListener 被拒（返回 0）", "注册被拒")
                 retry(token, "注册被拒")
                 return
             }
@@ -257,8 +309,15 @@ object AmapLink {
                 return true
             }
             if (code !in 1..2) return false
-            if (Binder.getCallingUid() != mapUid) return false
+            if (Binder.getCallingUid() != mapUid) {
+                diagRaw("回调被拒：callingUid=${Binder.getCallingUid()} 期望 mapUid=$mapUid")
+                return false
+            }
             data.enforceInterface(CALLBACK)
+            callbackCount++
+            if (callbackCount <= 3 || callbackCount % 50 == 0) {
+                Diag.log("导航原始", "收到高德回调 #$callbackCount code=$code")
+            }
             try {
                 if (code == 1) {
                     val text = data.readString() ?: return true
@@ -315,8 +374,16 @@ object AmapLink {
     }
 
     private fun handleRaw(raw: String) {
-        val plain = decodeEnvelope(raw) ?: return
-        val text = payload.accept(plain, SystemClock.elapsedRealtime()) ?: return
+        val plain = decodeEnvelope(raw)
+        if (plain == null) {
+            diagRaw("解封装失败（base64/AES-GCM 信封无效）：${raw.take(100)}")
+            return
+        }
+        val text = payload.accept(plain, SystemClock.elapsedRealtime())
+        if (text == null) {
+            diagRaw("分片重组未完成/失败，原文：${plain.take(100)}")
+            return
+        }
         handleBusiness(text)
     }
 
@@ -434,14 +501,58 @@ object AmapLink {
     )
 
     private fun handleBusiness(text: String) {
-        val json = runCatching { JSONObject(text) }.getOrNull() ?: return
-        if (json.optInt("bizType") != 113) return
-        val items = runCatching { JSONArray(json.optString("datas")) }.getOrNull() ?: return
+        val json = runCatching { JSONObject(text) }.getOrNull()
+        if (json == null) {
+            diagRaw("收到回调但非 JSON：${text.take(120)}")
+            return
+        }
+        val biz = json.optInt("bizType", -1)
+        // 113=驾车诱导；102=骑行；101=步行（101 的载荷在 message 字段，结构待采样确认）
+        if (biz != 113 && biz != 102 && biz != 101) {
+            diagRaw("收到回调但 bizType=$biz（期望 113/102/101），keys=${json.keys().asSequence().take(8).joinToString(",")}")
+            return
+        }
+        // 步行 bizType=101：载荷直接在 message 对象里（不是 datas 数组），走专用解析
+        if (biz == 101) {
+            val msg = json.opt("message") as? JSONObject
+            if (msg != null) {
+                val changed = acceptWalkGuide(msg, SystemClock.elapsedRealtime())
+                if (changed) publish(SystemClock.elapsedRealtime())
+            } else if (!diagWalk101SampleDone) {
+                diagWalk101SampleDone = true
+                Diag.log("导航原始", "步行 bizType=101 首帧采样：${json.toString().take(600)}")
+            }
+            return
+        }
+        val items = runCatching { JSONArray(json.optString("datas")) }.getOrNull()
+        if (items == null) {
+            diagRaw("bizType=$biz 但 datas 不是数组：${json.optString("datas").take(120)}")
+            return
+        }
+        // 骑行/步行首帧采样：记录 type 分布和一个 type4 的字段，便于确认 102 结构是否真一致
+        if (biz == 102 && !diagWalkSampleDone) {
+            diagWalkSampleDone = true
+            val types = ArrayList<String>()
+            var guideKeys = ""
+            for (k in 0 until items.length()) {
+                val it = items.optJSONObject(k) ?: continue
+                val t = it.optInt("type", -1)
+                types += t.toString()
+                if (t == 4 && guideKeys.isEmpty()) {
+                    val d = it.opt("data") as? JSONObject
+                        ?: (it.opt("data") as? String)?.let { raw -> objValue(raw) }
+                    if (d != null) guideKeys = d.keys().asSequence().take(14).joinToString(",")
+                }
+            }
+            Diag.log("导航原始", "骑行/步行 bizType=102 首帧 type=[${types.joinToString(",")}] type4字段=[$guideKeys]")
+        }
         val now = SystemClock.elapsedRealtime()
         var changed = false
+        var seenTypes = ""
         for (i in 0 until items.length()) {
             val item = items.optJSONObject(i) ?: continue
             val type = item.optInt("type", -1)
+            seenTypes += "$type,"
             val data = item.opt("data") as? JSONObject
                 ?: (item.opt("data") as? String)?.let { objValue(it) }
             when (type) {
@@ -450,14 +561,43 @@ object AmapLink {
                 14 -> Log.d(TAG, "车道事件 lanes=${data?.optInt("laneCount", 0)}")
                 100 -> changed = endGuide(false, now) || changed
                 200 -> changed = endGuide(data?.optBoolean("isArrived", false) == true, now) || changed
-                else -> Unit
+                else -> {
+                    // 旁路帧(data 为 null 或非对象)不能裸调 toString()，否则 NPE 崩溃
+                    val rawData = item.opt("data")
+                    val full = data?.toString() ?: rawData?.toString()
+                    // 骑步行结构化信息在 type=21 的 reportNaviData.navi_structured_info 里，
+                    // 之前被截到 100 字符看不清。这类帧完整采样一次（不走节流）。
+                    if (!diagWalkStructSampleDone && full != null && full.contains("navi_structured_info")) {
+                        diagWalkStructSampleDone = true
+                        Diag.log("导航原始", "骑步行结构化帧 type=$type 全文：${full.take(650)}")
+                    }
+                    val text = full?.take(100) ?: "无data字段"
+                    diagRaw("未识别的 type=$type，data=$text")
+                }
             }
+        }
+        // 收到了 bizType=113 的数据，但没有 type4/5（可能协议改了编号）
+        if (!changed && seenTypes.isNotBlank()) {
+            diagRaw("bizType=113 收到 type=[$seenTypes] 但无引导(type4/5)，协议可能变更")
         }
         if (changed) publish(now)
     }
 
+    /** 协议/格式异常日志节流：首 5 条全记，之后每 30s 一条，避免刷爆 160 行缓冲 */
+    private fun diagRaw(msg: String) {
+        val now = SystemClock.elapsedRealtime()
+        diagRawCount++
+        if (diagRawCount <= 5 || now - lastDiagRawAt > 30_000L) {
+            lastDiagRawAt = now
+            if (diagPhase != "收到数据") diagPhase = "收到原始帧(待解析)"
+            Diag.log("导航原始", "#$diagRawCount $msg")
+        }
+    }
+
     private fun acceptGuide(data: JSONObject?, now: Long): Boolean {
         if (data == null) return false
+        frameCount++
+        lastFrameAt = now
         val id = data.optInt("curManeuverID", -1).takeIf { it >= 0 }
         val seg = number(data, "segmentRemainDist")
         val remain = number(data, "routeRemainDist")
@@ -480,6 +620,69 @@ object AmapLink {
             "type4 maneuver=${id ?: "-"}(${maneuvers[id] ?: "未知"}) 段距=${seg ?: "-"}m " +
                 "全程=${remain ?: "-"}m 剩=${sec ?: "-"}s 下一段=${next.ifEmpty { "-" }}",
         )
+        // 收帧日志节流：首帧、转向变化、或每 15s 一条，避免刷爆诊断缓冲
+        if (frameCount == 1 || id != lastDiagManeuver || now - lastDiagFrameAt > 15_000L) {
+            lastDiagFrameAt = now
+            lastDiagManeuver = id
+            diag(
+                "收到数据",
+                "第 $frameCount 帧 type4: 转向=${id?.let { maneuvers[it] } ?: "未知"}($id) " +
+                    "段距=${seg ?: "-"}m 剩余=${remain ?: "-"}m/${sec ?: "-"}s 路名=${next.ifEmpty { cur }}",
+            )
+        }
+        return true
+    }
+
+    /**
+     * 步行 bizType=101 的专用解析：载荷在 message 对象里，字段名与 type4 不同。
+     * 采样确认的映射：icon/cross_maneuver_id=转向ID，remain_length/segment_remain_dist=段距，
+     * route_remain_dist=全程剩余，route_remain_time=剩余秒，next_route_name=路名。
+     */
+    private fun acceptWalkGuide(msg: JSONObject, now: Long): Boolean {
+        // 转向 ID：icon 与 cross_maneuver_id 采样时都为 3(右转)，优先 cross_maneuver_id
+        val id = (number(msg, "cross_maneuver_id") ?: number(msg, "icon"))?.toInt()
+            ?.takeIf { it >= 0 }
+        val seg = number(msg, "segment_remain_dist") ?: number(msg, "remain_length")
+        val remain = number(msg, "route_remain_dist")
+        val sec = number(msg, "route_remain_time")
+        val next = msg.optString("next_route_name").replace('\u0000', ' ').trim().take(60)
+        val state = msg.optInt("status", 1)
+
+        // 空帧（高德偶尔推全空的过渡帧）：不动 guide、不publish，避免卡片闪成"未知/−/−"
+        if (id == null && seg == null && remain == null && sec == null && next.isBlank()) {
+            return false
+        }
+        // 部分字段缺失：沿用上一帧有效值，让卡片字段连续、不跳动
+        val prev = guide
+        val effId = id ?: prev?.maneuverId
+        val effSeg = seg ?: prev?.segmentMeters
+        val effRemain = remain ?: prev?.remainMeters
+        val effSec = sec ?: prev?.remainSec
+        val effNext = next.ifBlank { prev?.nextRoad.orEmpty() }
+
+        frameCount++
+        lastFrameAt = now
+        guide = NavGuide(
+            maneuver = effId?.let { maneuvers[it] },
+            maneuverId = effId,
+            segmentMeters = effSeg,
+            remainMeters = effRemain,
+            remainSec = effSec,
+            curRoad = "",
+            nextRoad = effNext,
+            state = if (state == 0) 0 else 1,
+            at = now,
+        )
+        // 收帧日志节流：首帧、转向变化、或每 15s 一条
+        if (frameCount == 1 || effId != lastDiagManeuver || now - lastDiagFrameAt > 15_000L) {
+            lastDiagFrameAt = now
+            lastDiagManeuver = effId
+            diag(
+                "收到数据",
+                "步行(101) 第 $frameCount 帧: 转向=${effId?.let { maneuvers[it] } ?: "未知"}($effId) " +
+                    "段距=${effSeg ?: "-"}m 剩余=${effRemain ?: "-"}m/${effSec ?: "-"}s 路名=${effNext.ifBlank { "-" }}",
+            )
+        }
         return true
     }
 
@@ -500,6 +703,8 @@ object AmapLink {
             at = now,
         )
         Log.d(TAG, "type5 转向变化 maneuver=$id(${maneuvers[id] ?: "未知"})")
+        lastDiagManeuver = id
+        diag("收到数据", "type5 转向变化: maneuver=$id(${maneuvers[id] ?: "未知"})")
         return true
     }
 
