@@ -4,7 +4,7 @@
 > 精确闹钟唤醒 + 三源融合（日历 · 识屏 · 通知），自动生成带状态变色的实况胶囊。
 > 零 API Key、零 root、无广告，没有行程时完全不运行。
 
-![version](https://img.shields.io/badge/version-2.0.2-2E7BF6)
+![version](https://img.shields.io/badge/version-2.0.3-2E7BF6)
 ![platform](https://img.shields.io/badge/Android-8.0%2B-3DDC84)
 ![license](https://img.shields.io/badge/license-MIT-blue)
 
@@ -222,6 +222,7 @@
 
 | 版本 | 内容 |
 |---|---|
+| 2.0.3 | **加固步行 / 骑行引导解析（兼容多种字段命名与嵌套结构）**：2.0.2 实测仍有步行 / 骑行不出引导的情况，本版把解析从「按 bizType 固定通道」改为**通用结构识别**——不再白名单过滤 bizType，凡帧内（含 `message`、`type=21` 的 `reportNaviData.navi_structured_info`、任意嵌套层）出现引导特征字段都能解析；字段同时兼容驼峰与下划线（`curManeuverID` / `cur_maneuver_id` / `cross_maneuver_id` / `icon`、`segmentRemainDist` / `segment_remain_dist` / `remain_length`、`routeRemainDist` / `route_remain_dist`、`routeRemainTime` / `route_remain_time`、`nextRouteName` / `next_route_name`），数字字段兼容字符串形式；101 的 `message` 与 `datas` 两条路都走；诊断快照新增「最近帧 bizType / type 列表」，便于继续定位未覆盖版本 |
 | 2.0.2 | **高德导航驾车 / 骑行 / 步行全模式取数（社区贡献 [@jltxf](https://github.com/jltxf)，基于高德 17.06 实测）**：①**放行高德多 uid 回调**——高德更新后回调方 uid 与主包 uid 不再相同（如 `10909` vs `10904`），原严格 uid 相等校验会把每帧都拒掉导致全部退回兜底，现改为按包名（`autonavi` / `amap`）识别来源并缓存可信 uid；②**骑行**（`bizType=102`）放开业务类型过滤后可正常读取引导帧；③**步行**（`bizType=101`）数据结构独立——引导数据在外层 `message` 对象而非 `datas` 数组，新增专用解析器（`cross_maneuver_id` / `icon`→转向、`segment_remain_dist`→段距、`route_remain_dist` / `route_remain_time`→剩余里程与时间、`next_route_name`→路名），空帧沿用上一帧有效值防闪烁；④诊断面板新增**导航链路实时快照**（阶段 / 绑定 / 注册 / 回调数 / 引导帧数 / 当前引导），绑定→认证→注册→收帧各步写入抓取记录；⑤修复旁路帧空 `data` 导致的 NPE 与 `SimpleDateFormat` 跨线程共用问题；保留 2.0.1 的通知文案兜底用于地铁 / 公交等无结构化数据场景 |
 | 2.0.1 | **修步行 / 骑行导航实况只显示「高德地图导航中」**：高德 Link SDK 只在驾车类模式（驾车 / 摩托）下发 type4 转向数据，步行 / 骑行只能走通知兜底；上一版兜底抓不到转向 / 距离 / ETA 时会把通知原文整段塞进副文案，于是只剩「正在导航 / 高德地图 导航中」。本版 `NavNotify` 补上模式识别（步行 / 骑行 / 摩托 / 公交 / 驾车，兜底主文案至少显示「步行导航中」「骑行导航中」）、中文数字距离（「五百米」）、`N 小时 M 分钟`、裸时间 ETA、「前往 XX」目的地；主文案按「转向 > 剩余距离 > ETA > 模式导航中」排，副文案只留有效信息（没有就隐藏）；诊断页增加高德通知原文记录（3 秒节流），便于对照真机文案微调 |
 | 2.0.0 | **首个 2.x 版本**：①导航实况 UI 按方案 C「iOS 实况风 · 分栏层次」重做——顶栏来源与耗时、23sp 特大粗体动作距离 + 路名、48dp 圆角转向箭头块、细线底栏「剩余里程 / 到达时间」，胶囊改深色半透明底；新增 `NavArrow.drawBoxed` 位图合成、已到达 / 信号弱 / 无 Link 兜底三态适配，适配 Flyme 实况卡约 112dp 的高度上限。②新增**验证码 / 取件码实况**（通知 id 3004）：按方案 B「iOS 分栏 · 与导航 C 同族」实现，正则识别常见验证码 / 取件码 / 取餐码，亮色 / 夜间双套配色，点按卡片或胶囊复制，验证码 5 分钟、取件码 30 分钟自动收卡；状态页新增「🔐 验证码 / 取件码」开关。③统一扩展实况渲染器 `ExtraLiveCapsule`，胶囊图标与夜间底色按类型与明暗切换。④整体文档重写，删去旧说明与旧截图，改用最终选定的设计原型图。 |

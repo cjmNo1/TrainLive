@@ -93,6 +93,7 @@ object AmapLink {
     private var diagWalkSampleDone = false
     private var diagWalk101SampleDone = false
     private var diagWalkStructSampleDone = false
+    @Volatile private var lastBiz = ""
     @Volatile private var callbackCount = 0
 
     private fun diag(phase: String, msg: String, error: String = "") {
@@ -117,6 +118,7 @@ object AmapLink {
                 append(" 路名=${g.nextRoad.ifBlank { g.curRoad }.ifBlank { "-" }}")
                 append(" 状态=${g.state}")
             }
+            if (lastBiz.isNotEmpty()) append("\n最近帧: $lastBiz")
         }
     }
 
@@ -540,47 +542,75 @@ object AmapLink {
             return
         }
         val biz = json.optInt("bizType", -1)
-        // 113=驾车诱导；102=骑行；101=步行（101 的载荷在 message 字段，结构待采样确认）
-        if (biz != 113 && biz != 102 && biz != 101) {
-            diagRaw("收到回调但 bizType=$biz（期望 113/102/101），keys=${json.keys().asSequence().take(8).joinToString(",")}")
-            return
-        }
-        // 步行 bizType=101：载荷直接在 message 对象里（不是 datas 数组），走专用解析
+        val known = biz == 113 || biz == 102 || biz == 101
+        val now = SystemClock.elapsedRealtime()
+        var changed = false
+        var types = ""
+        lastBiz = "biz=$biz"
+
+        // 步行 bizType=101：载荷可能直接在 message 对象里（高德 17.x 实测），也可能在 datas 数组里，两者都试
         if (biz == 101) {
             val msg = json.opt("message") as? JSONObject
+                ?: (json.opt("message") as? String)?.let { objValue(it) }
             if (msg != null) {
-                val changed = acceptWalkGuide(msg, SystemClock.elapsedRealtime())
-                if (changed) publish(SystemClock.elapsedRealtime())
-            } else if (!diagWalk101SampleDone) {
+                val st = msg.optInt("status", 1)
+                changed = acceptNested(msg, now, "步行(101)", if (st == 0) 0 else 1) || changed
+            }
+            val items = runCatching { JSONArray(json.optString("datas")) }.getOrNull()
+            if (items != null) {
+                for (i in 0 until items.length()) {
+                    val item = items.optJSONObject(i) ?: continue
+                    val t = item.optInt("type", -1)
+                    types += "$t,"
+                    val data = item.opt("data") as? JSONObject
+                        ?: (item.opt("data") as? String)?.let { objValue(it) }
+                    changed = when (t) {
+                        4 -> acceptGuide(data, now) || changed
+                        5 -> acceptManeuver(data, now) || changed
+                        100 -> endGuide(false, now) || changed
+                        200 -> endGuide(data?.optBoolean("isArrived", false) == true, now) || changed
+                        else -> acceptNested(data, now) || changed
+                    }
+                }
+            }
+            if (types.isNotEmpty()) lastBiz = "biz=$biz types=[$types]"
+            if (changed) {
+                publish(now)
+            } else if (msg == null && items == null && !diagWalk101SampleDone) {
                 diagWalk101SampleDone = true
-                Diag.log("导航原始", "步行 bizType=101 首帧采样：${json.toString().take(600)}")
+                Diag.log("导航原始", "步行 bizType=101 首帧采样（无 message/datas）：${json.toString().take(600)}")
             }
             return
         }
-        val items = runCatching { JSONArray(json.optString("datas")) }.getOrNull()
+
+        val items = json.opt("datas") as? JSONArray
+            ?: runCatching { JSONArray(json.optString("datas")) }.getOrNull()
         if (items == null) {
-            diagRaw("bizType=$biz 但 datas 不是数组：${json.optString("datas").take(120)}")
+            // 没有 datas：可能是未来版本的新结构，尝试从整包里递归找结构化引导字段
+            if (acceptNested(json, now)) {
+                publish(now)
+            } else {
+                diagRaw("收到回调但 bizType=$biz 且无 datas：keys=${json.keys().asSequence().take(8).joinToString(",")} 内容=${text.take(100)}")
+            }
             return
         }
-        // 骑行/步行首帧采样：记录 type 分布和一个 type4 的字段，便于确认 102 结构是否真一致
+        // 骑行首帧采样：记录 type 分布和一个 type4 的字段，便于确认 102 结构是否真一致
         if (biz == 102 && !diagWalkSampleDone) {
             diagWalkSampleDone = true
-            val types = ArrayList<String>()
+            val sampleTypes = ArrayList<String>()
             var guideKeys = ""
             for (k in 0 until items.length()) {
                 val it = items.optJSONObject(k) ?: continue
                 val t = it.optInt("type", -1)
-                types += t.toString()
+                sampleTypes += t.toString()
                 if (t == 4 && guideKeys.isEmpty()) {
                     val d = it.opt("data") as? JSONObject
                         ?: (it.opt("data") as? String)?.let { raw -> objValue(raw) }
                     if (d != null) guideKeys = d.keys().asSequence().take(14).joinToString(",")
                 }
             }
-            Diag.log("导航原始", "骑行/步行 bizType=102 首帧 type=[${types.joinToString(",")}] type4字段=[$guideKeys]")
+            Diag.log("导航原始", "骑行 bizType=102 首帧 type=[${sampleTypes.joinToString(",")}] type4字段=[$guideKeys]")
         }
-        val now = SystemClock.elapsedRealtime()
-        var changed = false
         var seenTypes = ""
         for (i in 0 until items.length()) {
             val item = items.optJSONObject(i) ?: continue
@@ -589,29 +619,32 @@ object AmapLink {
             val data = item.opt("data") as? JSONObject
                 ?: (item.opt("data") as? String)?.let { objValue(it) }
             when (type) {
-                4 -> changed = acceptGuide(data, now) || changed
-                5 -> changed = acceptManeuver(data, now) || changed
+                4 -> changed = (if (known) acceptGuide(data, now) else acceptNested(data, now)) || changed
+                5 -> if (known) changed = acceptManeuver(data, now) || changed
                 14 -> Log.d(TAG, "车道事件 lanes=${data?.optInt("laneCount", 0)}")
-                100 -> changed = endGuide(false, now) || changed
-                200 -> changed = endGuide(data?.optBoolean("isArrived", false) == true, now) || changed
+                100 -> if (known) changed = endGuide(false, now) || changed
+                200 -> if (known) changed = endGuide(data?.optBoolean("isArrived", false) == true, now) || changed
                 else -> {
                     // 旁路帧(data 为 null 或非对象)不能裸调 toString()，否则 NPE 崩溃
                     val rawData = item.opt("data")
                     val full = data?.toString() ?: rawData?.toString()
-                    // 骑步行结构化信息在 type=21 的 reportNaviData.navi_structured_info 里，
-                    // 之前被截到 100 字符看不清。这类帧完整采样一次（不走节流）。
-                    if (!diagWalkStructSampleDone && full != null && full.contains("navi_structured_info")) {
-                        diagWalkStructSampleDone = true
-                        Diag.log("导航原始", "骑步行结构化帧 type=$type 全文：${full.take(650)}")
+                    // 骑行/步行结构化信息可能藏在 type=21 的 reportNaviData.navi_structured_info 里
+                    val nested = acceptNested(data, now)
+                    if (nested) {
+                        changed = true
+                    } else {
+                        if (!diagWalkStructSampleDone && full != null && full.contains("navi_structured_info")) {
+                            diagWalkStructSampleDone = true
+                            Diag.log("导航原始", "骑步行结构化帧 type=$type 全文：${full.take(650)}")
+                        }
+                        diagRaw("未识别的 type=$type，data=${full?.take(100) ?: "无data字段"}")
                     }
-                    val text = full?.take(100) ?: "无data字段"
-                    diagRaw("未识别的 type=$type，data=$text")
                 }
             }
         }
-        // 收到了引导业务类型的数据，但没有 type4/5（可能协议改了编号）
-        if (!changed && seenTypes.isNotBlank()) {
-            diagRaw("bizType=$biz 收到 type=[$seenTypes] 但无引导(type4/5)，协议可能变更")
+        lastBiz = "biz=$biz types=[$seenTypes]"
+        if (!changed && seenTypes.isNotBlank() && !known) {
+            diagRaw("bizType=$biz 收到 type=[$seenTypes] 但未解析出引导（未知业务类型）")
         }
         if (changed) publish(now)
     }
@@ -667,31 +700,63 @@ object AmapLink {
     }
 
     /**
-     * 步行 bizType=101 的专用解析：载荷在 message 对象里，字段名与 type4 不同。
-     * 采样确认的映射：icon/cross_maneuver_id=转向ID，remain_length/segment_remain_dist=段距，
-     * route_remain_dist=全程剩余，route_remain_time=剩余秒，next_route_name=路名。
+     * 通用结构化引导解析：兼容高德不同业务类型/版本的字段命名（驼峰与下划线都认）。
+     * 步行 bizType=101 的 message 对象、type=4 的 data、type=21 的 reportNaviData.navi_structured_info
+     * 都可以喂进来；只识别出「转向 / 段距 / 剩余 / 路名」里至少一个才生效，避免误解析无关 JSON。
      */
-    private fun acceptWalkGuide(msg: JSONObject, now: Long): Boolean {
-        // 转向 ID：icon 与 cross_maneuver_id 采样时都为 3(右转)，优先 cross_maneuver_id
-        val id = (number(msg, "cross_maneuver_id") ?: number(msg, "icon"))?.toInt()
-            ?.takeIf { it >= 0 }
-        val seg = number(msg, "segment_remain_dist") ?: number(msg, "remain_length")
-        val remain = number(msg, "route_remain_dist")
-        val sec = number(msg, "route_remain_time")
-        val next = msg.optString("next_route_name").replace('\u0000', ' ').trim().take(60)
-        val state = msg.optInt("status", 1)
+    private fun acceptNested(root: JSONObject?, now: Long, tag: String = "引导", state: Int = 1): Boolean {
+        if (root == null) return false
+        val target = findStructured(root) ?: root
+        val map = flatten(target)
+        if (map.keys.none { it in GUIDE_KEYS }) return false
 
-        // 空帧（高德偶尔推全空的过渡帧）：不动 guide、不publish，避免卡片闪成"未知/−/−"
+        val id = numOf(
+            map,
+            "curmaneuverid", "cur_maneuver_id", "maneuverid", "maneuver_id", "cross_maneuver_id",
+        ) ?: numOf(map, "icon")
+        val seg = numOf(
+            map,
+            "segmentremaindist", "segment_remain_dist", "remain_length",
+            "segment_distance", "segment_remain_distance", "segmentdist",
+        )
+        val remain = numOf(
+            map,
+            "routeremaindist", "route_remain_dist", "remain_dist",
+            "route_distance", "remaindistance",
+        )
+        val sec = numOf(
+            map,
+            "routeremaintime", "route_remain_time", "remain_time",
+            "remaintime", "remain_seconds",
+        )
+        val next = strOf(map, "nextroutename", "next_route_name", "nextroadname", "road_name")
+        val cur = strOf(map, "curroutename", "cur_route_name", "curroadname")
+
+        // 全空过渡帧：不动 guide、不 publish，避免卡片闪成「未知 / - / -」
         if (id == null && seg == null && remain == null && sec == null && next.isBlank()) {
             return false
         }
-        // 部分字段缺失：沿用上一帧有效值，让卡片字段连续、不跳动
+        applyGuide(id, seg, remain, sec, cur, next, state, now, tag)
+        return true
+    }
+
+    private fun acceptWalkGuide(msg: JSONObject, now: Long): Boolean {
+        val st = msg.optInt("status", 1)
+        return acceptNested(msg, now, "步行(101)", if (st == 0) 0 else 1)
+    }
+
+    /** 统一落库：缺失字段沿用上一帧有效值，卡片不跳动；带节流日志 */
+    private fun applyGuide(
+        id: Long?, seg: Long?, remain: Long?, sec: Long?,
+        cur: String, next: String, state: Int, now: Long, tag: String,
+    ) {
         val prev = guide
-        val effId = id ?: prev?.maneuverId
+        val effId = id?.toInt() ?: prev?.maneuverId
         val effSeg = seg ?: prev?.segmentMeters
         val effRemain = remain ?: prev?.remainMeters
         val effSec = sec ?: prev?.remainSec
         val effNext = next.ifBlank { prev?.nextRoad.orEmpty() }
+        val effCur = cur.ifBlank { prev?.curRoad.orEmpty() }
 
         frameCount++
         lastFrameAt = now
@@ -701,23 +766,103 @@ object AmapLink {
             segmentMeters = effSeg,
             remainMeters = effRemain,
             remainSec = effSec,
-            curRoad = "",
+            curRoad = effCur,
             nextRoad = effNext,
             state = if (state == 0) 0 else 1,
             at = now,
         )
-        // 收帧日志节流：首帧、转向变化、或每 15s 一条
         if (frameCount == 1 || effId != lastDiagManeuver || now - lastDiagFrameAt > 15_000L) {
             lastDiagFrameAt = now
             lastDiagManeuver = effId
             diag(
                 "收到数据",
-                "步行(101) 第 $frameCount 帧: 转向=${effId?.let { maneuvers[it] } ?: "未知"}($effId) " +
+                "$tag 第 $frameCount 帧: 转向=${effId?.let { maneuvers[it] } ?: "未知"}($effId) " +
                     "段距=${effSeg ?: "-"}m 剩余=${effRemain ?: "-"}m/${effSec ?: "-"}s 路名=${effNext.ifBlank { "-" }}",
             )
         }
-        return true
     }
+
+    /** 递归找 navi_structured_info（对象或字符串）节点；找不到返回 null 交回根对象解析 */
+    private fun findStructured(root: JSONObject): JSONObject? {
+        val queue = java.util.ArrayDeque<JSONObject>()
+        queue.add(root)
+        var steps = 0
+        while (queue.isNotEmpty() && steps++ < 80) {
+            val o = queue.removeFirst()
+            val keys = o.keys()
+            while (keys.hasNext()) {
+                val k = keys.next()
+                val v = o.opt(k) ?: continue
+                val lk = k.lowercase()
+                if (lk == "navi_structured_info" || lk == "navistructuredinfo") {
+                    when (v) {
+                        is JSONObject -> return v
+                        is String -> objValue(v)?.let { return it }
+                    }
+                }
+                when (v) {
+                    is JSONObject -> queue.add(v)
+                    is JSONArray -> for (i in 0 until minOf(v.length(), 8)) {
+                        (v.optJSONObject(i))?.let { queue.add(it) }
+                    }
+                }
+            }
+        }
+        return null
+    }
+
+    /** 把 JSON 对象递归摊平成「小写 key -> 值」，深度上限 4，同名取先出现的（外层优先） */
+    private fun flatten(obj: JSONObject, depth: Int = 0, out: MutableMap<String, Any> = HashMap()): Map<String, Any> {
+        if (depth > 4) return out
+        val keys = obj.keys()
+        while (keys.hasNext()) {
+            val k = keys.next()
+            val lk = k.lowercase()
+            val v = obj.opt(k) ?: continue
+            if (!out.containsKey(lk)) out[lk] = v
+            when (v) {
+                is JSONObject -> flatten(v, depth + 1, out)
+                is JSONArray -> for (i in 0 until minOf(v.length(), 8)) {
+                    (v.opt(i) as? JSONObject)?.let { flatten(it, depth + 1, out) }
+                }
+            }
+        }
+        return out
+    }
+
+    private fun numOf(map: Map<String, Any>, vararg keys: String): Long? {
+        for (k in keys) {
+            val v = map[k] ?: continue
+            val d = when (v) {
+                is Number -> v.toDouble()
+                is String -> v.trim().toDoubleOrNull()
+                else -> null
+            } ?: continue
+            if (d.isFinite() && d >= 0) return d.toLong()
+        }
+        return null
+    }
+
+    private fun strOf(map: Map<String, Any>, vararg keys: String): String {
+        for (k in keys) {
+            val v = map[k] ?: continue
+            val s = when (v) {
+                is String -> v
+                is Number -> v.toString()
+                else -> continue
+            }
+            val cleaned = s.replace('\u0000', ' ').trim()
+            if (cleaned.isNotEmpty()) return cleaned.take(60)
+        }
+        return ""
+    }
+
+    private val GUIDE_KEYS = setOf(
+        "curmaneuverid", "cur_maneuver_id", "maneuverid", "maneuver_id", "cross_maneuver_id",
+        "segmentremaindist", "segment_remain_dist", "remain_length",
+        "routeremaindist", "route_remain_dist", "routeremaintime", "route_remain_time",
+        "next_route_name", "nextroutename", "navi_structured_info", "navistructuredinfo",
+    )
 
     private fun acceptManeuver(data: JSONObject?, now: Long): Boolean {
         val id = data?.optInt("maneuverID", -1)?.takeIf { it >= 0 } ?: return false
@@ -782,11 +927,14 @@ object AmapLink {
     }.getOrNull()
 
     private fun number(o: JSONObject, key: String): Long? {
-        val v = o.opt(key)
-        if (v !is Number) return null
-        val d = v.toDouble()
+        val v = o.opt(key) ?: return null
+        val d = when (v) {
+            is Number -> v.toDouble()
+            is String -> v.trim().toDoubleOrNull()
+            else -> null
+        } ?: return null
         if (!d.isFinite() || d < 0) return null
-        return v.toLong()
+        return d.toLong()
     }
 
     // ---------------------------------------------------------------- 对外
