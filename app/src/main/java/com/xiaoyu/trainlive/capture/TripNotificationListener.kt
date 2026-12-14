@@ -107,11 +107,15 @@ class TripNotificationListener : NotificationListenerService() {
         if (n == null) return
         if (!NavSwitch.isEnabled(this)) return
         if (NavNotify.isEnd(n)) {
+            Diag.log("导航", "识别到高德「导航结束」通知")
             NavLiveManager.stop()
             return
         }
-        if (!NavNotify.isNav(n)) return
         val body = NavNotify.body(n)
+        if (!NavNotify.isNav(n)) {
+            Diag.log("导航", "高德通知未识别为导航中（正文=${body.take(80)}）")
+            return
+        }
         val now = SystemClock.elapsedRealtime()
         if (body != lastAmapBody && now - lastAmapLogAt > 3_000L) {
             lastAmapBody = body

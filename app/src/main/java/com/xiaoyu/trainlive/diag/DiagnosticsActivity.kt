@@ -26,6 +26,9 @@ import com.xiaoyu.trainlive.R
 import com.xiaoyu.trainlive.capture.ScreenReaderService
 import com.xiaoyu.trainlive.capture.TripNotificationListener
 import com.xiaoyu.trainlive.data.SceneSwitch
+import com.xiaoyu.trainlive.nav.AmapLink
+import com.xiaoyu.trainlive.nav.NavLiveManager
+import com.xiaoyu.trainlive.nav.NavSwitch
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -144,6 +147,19 @@ class DiagnosticsActivity : AppCompatActivity() {
             if (ok) "$name($p)" else null
         }
         sb.append("● 已装票务 App　").append(installed.joinToString("、").ifBlank { "一个都没装" }).append('\n')
+
+        // —— 高德导航链路（定位「只显示兜底文字」卡在哪一步）——
+        val navOn = NavSwitch.isEnabled(this)
+        sb.append(if (navOn) "● " else "○ ").append("高德导航开关　")
+            .append(if (navOn) "已开启" else "关闭（开启后才会取数）").append('\n')
+        sb.append(if (NavLiveManager.isRunning()) "● " else "○ ").append("导航实况　")
+            .append(if (NavLiveManager.isRunning()) "运行中" else "未运行（需高德正在导航）").append('\n')
+        if (navOn) {
+            val snap = AmapLink.diagSnapshot()
+            snap.lineSequence().forEachIndexed { idx, line ->
+                sb.append(if (idx == 0) "　↳ " else "　  ").append(line).append('\n')
+            }
+        }
 
         // —— 版本 ——
         val vn = runCatching {

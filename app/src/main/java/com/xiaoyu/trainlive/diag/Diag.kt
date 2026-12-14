@@ -54,8 +54,10 @@ object Diag {
 
     /** 记一行。tag 用短词，方便在窄屏上一眼扫（读屏 / 通知 / 短信 / 事件 / 服务） */
     fun log(tag: String, msg: String) {
-        val line = "${fmt.format(Date())} [$tag] ${msg.replace("\n", " ⏎ ").take(MAX_MSG)}"
         synchronized(lock) {
+            // SimpleDateFormat 非线程安全：必须和下面的写缓冲放在同一把锁内，
+            // 否则 worker 线程(收帧)与主线程(通知)并发调用会崩。
+            val line = "${fmt.format(Date())} [$tag] ${msg.replace("\n", " ⏎ ").take(MAX_MSG)}"
             buf.addLast(line)
             while (buf.size > MAX) buf.removeFirst()
             val app = ctx ?: return

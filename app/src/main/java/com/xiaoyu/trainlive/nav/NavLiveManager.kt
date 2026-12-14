@@ -5,6 +5,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
+import com.xiaoyu.trainlive.diag.Diag
 
 /**
  * 导航实况的进程内控制器。
@@ -97,6 +98,7 @@ object NavLiveManager {
             started = true
             endAt = 0L
             lastGuideAt = 0L
+            Diag.log("导航", "识别到高德导航通知，启动导航实况；兜底文案=「$mainText / $subText」")
             capsule = NavLiveCapsule(c)
             AmapLink.onUpdate = { g ->
                 main.post {
@@ -123,6 +125,7 @@ object NavLiveManager {
 
     fun stop() {
         if (!started) return
+        Diag.log("导航", "导航实况停止")
         started = false
         endAt = 0L
         main.removeCallbacks(watchdog)
