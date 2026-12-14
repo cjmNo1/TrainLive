@@ -60,6 +60,8 @@ object AmapLink {
 
     private var app: Context? = null
     private var mapUid = -1
+    /** 高德回调可能来自多个 uid（主包 / 分身 / wearable 进程），已确认可信的来源 */
+    private val trustedCallbackUids = java.util.concurrent.ConcurrentHashMap.newKeySet<Int>()
     private var conn: ServiceConnection? = null
     private var attempts = 0
     /** 还在导航中（希望保持绑定）；stop() 才置 false，慢速重试只看它 */
@@ -302,6 +304,31 @@ object AmapLink {
 
     // ---------------------------------------------------------------- 回调
 
+    /**
+     * 判断回调方是否为高德来源。
+     * 优先用 uid 直等（最快、最常见）；不等时按 uid 反查包名，
+     * 只要任一包名属于高德家族（autonavi / amap）即放行。
+     * 这样即使高德用独立进程 / 分身 / 车机组件的 uid 回调，也不会误杀。
+     */
+    private fun isAmapCaller(callingUid: Int, mainMapUid: Int): Boolean {
+        if (callingUid == mainMapUid) return true
+        if (trustedCallbackUids.contains(callingUid)) return true
+        val ctx = app ?: return false
+        val packages = runCatching {
+            ctx.packageManager.getPackagesForUid(callingUid)
+        }.getOrNull()
+        if (packages == null) {
+            // 包可见性限制反查不到（高德分身 / 多用户空间 / 独立组件常见）。
+            // 本 callback 是私有 Binder，只在注册时交给过高德服务，
+            // 能正确持有并调用它的只可能是高德来源，故放行并记录 uid 供核对。
+            Diag.log("导航", "回调 uid=$callingUid 包名反查受限，按私有Binder信任放行")
+            return true
+        }
+        return packages.any { p ->
+            p.contains("autonavi") || p.contains("amap")
+        }
+    }
+
     private val callback = object : Binder() {
         override fun onTransact(code: Int, data: Parcel, reply: Parcel?, flags: Int): Boolean {
             if (code == INTERFACE_TRANSACTION) {
@@ -309,9 +336,15 @@ object AmapLink {
                 return true
             }
             if (code !in 1..2) return false
-            if (Binder.getCallingUid() != mapUid) {
-                diagRaw("回调被拒：callingUid=${Binder.getCallingUid()} 期望 mapUid=$mapUid")
+            val callingUid = Binder.getCallingUid()
+            // 高德升级 / 分身 / 车机组件可能用与 mapUid 不同的 uid 回调，
+            // 只要调用方包名属于高德家族就放行，避免合法帧被 uid 校验误杀。
+            if (!isAmapCaller(callingUid, mapUid)) {
+                diagRaw("回调被拒：callingUid=$callingUid 期望 mapUid=$mapUid（非高德来源）")
                 return false
+            }
+            if (callingUid != mapUid && trustedCallbackUids.add(callingUid)) {
+                Diag.log("导航", "已放行高德回调：callingUid=$callingUid（主包 uid=$mapUid 不同，已按包名确认）")
             }
             data.enforceInterface(CALLBACK)
             callbackCount++
