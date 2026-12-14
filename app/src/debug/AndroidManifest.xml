@@ -25,5 +25,10 @@
             android:name=".debug.LivePreviewActivity"
             android:exported="true"
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
+        <!-- 解析器自测：几段真实文案直接喂给 LiveTextParser，结果进 logcat 和屏幕 -->
+        <activity
+            android:name=".debug.ParserSelfTestActivity"
+            android:exported="true" />
     </application>
 </manifest>

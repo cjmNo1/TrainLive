@@ -33,12 +33,32 @@ object LiveTextParser {
     }
 
     // —— 交通 ——
-    private val TRAIN_NO_REGEX = rx("""\b([GDCZTSK][0-9]{1,4})\b""", RegexOption.IGNORE_CASE)
-    private val FLIGHT_NO_REGEX = rx("""\b([A-Z]{2}[0-9]{2,4})\b""", RegexOption.IGNORE_CASE)
+    //
+    // 边界不用 \b：JVM 的 \b 把汉字也算作单词字符，
+    // "…的N398次列车" / "G2561次" 这种中文紧贴车次的写法 \b 根本匹配不上。
+    // 改成「前后不是字母数字」的显式边界，中文紧邻也能认。
+    // 前缀补齐 N（管内临客）/ L（临客）/ Y（旅游列车）—— 深圳的城际、临客大量用这几个字头。
+    private val TRAIN_NO_REGEX =
+        rx("""(?<![A-Za-z0-9])([GDCZTSKYNL][0-9]{1,4})(?![0-9])""", RegexOption.IGNORE_CASE)
+    private val FLIGHT_NO_REGEX =
+        rx("""(?<![A-Za-z0-9])([A-Z]{2}[0-9]{2,4})(?![0-9])""", RegexOption.IGNORE_CASE)
+
+    /** 无字头车次（1461 / 6061 这类普快）：四位纯数字，年份 19xx / 20xx 由 findCode 里排除 */
+    private val TRAIN_PURE_NUM_REGEX = rx("""(?<![0-9])([1-9][0-9]{3})(?![0-9])""")
+
+    /** 航班语境词：出现这些词时，「MU5108 … 登机口 C12」里的 C12 不该抢走车次位 */
+    private val FLIGHT_CONTEXT_REGEX =
+        rx("""航班|登机口|登机门|值机|行李转盘|起飞|落地|航站楼|机票|乘机""")
 
     // —— 状态 ——
-    private val GATE_REGEX = rx(
-        """(?:检票口[号]?|登机口|登机门)(?::|：)?\s*([A-Za-z0-9]{1,5})|([A-Za-z0-9]{1,5})\s*(?:检票口|登机口)""",
+    // 检票口/登机口：先认「登机口 C12」这种前缀式，再认「C12 登机口」后缀式。
+    // 后缀式必须排除紧跟在时间后面的数字 —— "08:30 登机口 C12" 里的 30 会被当成登机口
+    private val GATE_LABEL_REGEX = rx(
+        """(?:检票口|登机口|登机门)[号]?\s*(?::|：)?\s*([A-Za-z0-9]{1,5})""",
+        RegexOption.IGNORE_CASE,
+    )
+    private val GATE_SUFFIX_REGEX = rx(
+        """(?<![0-9:：])([A-Za-z0-9]{1,5})\s*(?:检票口|登机口)""",
         RegexOption.IGNORE_CASE,
     )
     private val COUNTER_REGEX = rx("""(?:值机柜台|柜台)(?::|：)?\s*([A-Za-z0-9]{1,6})""")
@@ -60,6 +80,15 @@ object LiveTextParser {
     private val STATION_PAIR_REGEX = rx(
         """([\u4e00-\u9fa5]{2,8})(?:站|机场)?\s*(?:→|->|—|－|至|到|发往|开往|飞往)\s*([\u4e00-\u9fa5]{2,8})(?:站|机场)?"""
     )
+
+    /**
+     * 12306「本人车票」卡片布局：`07:30 N398 08:09 深圳 12月27日(周日) 东莞东`
+     * —— 出发站与到达站之间夹着日期，没有任何箭头或「到」字，
+     * STATION_PAIR_REGEX 抓不到，单独补一条「站名 日期 站名」的形态。
+     */
+    private val STATION_CARD_REGEX = rx(
+        """([\u4e00-\u9fa5]{2,8})\s*[0-9]{1,2}月[0-9]{1,2}日(?:[（(][^)）]*[)）])?\s*([\u4e00-\u9fa5]{2,8})"""
+    )
     private val TIME_REGEX = rx("""([0-9]{1,2})(?::|：)([0-9]{2})|([0-9]{1,2})点([0-9]{2})分?""")
     private val DATE_REGEX = rx("""([0-9]{1,2})[月/-]([0-9]{1,2})[日]?""")
     private val SEAT_REGEX = rx(
@@ -67,12 +96,29 @@ object LiveTextParser {
         RegexOption.IGNORE_CASE,
     )
 
+    /** 座位号简写（航班常见）：32A / 12C —— 没有「车」「座」这些字，单独认 */
+    private val SEAT_PLAIN_REGEX = rx("""[0-9]{1,3}\s*[A-Fa-f]""")
+
     /** 识别到的号 + 场景：交通两类 */
     private data class Code(val no: String, val kind: TripKind)
 
     private fun findCode(compact: String): Code? {
-        TRAIN_NO_REGEX.find(compact)?.groupValues?.get(1)?.uppercase()?.let { return Code(it, TripKind.TRAIN) }
-        FLIGHT_NO_REGEX.find(compact)?.groupValues?.get(1)?.uppercase()?.let { return Code(it, TripKind.FLIGHT) }
+        val train = TRAIN_NO_REGEX.find(compact)?.groupValues?.get(1)?.uppercase()
+        val flight = FLIGHT_NO_REGEX.find(compact)?.groupValues?.get(1)?.uppercase()
+        // 车次是「单字母+数字」，航班是「两字母+数字」，但登机口号也长成 C12 那样。
+        // 文案里有航班语境时优先认航班号，否则 "MU5108 … 登机口 C12" 会被当成 C12 次列车。
+        if (flight != null && (train == null || FLIGHT_CONTEXT_REGEX.containsMatchIn(compact))) {
+            return Code(flight, TripKind.FLIGHT)
+        }
+        if (train != null) return Code(train, TripKind.TRAIN)
+        // 纯数字车次放最后：航班的「MU5108」里含 5108，先给带字母的规则机会
+        TRAIN_PURE_NUM_REGEX.findAll(compact).firstOrNull {
+            val v = it.groupValues[1]
+            !v.startsWith("19") && !v.startsWith("20")
+        }?.groupValues?.get(1)?.let {
+            Log.d(TAG, "按纯数字车次识别：$it")
+            return Code(it, TripKind.TRAIN)
+        }
         return null
     }
 
@@ -109,9 +155,7 @@ object LiveTextParser {
     /** 火车/航班状态解析 */
     private fun parseTransport(compact: String, code: Code): Parsed {
         val flight = code.kind == TripKind.FLIGHT
-        val gateMatch = GATE_REGEX.find(compact)
-        val gate = (gateMatch?.groupValues?.get(1)?.takeIf { it.isNotBlank() }
-            ?: gateMatch?.groupValues?.get(2)?.takeIf { it.isNotBlank() })?.uppercase().orEmpty()
+        val gate = findGate(compact)
         val counter = COUNTER_REGEX.find(compact)?.groupValues?.get(1)?.uppercase().orEmpty()
         val baggage = BAGGAGE_REGEX.find(compact)?.groupValues?.get(1)?.uppercase().orEmpty()
         val delay = DELAY_REGEX.find(compact)?.groupValues?.get(1)?.toIntOrNull() ?: 0
@@ -151,12 +195,26 @@ object LiveTextParser {
         val note: String,
     )
 
+    /** 检票口 / 登机口：前缀式优先，拿不到再看后缀式 */
+    private fun findGate(compact: String): String =
+        (GATE_LABEL_REGEX.find(compact)?.groupValues?.get(1)
+            ?: GATE_SUFFIX_REGEX.find(compact)?.groupValues?.get(1))
+            ?.uppercase().orEmpty()
+
     /** 座位号提取：先按「座位:」定位，再按车+座格式全局找 */
     private fun extractSeat(compact: String): String {
         val labeled = rx("""座位(?:号)?(?::|：)?\s*([^\s,，;；]{2,12})""")
             .find(compact)?.groupValues?.get(1)
-        return (labeled?.takeIf { SEAT_REGEX.containsMatchIn(it) }
+        return (labeled?.takeIf { SEAT_REGEX.containsMatchIn(it) || SEAT_PLAIN_REGEX.matches(it.trim()) }
             ?: SEAT_REGEX.find(compact)?.groupValues?.get(1))?.trim().orEmpty()
+    }
+
+    /** 站名清洗：长句里站名常粘着介词（「您购买的从深圳」）或句尾的「的」（「东莞东的」） */
+    private fun cleanStation(raw: String): String {
+        var s = raw.trim()
+        val cut = s.lastIndexOfAny(charArrayOf('从', '自', '由'))
+        if (cut in 0 until s.lastIndex - 1) s = s.substring(cut + 1)
+        return s.removeSuffix("的").removeSuffix("站").trim()
     }
 
     /**
@@ -194,13 +252,11 @@ object LiveTextParser {
         }
         val departAt = cal.timeInMillis
 
-        val stationM = STATION_PAIR_REGEX.find(compact)
-        val from = stationM?.groupValues?.get(1)?.trim().orEmpty()
-        val to = stationM?.groupValues?.get(2)?.trim().orEmpty()
+        val stationM = STATION_PAIR_REGEX.find(compact) ?: STATION_CARD_REGEX.find(compact)
+        val from = cleanStation(stationM?.groupValues?.get(1).orEmpty())
+        val to = cleanStation(stationM?.groupValues?.get(2).orEmpty())
         val seat = extractSeat(compact)
-        val gate = GATE_REGEX.find(compact)?.let {
-            (it.groupValues[1].takeIf { s -> s.isNotBlank() } ?: it.groupValues[2]).uppercase()
-        }.orEmpty()
+        val gate = findGate(compact)
 
         val syntheticId = -(code.no + departAt).hashCode().toLong()
         Log.d(TAG, "抓拍完整事件 [${code.kind}][$source]: ${code.no} @$departAt seat=$seat")

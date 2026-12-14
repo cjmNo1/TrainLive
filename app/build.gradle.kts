@@ -31,8 +31,8 @@ android {
         applicationId = "com.xiaoyu.trainlive"
         minSdk = 26
         targetSdk = 35
-        versionCode = 43
-        versionName = "1.18.0"
+        versionCode = 44
+        versionName = "1.18.1"
     }
 
     signingConfigs {
@@ -47,6 +47,13 @@ android {
     }
 
     buildTypes {
+        debug {
+            // 默认 debug 签名；加 -PwithReleaseSigning 时改用发布签名，
+            // 用来 adb install -r 覆盖已装的 release 包（同签名才不冲突、不丢数据）
+            if (hasSigning && project.hasProperty("withReleaseSigning")) {
+                signingConfig = signingConfigs.getByName("release")
+            }
+        }
         release {
             isMinifyEnabled = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
