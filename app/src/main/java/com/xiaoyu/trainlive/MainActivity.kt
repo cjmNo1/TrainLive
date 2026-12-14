@@ -203,6 +203,10 @@ class MainActivity : AppCompatActivity() {
             startActivity(intent)
         }
         exactAlarmButton.setOnClickListener { onExactAlarmClicked() }
+        // 诊断入口：换台手机「没反应」时，进去看服务连没连上、读到了什么
+        findViewById<Button>(R.id.btn_diag).setOnClickListener {
+            com.xiaoyu.trainlive.diag.DiagnosticsActivity.start(this)
+        }
         refreshStatus()
     }
 
@@ -1068,8 +1072,18 @@ class MainActivity : AppCompatActivity() {
             statusLine(this, alarmOk, "精确闹钟", if (alarmOk) "已授权" else "未授权")
             statusLine(this, hasCalendar, "日历权限", if (hasCalendar) "已授权" else "未授权")
             statusLine(this, flymeOk, "Flyme 实况", if (flymeOk) "可用" else "降级为普通通知")
-            statusLine(this, a11yOk, "无障碍读屏", if (a11yOk) "已开启" else "未开启")
-            statusLine(this, notifOk, "通知监听", if (notifOk) "已开启" else "未开启")
+            statusLine(this, a11yOk, "无障碍读屏",
+                when {
+                    !a11yOk -> "未开启"
+                    ScreenReaderService.connected -> "已开启"
+                    else -> "已开启 · 未连接（可能被系统冻结）"
+                })
+            statusLine(this, notifOk, "通知监听",
+                when {
+                    !notifOk -> "未开启"
+                    TripNotificationListener.connected -> "已开启"
+                    else -> "已开启 · 未连接（可能被系统冻结）"
+                })
             statusLine(this, onKinds.isNotEmpty(), "提醒场景", onKinds.joinToString(" / ").ifBlank { "全部关闭" })
             statusLine(
                 this, nextAlarm > 0, "下次闹钟",

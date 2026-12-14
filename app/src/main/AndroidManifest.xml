@@ -20,6 +20,16 @@
     <!-- 关于页「检查更新」：下载新版本 apk 后唤起系统安装器（用户仍需单独允许「安装未知应用」） -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
+    <!-- 诊断页要列出「已装的票务 App」核对包名；Android 11+ 不声明 queries 就查不到别的包 -->
+    <queries>
+        <package android:name="com.MobileTicket" />
+        <package android:name="com.yipiao" />
+        <package android:name="com.gtgj" />
+        <package android:name="com.umetrip.android.msky.app" />
+        <package android:name="ctrip.android.view" />
+        <package android:name="com.Qunar" />
+    </queries>
+
     <application
         android:name=".TrainLiveApp"
         android:allowBackup="true"
@@ -52,6 +62,13 @@
             android:name=".DemoActivity"
             android:exported="false"
             android:label="预览效果" />
+
+        <!-- 诊断页：换台手机「没反应」时，把识屏/通知的每个决策点摊开来看。
+             那台机器通常连不上 adb，所以这块屏幕就是唯一的信息通道。 -->
+        <activity
+            android:name=".diag.DiagnosticsActivity"
+            android:exported="false"
+            android:label="诊断信息" />
 
         <!-- 限时前台服务：仅在行程窗口内运行，结束自动 stopSelf -->
         <service

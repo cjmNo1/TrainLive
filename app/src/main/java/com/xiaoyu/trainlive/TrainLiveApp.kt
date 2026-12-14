@@ -20,6 +20,8 @@ class TrainLiveApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        // 诊断缓冲先初始化：后面任何进程内组件写日志都要能落盘
+        com.xiaoyu.trainlive.diag.Diag.init(this)
         installCrashHandler()
     }
 
@@ -28,6 +30,8 @@ class TrainLiveApp : Application() {
         Thread.setDefaultUncaughtExceptionHandler { thread, error ->
             try {
                 val trace = Log.getStackTraceString(error)
+                com.xiaoyu.trainlive.diag.Diag.log("崩溃", "${error.javaClass.simpleName}: ${error.message}")
+                com.xiaoyu.trainlive.diag.Diag.log("崩溃", trace.lineSequence().take(12).joinToString(" ⏎ "))
                 val stamp = SimpleDateFormat("MM-dd HH:mm:ss", Locale.CHINA).format(Date())
                 val head = buildString {
                     append(stamp).append('\n')

@@ -9,6 +9,7 @@ import com.xiaoyu.trainlive.data.SceneSwitch
 import com.xiaoyu.trainlive.data.Trip
 import com.xiaoyu.trainlive.data.TripPrefs
 import com.xiaoyu.trainlive.data.TripStore
+import com.xiaoyu.trainlive.diag.Diag
 import com.xiaoyu.trainlive.scheduler.TripAlarmScheduler
 import com.xiaoyu.trainlive.util.LiveTextParser
 
@@ -27,31 +28,68 @@ class TripNotificationListener : NotificationListenerService() {
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
         if (sbn == null) return
         val pkg = sbn.packageName ?: return
-        if (!isPackageAllowed(pkg)) return
 
-        val extras = sbn.notification.extras ?: return
-        val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty()
-        val text = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString().orEmpty()
-        val bigText = extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString().orEmpty()
-        val content = if (bigText.isNotBlank()) "$title $bigText" else "$title $text"
+        // 所有包名都记一份（不含日志行）：别的 ROM 上 12306 可能不是 com.MobileTicket，
+        // 白名单就会静默落空，得靠这份清单反查真实包名
+        Diag.seenPackage(pkg)
 
-        // 短信走兜底通道：12306 的发车提醒短信能拼出一趟行程，但**没有日期**，
-        // 只能按「时间已过就顺延一天」推，所以只当兜底 —— 主路径仍是订单页识屏，
-        // 那边能拿到准确日期、座位和车次。
+        // ⚠️ 顺序很关键：短信包不在 WATCHED_PACKAGES 里，
+        // 先查白名单会把短信整条提前 return 掉（1.18.1 的短信兜底就是这么失效的）
         if (isSmsPackage(pkg)) {
-            captureTripFromSms(content, this)?.let {
-                Log.d(TAG, "短信兜底抓拍 [$pkg]: ${it.kind} ${it.trainNo} ${it.fromStation}→${it.toStation}")
+            val smsText = notificationText(sbn)
+            if (smsText.isBlank()) {
+                Diag.log("短信", "$pkg 通知正文为空，跳过")
+                return
             }
+            if (!smsText.contains("12306")) {
+                Diag.log("短信", "$pkg 非 12306 短信，跳过：${smsText.take(60)}")
+                return
+            }
+            Diag.log("短信", "$pkg 收到 12306 短信：${smsText.take(200)}")
+            val trip = captureTripFromSms(smsText, this)
+            Diag.log(
+                "短信",
+                if (trip != null) "兜底成行 ${trip.kind} ${trip.trainNo} ${trip.fromStation}→${trip.toStation}"
+                else "未能成行（缺车次/时间/站名，或场景关着，或这趟已存过）",
+            )
             return
         }
 
-        val state = LiveTextParser.parse(content, SOURCE)
-        if (state != null && SceneSwitch.isEnabled(state.kind, this)) {
-            TripStore.putLiveState(state)
-            Log.d(TAG, "通知更新 [$pkg]: ${state.kind} ${state.trainNo} ${state.status.label} seat=${state.seat}")
-        } else if (state != null) {
-            Log.d(TAG, "场景 ${state.kind.label} 已关闭，忽略通知 [$pkg]")
+        if (!isPackageAllowed(pkg)) return
+
+        val content = notificationText(sbn)
+        if (content.isBlank()) {
+            Diag.log("通知", "$pkg 命中白名单，但标题+正文都是空（可能只有自定义布局），跳过")
+            return
         }
+        Diag.log("通知", "$pkg：${content.take(200)}")
+
+        val state = LiveTextParser.parse(content, SOURCE)
+        if (state == null) {
+            Diag.log("通知", "$pkg 未识别到车次/航班号")
+            return
+        }
+        if (!SceneSwitch.isEnabled(state.kind, this)) {
+            Diag.log("通知", "$pkg 被拦：场景 ${state.kind.label} 已关闭")
+            return
+        }
+        TripStore.putLiveState(state)
+        Diag.log("通知", "状态→${state.kind} ${state.trainNo} ${state.status.label} seat=${state.seat}")
+        Log.d(TAG, "通知更新 [$pkg]: ${state.kind} ${state.trainNo} ${state.status.label} seat=${state.seat}")
+    }
+
+    private fun notificationText(sbn: StatusBarNotification): String {
+        val extras = sbn.notification.extras ?: return ""
+        val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty()
+        val text = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString().orEmpty()
+        val bigText = extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString().orEmpty()
+        val lines = extras.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)
+            ?.joinToString(" ") { it.toString() }.orEmpty()
+        return when {
+            bigText.isNotBlank() -> "$title $bigText"
+            lines.isNotBlank() -> "$title $lines"
+            else -> "$title $text"
+        }.trim()
     }
 
     private fun isPackageAllowed(pkg: String): Boolean =
@@ -62,14 +100,30 @@ class TripNotificationListener : NotificationListenerService() {
 
     override fun onListenerConnected() {
         super.onListenerConnected()
+        connected = true
+        Diag.init(applicationContext)
         TripStore.init(applicationContext)
+        val active = runCatching { activeNotifications }.getOrNull()
+            ?.map { it.packageName }?.distinct()?.take(12).orEmpty()
+        Diag.log("服务", "通知监听已连接；当前通知来自：${active.joinToString(",").ifBlank { "（无）" }}")
         Log.d(TAG, "通知监听服务已连接（智行/12306/高铁管家/航旅纵横等）")
+    }
+
+    override fun onListenerDisconnected() {
+        connected = false
+        Diag.log("服务", "通知监听被断开（授权被撤或服务被回收）")
+        super.onListenerDisconnected()
     }
 
     companion object {
         private const val TAG = "TripNotificationListener"
         private const val SOURCE = "notification"
         private const val SOURCE_SMS = "sms"
+
+        /** 监听服务是否真的连着（和「设置里开着」不是一回事） */
+        @Volatile
+        var connected: Boolean = false
+            private set
 
         // 智行为主 + 12306/高铁管家/航旅纵横/携程/去哪儿（子串匹配，大小写无关）
         private val WATCHED_PACKAGES = listOf(
@@ -86,6 +140,7 @@ class TripNotificationListener : NotificationListenerService() {
             "com.android.mms",
             "com.meizu.flyme.mms",
             "com.google.android.apps.messaging",
+            "mms",
         )
 
         /**

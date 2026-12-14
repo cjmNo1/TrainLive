@@ -361,6 +361,30 @@
                         android:lineSpacingExtra="9dp"
                         android:textColor="#FF33363B"
                         android:textSize="13sp" />
+
+                    <View
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp"
+                        android:layout_marginTop="14dp"
+                        android:background="#0D000000" />
+
+                    <!-- 诊断入口：识屏/通知没反应时，进去看它到底抓到了什么 -->
+                    <androidx.appcompat.widget.AppCompatButton
+                        android:id="@+id/btn_diag"
+                        android:layout_width="match_parent"
+                        android:layout_height="52dp"
+                        android:background="@android:color/transparent"
+                        android:backgroundTint="@null"
+                        android:drawableStart="@drawable/ic_info"
+                        android:drawablePadding="12dp"
+                        android:drawableTint="#FF8A8F98"
+                        android:gravity="start|center_vertical"
+                        android:paddingStart="0dp"
+                        android:paddingEnd="0dp"
+                        android:text="诊断 · 看它抓到了什么"
+                        android:textAllCaps="false"
+                        android:textColor="#FF3F7BFF"
+                        android:textSize="14sp" />
                 </LinearLayout>
 
                 <!-- ===== 使用方式 ===== -->
