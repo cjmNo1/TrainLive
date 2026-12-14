@@ -344,6 +344,16 @@
                         android:textColor="#FF10131A"
                         android:textSize="15sp" />
 
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="-10dp"
+                        android:layout_marginBottom="10dp"
+                        android:lineSpacingExtra="3dp"
+                        android:text="支持的最低版本：高德地图 16.19.0.2012"
+                        android:textColor="#FF9AA0A8"
+                        android:textSize="11.5sp" />
+
                     <View
                         android:layout_width="match_parent"
                         android:layout_height="1dp"
@@ -700,6 +710,33 @@
                         android:layout_marginTop="10dp"
                         android:lineSpacingExtra="8dp"
                         android:text="不注册、不登录、不上传行程。没有统计 SDK，没有广告位，也没有「云端大脑」。\n\n联网只有两处：拿车次号去 12306 查计划到达时刻；你主动点「检查更新」时，去 GitHub 读一次版本号。两处都不带设备标识、不带个人身份，查完就存在本机。卸载即清空。"
+                        android:textColor="#FF33363B"
+                        android:textSize="13sp" />
+                </LinearLayout>
+
+                <!-- ===== 开发者 ===== -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="14dp"
+                    android:background="@drawable/bg_card"
+                    android:orientation="vertical"
+                    android:padding="18dp">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:letterSpacing="0.06"
+                        android:text="开发者"
+                        android:textColor="#FF9AA0A8"
+                        android:textSize="11sp" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:lineSpacingExtra="8dp"
+                        android:text="酷安 @你去找小鱼吧　·　@騎士殿"
                         android:textColor="#FF33363B"
                         android:textSize="13sp" />
                 </LinearLayout>
