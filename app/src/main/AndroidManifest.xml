@@ -70,6 +70,17 @@
             android:exported="false"
             android:label="诊断信息" />
 
+        <!-- 诊断日志分享：把 cacheDir/diag/ 下的日志文件授权给分享目标 -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
+
         <!-- 限时前台服务：仅在行程窗口内运行，结束自动 stopSelf -->
         <service
             android:name=".scheduler.TripMonitorService"

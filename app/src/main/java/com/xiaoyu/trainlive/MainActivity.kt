@@ -203,10 +203,16 @@ class MainActivity : AppCompatActivity() {
             startActivity(intent)
         }
         exactAlarmButton.setOnClickListener { onExactAlarmClicked() }
-        // 诊断入口：换台手机「没反应」时，进去看服务连没连上、读到了什么
-        findViewById<Button>(R.id.btn_diag).setOnClickListener {
-            com.xiaoyu.trainlive.diag.DiagnosticsActivity.start(this)
-        }
+        // 诊断入口隐藏：关于页双击版本号才打开（普通用户不会看到「诊断」按钮）
+        val aboutVersion = findViewById<TextView>(R.id.about_version)
+        val diagTap = android.view.GestureDetector(this, object : android.view.GestureDetector.SimpleOnGestureListener() {
+            override fun onDown(e: android.view.MotionEvent): Boolean = true
+            override fun onDoubleTap(e: android.view.MotionEvent): Boolean {
+                com.xiaoyu.trainlive.diag.DiagnosticsActivity.start(this@MainActivity)
+                return true
+            }
+        })
+        aboutVersion.setOnTouchListener { _, event -> diagTap.onTouchEvent(event) }
         refreshStatus()
     }
 

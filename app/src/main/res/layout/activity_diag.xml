@@ -106,30 +106,66 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="12dp"
-                android:orientation="horizontal">
+                android:orientation="vertical">
 
-                <Button
-                    android:id="@+id/diag_copy"
-                    android:layout_width="0dp"
-                    android:layout_height="44dp"
-                    android:layout_weight="1"
-                    android:background="@drawable/bg_btn_primary"
-                    android:text="复制全部"
-                    android:textAllCaps="false"
-                    android:textColor="#FFFFFFFF"
-                    android:textSize="13.5sp" />
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal">
 
-                <Button
-                    android:id="@+id/diag_clear"
-                    android:layout_width="0dp"
-                    android:layout_height="44dp"
-                    android:layout_marginStart="10dp"
-                    android:layout_weight="1"
-                    android:background="@drawable/bg_chip"
-                    android:text="清空记录"
-                    android:textAllCaps="false"
-                    android:textColor="#FF5A5F68"
-                    android:textSize="13.5sp" />
+                    <Button
+                        android:id="@+id/diag_copy"
+                        android:layout_width="0dp"
+                        android:layout_height="44dp"
+                        android:layout_weight="1"
+                        android:background="@drawable/bg_btn_primary"
+                        android:text="复制全部"
+                        android:textAllCaps="false"
+                        android:textColor="#FFFFFFFF"
+                        android:textSize="13.5sp" />
+
+                    <Button
+                        android:id="@+id/diag_save"
+                        android:layout_width="0dp"
+                        android:layout_height="44dp"
+                        android:layout_marginStart="10dp"
+                        android:layout_weight="1"
+                        android:background="@drawable/bg_chip"
+                        android:text="保存日志"
+                        android:textAllCaps="false"
+                        android:textColor="#FF5A5F68"
+                        android:textSize="13.5sp" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:orientation="horizontal">
+
+                    <Button
+                        android:id="@+id/diag_share"
+                        android:layout_width="0dp"
+                        android:layout_height="44dp"
+                        android:layout_weight="1"
+                        android:background="@drawable/bg_chip"
+                        android:text="分享日志"
+                        android:textAllCaps="false"
+                        android:textColor="#FF5A5F68"
+                        android:textSize="13.5sp" />
+
+                    <Button
+                        android:id="@+id/diag_github"
+                        android:layout_width="0dp"
+                        android:layout_height="44dp"
+                        android:layout_marginStart="10dp"
+                        android:layout_weight="1"
+                        android:background="@drawable/bg_btn_primary"
+                        android:text="提交到 GitHub Issue"
+                        android:textAllCaps="false"
+                        android:textColor="#FFFFFFFF"
+                        android:textSize="13.5sp" />
+                </LinearLayout>
             </LinearLayout>
 
             <!-- ===== 抓取记录 ===== -->
@@ -162,9 +198,19 @@
                 android:layout_marginStart="4dp"
                 android:layout_marginTop="14dp"
                 android:lineSpacingExtra="6dp"
-                android:text="看不懂没关系，整段复制发出来就行。关键是看「读屏」那几行有没有出现 12306 的包名，以及它后面跟的是「未识别」还是「新增」。"
+                android:text="看不懂没关系，整段复制发出来就行。关键是看「读屏」那几行有没有出现 12306 的包名，以及它后面跟的是「未识别」还是「新增」。\n\n「保存日志」存到 下载/TrainLive/；「分享日志」可直接发给别人；「提交到 GitHub Issue」会打开浏览器新建 Issue 并预填日志。"
                 android:textColor="#FF8A8F98"
                 android:textSize="12sp" />
+
+            <TextView
+                android:id="@+id/diag_clear"
+                android:layout_width="match_parent"
+                android:layout_height="44dp"
+                android:layout_marginTop="10dp"
+                android:gravity="center"
+                android:text="清空记录"
+                android:textColor="#FF9AA0A8"
+                android:textSize="12.5sp" />
         </LinearLayout>
     </ScrollView>
 </LinearLayout>
