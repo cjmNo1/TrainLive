@@ -77,6 +77,19 @@ data class Trip(
         const val TAIL_AFTER_ARRIVE_MS = 15 * 60_000L
     }
 
+    /**
+     * 是否已经彻底结束（该从「即将出行」挪进「历史出行」）。
+     *
+     * 口径与实况撤卡完全一致：到达后留 [TAIL_AFTER_ARRIVE_MS] 收尾。
+     * 不按到达时刻一到点就归类 —— 票面到达是计划值，晚点时人还在车上，
+     * 这时候把行程挪进历史，用户会以为 App 已经不管这趟了。
+     * 没有到达时间时退回「开始 + tailMs()」，宁可多留一会儿也不误判。
+     */
+    fun isOver(now: Long = System.currentTimeMillis()): Boolean {
+        val end = if (arriveAt > 0) arriveAt else departAt + tailMs()
+        return now > end + TAIL_AFTER_ARRIVE_MS
+    }
+
     /** 距开始还有多少毫秒（已开始返回 0） */
     fun millisUntilDepart(now: Long = System.currentTimeMillis()): Long =
         (departAt - now).coerceAtLeast(0)

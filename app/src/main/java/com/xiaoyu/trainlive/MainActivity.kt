@@ -85,6 +85,8 @@ class MainActivity : AppCompatActivity() {
     private var switchesInitializing = true
     /** 正在联网查时刻表，避免重入 */
     private var syncing = false
+    /** 行程列表里「历史出行」是否展开；默认收起，只看得到总条数 */
+    private var historyExpanded = false
 
     /** 品牌主色（智行蓝），与实况卡片、主按钮同色；App 内不再跟随行程状态变化 */
     private val ACCENT = Color.parseColor("#FF2E7BF6")
@@ -275,11 +277,14 @@ class MainActivity : AppCompatActivity() {
         val trips = runCatching { loadTrips().first }.getOrDefault(emptyList())
         val now = System.currentTimeMillis()
 
-        // 优先「正在窗口里」的那一趟；否则最近的一趟未出发；都没有就取最后一趟
+        // 优先「正在窗口里」的那一趟；否则最近的一趟还没结束的；全都结束了就回到空闲。
+        // 不能再退回「最后一趟」—— 历史攒多了以后，大卡会一直挂着上个月的一趟车，
+        // 用户会以为 App 还在管这趟。
         fun windowEnd(t: Trip) = if (t.arriveAt > t.departAt) t.arriveAt else t.departAt + 6 * 3600_000L
-        val trip = trips.firstOrNull { now in (it.departAt - 3 * 3600_000L)..(windowEnd(it) + 30 * 60_000L) }
-            ?: trips.filter { it.departAt > now }.minByOrNull { it.departAt }
-            ?: trips.maxByOrNull { it.departAt }
+        val trip = trips.firstOrNull {
+            now in (it.departAt - 3 * 3600_000L)..(windowEnd(it) + 30 * 60_000L) && !it.isOver(now)
+        }
+            ?: trips.filter { !it.isOver(now) }.minByOrNull { it.departAt }
 
         if (trip == null) {
             heroCurrentTrip = null
@@ -647,6 +652,14 @@ class MainActivity : AppCompatActivity() {
      *
      * 每趟车一行票根：左边一道彩色票根（火车蓝 / 航班红），右边「车次 · 站名 · 时刻 · 座位」。
      * 和大卡是同一套语言，但一屏能列五趟；大卡只负责「此刻这一趟」。
+     *
+     * 分两段，别让已经坐完的车把要坐的挤出去：
+     *  - 上段「进行中 / 即将出行」全量展示，按发车时间升序（最近的在最上面）
+     *  - 下段「历史出行」默认折叠成一行，点一下才展开最近 [HISTORY_PAGE] 条
+     *
+     * 不直接删掉历史：日历扫描窗口是 30 天，本来就有天然上限；而且用户可能在
+     * 某趟车上手动改过座位/散场时间，删了等于把他的记录一起抹了。折叠既不占屏，
+     * 又能随时回看。
      */
     private fun renderTrips() {
         val (all, rawById) = loadTrips()
@@ -658,12 +671,75 @@ class MainActivity : AppCompatActivity() {
 
         tripText.visibility = View.GONE
         tripCount.visibility = View.VISIBLE
-        tripCount.text = "共 ${all.size} 个行程 · 按发车时间排"
-
         tripList.removeAllViews()
-        all.sortedBy { it.departAt }.take(5).forEach { t ->
-            tripList.addView(buildStub(t, rawById[t.eventId]))
+
+        val now = System.currentTimeMillis()
+        // 已结束的归历史，其余（含正在车上）留在主列表
+        val live = all.filterNot { it.isOver(now) }.sortedBy { it.departAt }
+        // 历史按时间倒序：刚坐完的那趟应该在最上面
+        val past = all.filter { it.isOver(now) }.sortedByDescending { it.departAt }
+
+        tripCount.text = if (past.isEmpty()) {
+            "共 ${live.size} 个行程 · 按发车时间排"
+        } else {
+            "即将出行 ${live.size} 个 · 历史 ${past.size} 个"
         }
+
+        live.forEach { tripList.addView(buildStub(it, rawById[it.eventId])) }
+
+        if (live.isEmpty()) {
+            tripList.addView(noteText("眼下没有进行中或即将出行的行程"))
+        }
+        if (past.isEmpty()) return
+
+        val header = buildHistoryHeader(past.size).apply {
+            setOnClickListener {
+                historyExpanded = !historyExpanded
+                renderTrips()
+            }
+            // 整行可点，但视觉上还是那行小字，给个系统水波纹反馈就够了
+            val tv = android.util.TypedValue()
+            if (theme.resolveAttribute(android.R.attr.selectableItemBackground, tv, true)) {
+                setBackgroundResource(tv.resourceId)
+            }
+        }
+        tripList.addView(header)
+        if (!historyExpanded) return
+
+        past.take(HISTORY_PAGE).forEach { tripList.addView(buildStub(it, rawById[it.eventId])) }
+        if (past.size > HISTORY_PAGE) {
+            tripList.addView(noteText("仅显示最近 $HISTORY_PAGE 条，另有 ${past.size - HISTORY_PAGE} 条更早的未展开"))
+        }
+    }
+
+    /** 「历史出行 N 条  展开 ▾」——整行可点，展开状态跟着 [historyExpanded] */
+    private fun buildHistoryHeader(count: Int): View {
+        val gap = (14 * resources.displayMetrics.density).toInt()
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            setPadding(0, gap, 0, gap / 3)
+            addView(
+                noteText("历史出行 $count 条").apply {
+                    setTextColor(Color.parseColor("#FF9AA0A8"))
+                    letterSpacing = 0.06f
+                },
+                LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f),
+            )
+            addView(
+                noteText(if (historyExpanded) "收起 ▴" else "展开 ▾").apply {
+                    setTextColor(ACCENT)
+                },
+            )
+        }
+    }
+
+    /** 列表里的说明文字：空态一句话、历史分组头、折叠提示共用一套样式 */
+    private fun noteText(msg: String): TextView = TextView(this).apply {
+        text = msg
+        textSize = 11f
+        setTextColor(Color.parseColor("#FFB6BCC5"))
+        setPadding(0, (6 * resources.displayMetrics.density).toInt(), 0, (6 * resources.displayMetrics.density).toInt())
     }
 
     /** 空态 / 报错：只留一句说明，票根和计数都收起来 */
@@ -843,5 +919,7 @@ class MainActivity : AppCompatActivity() {
 
     companion object {
         private const val REQ_PERMS = 1001
+        /** 历史出行一次展开多少条；再多就只提示剩余条数，避免一屏滚不完 */
+        private const val HISTORY_PAGE = 20
     }
 }
