@@ -54,15 +54,22 @@
             android:process=":crash"
             android:theme="@style/Theme.TrainLive" />
 
+        <!-- 启动入口：首次进入先走 4 页功能引导，看过一次后直接转到 MainActivity -->
         <activity
-            android:name=".MainActivity"
+            android:name=".WelcomeActivity"
             android:exported="true"
-            android:label="@string/app_name">
+            android:label="@string/app_name"
+            android:theme="@style/Theme.TrainLive">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:label="@string/app_name" />
 
         <!-- 演示页：给还没有行程的人先看效果，注入的是负 eventId 的演示行程 -->
         <activity

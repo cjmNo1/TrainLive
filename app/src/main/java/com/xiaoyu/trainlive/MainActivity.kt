@@ -172,6 +172,8 @@ class MainActivity : AppCompatActivity() {
         setupHeroPager()
         applyTabBarInsets()
         switchTab(0)
+        // 引导页看完后直接落到状态页，方便顺手把三项权限开了
+        if (intent.getBooleanExtra("open_status", false)) switchTab(1)
 
         // 关于页：版本号取自 PackageInfo，不依赖 buildConfig（AGP 8 默认关掉了它）
         val ver = runCatching {
@@ -184,6 +186,9 @@ class MainActivity : AppCompatActivity() {
                 .onFailure { Toast.makeText(this, "没有可用的浏览器", Toast.LENGTH_SHORT).show() }
         }
         findViewById<TextView>(R.id.btn_check_update).setOnClickListener { checkUpdate(ver) }
+        findViewById<View>(R.id.welcome_replay).setOnClickListener {
+            startActivity(Intent(this, WelcomeActivity::class.java).putExtra("force", true))
+        }
         registerDownloadReceiver()
         // 先恢复上次的开关状态，再挂监听
         sceneSwitches.forEach { (kind, sw) -> sw.isChecked = SceneSwitch.isEnabled(kind, this) }
@@ -255,6 +260,13 @@ class MainActivity : AppCompatActivity() {
     }
 
     // ==================== 底部页签 ====================
+
+    /** 引导页结束后 MainActivity 可能已经在栈里，这时 extra 走 onNewIntent 而不是 onCreate */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.getBooleanExtra("open_status", false)) switchTab(1)
+    }
 
     private fun switchTab(index: Int) {
         pageTrips.visibility = if (index == 0) View.VISIBLE else View.GONE
