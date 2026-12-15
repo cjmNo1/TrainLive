@@ -39,34 +39,57 @@ object FlightManager {
     private val CANCELLED = Regex("航班取消|航班已取消|取消航班|已取消")
     private val LANDED = Regex("已到达|已落地|航班到达|已抵达|到达目的地|已降落|航班降落")
     private val BAGGAGE = Regex("行李转盘|行李提取|取行李")
-    // 行李转盘号：行李转盘 5 / 行李转盘5号 / 行李提取 12 号
-    private val BAGGAGE_NO = Regex("(?:行李转盘|行李提取|取行李)\\s*[:：]?\\s*([A-Za-z]?\\d{1,3})")
+    // 行李转盘号：行李转盘 5 / 行李转盘5号 / 行李转盘为9号 / 行李提取 12 号
+    private val BAGGAGE_NO = Regex(
+        "(?:行李转盘|行李提取|取行李)(?:号)?\\s*(?:为|是|在|位于|变更为|变更至|调整为)?\\s*[:：]?\\s*([A-Za-z]?\\d{1,3})",
+    )
     // 状态关键词（从最需要突出到最普通）
-    private val BOARDING = Regex("开始登机|正在登机|登机中|请登机|尽快登机|催促登机|立即登机|最后召集|开始检票|正在检票")
-    private val TAKEN_OFF = Regex("已起飞|航班起飞|已经起飞|舱门关闭|已推出")
+    // 含真实催促登机推送的语序：「即将结束登机，请立刻前往22号登机口」
+    private val BOARDING = Regex(
+        "开始登机|正在登机|登机中|请登机|尽快登机|催促登机|立即登机|最后召集|开始检票|正在检票|" +
+            "即将结束登机|结束登机|已登机|请立刻前往|请尽快前往|请立即前往|登机口即将关闭",
+    )
+    private val TAKEN_OFF = Regex("已起飞|航班起飞|已经起飞|舱门关闭|已推出|实际起飞")
     private val DELAY = Regex("延误|晚点|推迟|预计晚于|起飞时间变更")
-    private val CHECKIN = Regex("值机开放|开放值机|可以值机|开始值机|值机已开放|办理值机|网上值机")
+    private val CHECKIN = Regex("值机开放|开放值机|可以值机|开始值机|值机已开放|办理值机|网上值机|已值机|值机成功|已完成值机")
     private val WAITING = Regex("候机|等待登机|待登机")
-    private val CHANGE = Regex("登机口变更|登机口调整|更改登机口|登机口由.{1,4}变更|登机口.{0,6}(?:变更为|改为|调整至|变更至|改至)")
+    private val CHANGE = Regex(
+        "登机口变更|登机口调整|更改登机口|登机口由.{1,6}(?:变更|更改|改|调整)|" +
+            "登机口.{0,6}(?:变更为|更改为|更换为|改为|调整至|调整到|变更至|改至)",
+    )
 
     // 航班号：两位航司代码 + 3~4 位数字（MU5101 / CA1234）；先转大写再匹配
     private val FLIGHT_NO = Regex("(?<![A-Z0-9])([A-Z]{2}\\d{3,4})(?![A-Z0-9])")
-    // 登机口：变更后的新登机口优先，其次「登机口 C12 / Gate C12」
-    private val GATE_NEW = Regex("(?:变更为|改为|调整至|变更至|改至|更新为)\\s*([A-Za-z]{0,2}\\d{1,3}[A-Za-z]?)(?![0-9:：])")
+    // 登机口：
+    //  1) 变更后的新登机口（「登机口由25号变更为32号」）→ 只在确认是登机口变更时才用，避免误抓时间
+    //  2) 关键词在前的「登机口 C12 / Gate C12」
+    //  3) 真实推送常见的关键词在后「前往22号登机口 / 25号登机口」
+    private val GATE_NEW = Regex(
+        "(?:变更为|更改为|更换为|改为|调整至|调整到|变更至|改至|更新为)\\s*([A-Za-z]{0,2}\\d{1,3}[A-Za-z]?)\\s*号?(?![0-9:：])",
+    )
     private val GATE = Regex(
         "(?:登机口|登机门|Gate)\\s*[:：]?\\s*([A-Za-z]{0,2}\\d{1,3}[A-Za-z]?)(?![0-9:：])",
         RegexOption.IGNORE_CASE,
     )
+    private val GATE_PRE = Regex("([A-Za-z]{0,2}\\d{1,3}[A-Za-z]?)\\s*号?\\s*(?:登机口|登机门|闸口)")
     // 值机柜台：F01 或 F01-F12
     private val COUNTER = Regex(
-        "(?:值机柜台|办理值机|值机岛|柜台)\\s*[:：]?\\s*([A-Za-z0-9]{1,3}(?:\\s*[-~—至]\\s*[A-Za-z0-9]{1,3})?)",
+        "(?:值机柜台|办理值机|值机岛|柜台)(?:号)?\\s*(?:为|是)?\\s*[:：]?\\s*([A-Za-z0-9]{1,3}(?:\\s*[-~—至]\\s*[A-Za-z0-9]{1,3})?)",
     )
-    private val BOARD_TIME = Regex("(?:登机时间|开始登机时间|登机开始)\\s*[:：]?\\s*([01]?\\d|2[0-3])[:：]([0-5]\\d)")
+    private val BOARD_TIME = Regex(
+        "(?:登机时间|开始登机时间|登机开始)(?:为|是|调整为|变更至|提前至)?\\s*[:：]?\\s*([01]?\\d|2[0-3])[:：]([0-5]\\d)",
+    )
     private val BOARD_TIME2 = Regex("([01]?\\d|2[0-3])[:：]([0-5]\\d)\\s*(?:开始登机|登机)")
-    private val DEPART_TIME = Regex("(?:起飞时间|预计起飞时间|计划起飞时间|预计起飞|计划起飞|起飞)\\s*[:：]?\\s*([01]?\\d|2[0-3])[:：]([0-5]\\d)")
+    private val DEPART_TIME = Regex(
+        "(?:起飞时间|预计起飞时间|计划起飞时间|预计起飞|计划起飞|起飞|延误至|延误到|推迟至|推迟到)" +
+            "(?:为|是|调整为|变更为|提前至|推迟至|延至)?\\s*[:：]?\\s*([01]?\\d|2[0-3])[:：]([0-5]\\d)",
+    )
     private val DEPART_TIME2 = Regex("([01]?\\d|2[0-3])[:：]([0-5]\\d)\\s*起飞")
     // 到达时间：方案 G 卡片要算飞行时长，通知里带了就解析出来
-    private val ARRIVE_TIME = Regex("(?:到达时间|预计到达时间|计划到达时间|预计到达|计划到达|落地时间)\\s*[:：]?\\s*([01]?\\d|2[0-3])[:：]([0-5]\\d)")
+    private val ARRIVE_TIME = Regex(
+        "(?:到达时间|预计到达时间|计划到达时间|预计到达|计划到达|落地时间|到达|落地)" +
+            "(?:为|是|调整为|变更为|提前至|推迟至|延至)?\\s*[:：]?\\s*([01]?\\d|2[0-3])[:：]([0-5]\\d)",
+    )
     private val ARRIVE_TIME2 = Regex("([01]?\\d|2[0-3])[:：]([0-5]\\d)\\s*(?:到达|落地)")
     private val DELAY_MIN = Regex("(?:延误|晚点|推迟)\\s*约?\\s*(\\d{1,3})\\s*(?:分|分钟)")
     private val DATE = Regex("(\\d{1,2})月(\\d{1,2})日")
@@ -85,6 +108,8 @@ object FlightManager {
         if (n.flags and Notification.FLAG_GROUP_SUMMARY != 0) return
         val text = FlymeLive.fullText(n)
         if (text.isBlank()) return
+        // 留一份原始文案，便于以后对照真实推送校对解析规则
+        Diag.log("航班", "收到通知：${text.replace(Regex("\\s+"), " ").take(180)}")
         handle(c, text)
     }
 
@@ -102,7 +127,8 @@ object FlightManager {
             return
         }
 
-        val gate = (GATE_NEW.find(text) ?: GATE.find(text))
+        val gate = ((if (CHANGE.containsMatchIn(text)) GATE_NEW.find(text) else null)
+            ?: GATE.find(text) ?: GATE_PRE.find(text))
             ?.groupValues?.get(1)?.uppercase().orEmpty()
         val counter = COUNTER.find(text)?.groupValues?.get(1)
             ?.replace(Regex("\\s+"), "")?.uppercase().orEmpty()

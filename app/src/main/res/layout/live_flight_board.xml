@@ -2,7 +2,7 @@
 <!--
   航班实况展开卡（方案 B 机场大屏 × C/D 配色）
   整张卡由 FlightBoardCard 画成一张位图，这里只留一个 ImageView 承载：
-  宽度跟随 Flyme 容器（match_parent），高度固定 112dp（实测展开卡限高约 118dp）。
+  宽度跟随 Flyme 容器（match_parent），高度固定 116dp（实测展开卡限高约 118~120dp）。
 -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/flight_board_root"
@@ -13,7 +13,7 @@
     <ImageView
         android:id="@+id/flight_board_img"
         android:layout_width="match_parent"
-        android:layout_height="112dp"
+        android:layout_height="116dp"
         android:contentDescription="@null"
         android:scaleType="fitXY" />
 </FrameLayout>

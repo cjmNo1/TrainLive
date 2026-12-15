@@ -50,8 +50,8 @@ object FlightBoardCard {
      */
     private const val SIDE_INSET_DP = 32.0f
 
-    /** 展开卡内容高度（dp）。实测限高约 118dp，取 112dp 留余量给系统容器。 */
-    const val CARD_H_DP = 112f
+    /** 展开卡内容高度（dp）。实测限高约 118~120dp，取 116dp：三行之间多留一点呼吸感，仍不被裁。 */
+    const val CARD_H_DP = 116f
 
     internal fun render(context: Context, card: LiveCard, night: Boolean): Bitmap {
         val dm = context.resources.displayMetrics
@@ -199,7 +199,7 @@ object FlightBoardCard {
         }
 
         // ── 第二行：左右大时刻 + 中心虚线航线（飞机按进度落位）──
-        val row2Top = top + tile + 5f * d
+        val row2Top = top + tile + 7f * d
         val colW = innerW * 0.285f
         // 未知时刻统一用 "--:--"：大号「—」会被看成一条横杠
         val depUnknown = card.timeText.isBlank()
@@ -280,7 +280,7 @@ object FlightBoardCard {
 
         // ── 第三行：四块信息砖（登机口高亮 / 登机时间 / 值机柜台 / 座位）──
         val chipH = 37f * d
-        val chipBottom = h - 5.5f * d
+        val chipBottom = h - 6f * d
         val chipTop = chipBottom - chipH
         val chipGap = 4.2f * d
         val chipW = (innerW - chipGap * 3) / 4f
