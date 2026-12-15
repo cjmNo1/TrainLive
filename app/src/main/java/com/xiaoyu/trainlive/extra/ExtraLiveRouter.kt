@@ -28,7 +28,6 @@ object ExtraLiveRouter {
             ExtraFeature.DIDI -> if (!enabled) DidiManager.onSwitchOff(context)
             ExtraFeature.FLASH -> if (!enabled) TaobaoFlashManager.onSwitchOff(context)
             ExtraFeature.JD -> if (!enabled) JDWaimaiManager.onSwitchOff(context)
-            ExtraFeature.FLIGHT_LIVE -> if (!enabled) FlightManager.onSwitchOff(context)
         }
     }
 

@@ -14,6 +14,7 @@ import com.xiaoyu.trainlive.data.TripPrefs
 import com.xiaoyu.trainlive.data.TripStore
 import com.xiaoyu.trainlive.diag.Diag
 import com.xiaoyu.trainlive.extra.ExtraLiveRouter
+import com.xiaoyu.trainlive.extra.FlightManager
 import com.xiaoyu.trainlive.nav.AmapLink
 import com.xiaoyu.trainlive.nav.NavLiveManager
 import com.xiaoyu.trainlive.nav.NavNotify
@@ -50,6 +51,10 @@ class TripNotificationListener : NotificationListenerService() {
 
         // 扩展实况（验证码/取件码、消息）先过一遍；它们各自带开关，不命中就静默
         ExtraLiveRouter.onPosted(this, sbn)
+
+        // 航旅纵横由 FlightManager 专用解析并并入航班行程体系，不再走下面的通用解析，
+        // 避免两套解析先后写同一航班的状态、把登机时间/值机柜台冲掉
+        if (pkg == FlightManager.PKG) return
 
         // 高德导航：单独一条链路，不参与行程/短信解析
         if (pkg == AmapLink.MAP_PKG) {

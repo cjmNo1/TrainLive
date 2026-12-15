@@ -226,8 +226,10 @@ class TripMonitorService : Service() {
         val doneAt = if (arriveEff > 0) arriveEff + CLOCK_DONE_MS
                      else trip.departAt + trip.tailMs()
         val done = dynamicDone || now >= doneAt
+        // 航旅纵横抓拍的新航班可能没有到达时刻（arriveAt=0）：此时已落地/已取消
+        // 由动态状态直接确认，不必再等 departAt + 6 小时的窗口兜底
         val shouldCancel = merged.status == TripStatus.CANCELLED ||
-            (done && now >= doneAt + DONE_TAIL_MS)
+            (done && (now >= doneAt + DONE_TAIL_MS || (dynamicDone && arriveEff <= 0)))
 
         capsule.show(card, shouldCancel)
         if (shouldCancel) {
@@ -451,6 +453,8 @@ class TripMonitorService : Service() {
             },
             progress = progressOf(trip, merged.status, arriveEff, done, now),
             trailing = if (done) "" else trailingText(trip, merged, arriveEff, now),
+            boardingTime = merged.boardingTime,
+            counter = merged.counter,
         )
     }
 

@@ -157,7 +157,6 @@ class MainActivity : AppCompatActivity() {
             ExtraFeature.DIDI to findViewById(R.id.switch_didi),
             ExtraFeature.FLASH to findViewById(R.id.switch_flash),
             ExtraFeature.JD to findViewById(R.id.switch_jd),
-            ExtraFeature.FLIGHT_LIVE to findViewById(R.id.switch_flight_live),
         )
         // 三页签 + 轮播容器
         pageTrips = findViewById(R.id.page_trips)

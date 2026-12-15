@@ -268,7 +268,7 @@ class LiveCapsule(
             setTextViewText(R.id.live_train, card.trainNo.ifBlank { "行程" })
             setTextColor(R.id.live_train, cPrimary)
 
-            setTextViewText(R.id.live_note, blessing)
+            setTextViewText(R.id.live_note, flightFacts(card) ?: blessing)
             setTextColor(R.id.live_note, cSecondary)
 
             setImageViewBitmap(
@@ -459,6 +459,14 @@ class LiveCapsule(
                 if (isNotEmpty()) append("　·　")
                 append(card.gateLabel).append(card.gate)
             }
+            if (card.isFlight && card.boardingTime.isNotBlank()) {
+                if (isNotEmpty()) append("　·　")
+                append("登机 ").append(card.boardingTime)
+            }
+            if (card.isFlight && card.counter.isNotBlank()) {
+                if (isNotEmpty()) append("　·　")
+                append("值机 ").append(card.counter)
+            }
             // 展开后的长文本有空间，寄语放最后不抢信息位
             val blessing = Blessing.of(
                 card.progress,
@@ -502,6 +510,15 @@ class LiveCapsule(
         if (silent) builder.setSilent(true)
         runCatching { nm.notify(notificationId, builder.build()) }
             .onFailure { Log.e(TAG, "降级通知发送失败: ${it.message}") }
+    }
+
+    /** 航班专属副信息：登机 07:50 · 值机 F01；没有时返回 null，沿用旅途寄语 */
+    private fun flightFacts(card: LiveCard): String? {
+        if (!card.isFlight) return null
+        val parts = ArrayList<String>(2)
+        if (card.boardingTime.isNotBlank()) parts.add("登机 ${card.boardingTime}")
+        if (card.counter.isNotBlank()) parts.add("值机 ${card.counter}")
+        return parts.takeIf { it.isNotEmpty() }?.joinToString(" · ")
     }
 
     /** 降级通知里的动作词：比卡片更口语一些 */

@@ -47,6 +47,8 @@ object TripStore {
                 val merged = state.copy(
                     gate = state.gate.ifBlank { old?.gate.orEmpty() },
                     seat = if (state.seat.isBlank()) old?.seat.orEmpty() else state.seat,
+                    boardingTime = state.boardingTime.ifBlank { old?.boardingTime.orEmpty() },
+                    counter = state.counter.ifBlank { old?.counter.orEmpty() },
                 )
                 liveStates[state.trainNo] = merged
                 appContext?.let { TripPrefs.saveLiveStates(liveStates.values, it) }
@@ -130,6 +132,8 @@ object TripStore {
         val delayMinutes: Int,
         val note: String,
         val fromSource: String,
+        val boardingTime: String = "",
+        val counter: String = "",
     )
 
     /**
@@ -207,6 +211,8 @@ object TripStore {
                 delayMinutes = 0,
                 note = "",
                 fromSource = "time",
+                boardingTime = facts?.boardingTime.orEmpty(),
+                counter = facts?.counter.orEmpty(),
             )
         }
         val flight = trip.kind == TripKind.FLIGHT
@@ -216,8 +222,10 @@ object TripStore {
         val status = when (live.status) {
             TripStatus.CANCELLED -> TripStatus.CANCELLED
             TripStatus.DELAYED -> {
+                // 不知道延误到几点（delayMinutes=0）时不要按原定时刻自动推成已起飞，
+                // 否则刚收到「延误」通知，过了原定起飞时间卡片就自己变成「飞行中」了
                 val expected = trip.departAt + live.delayMinutes * 60_000L
-                if (now > expected + 10 * 60_000L) {
+                if (live.delayMinutes > 0 && now > expected + 10 * 60_000L) {
                     if (flight) TripStatus.TAKEOFF else TripStatus.DEPARTED
                 } else {
                     TripStatus.DELAYED
@@ -234,6 +242,8 @@ object TripStore {
             delayMinutes = live.delayMinutes,
             note = live.note,
             fromSource = live.source,
+            boardingTime = live.boardingTime,
+            counter = live.counter,
         )
     }
 }

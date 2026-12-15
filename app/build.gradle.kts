@@ -31,8 +31,8 @@ android {
         applicationId = "com.xiaoyu.trainlive"
         minSdk = 26
         targetSdk = 35
-        versionCode = 63
-        versionName = "2.2.3-beta1"
+        versionCode = 64
+        versionName = "2.2.3-beta2"
     }
 
     signingConfigs {

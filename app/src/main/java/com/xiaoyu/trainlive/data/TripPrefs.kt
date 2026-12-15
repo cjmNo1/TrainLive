@@ -31,8 +31,11 @@ object TripPrefs {
 
     fun saveLiveStates(states: Collection<TripLiveState>, context: Context) {
         val set = states.map { s ->
-            // seat 追加在末尾，兼容旧数据（旧记录无第 9 段）
-            enc(s.trainNo, s.gate, s.delayMinutes, s.status.name, s.note, s.source, s.updatedAt, s.kind.name, s.seat)
+            // seat / boardingTime / counter 追加在末尾，兼容旧数据
+            enc(
+                s.trainNo, s.gate, s.delayMinutes, s.status.name, s.note, s.source,
+                s.updatedAt, s.kind.name, s.seat, s.boardingTime, s.counter,
+            )
         }.toSet()
         sp(context).edit().putStringSet(KEY_LIVE, set).apply()
     }
@@ -52,6 +55,8 @@ object TripPrefs {
                     updatedAt = p[6].toLongOrNull() ?: 0L,
                     kind = if (p.size >= 8) TripKind.from(p[7]) else TripKind.TRAIN,
                     seat = if (p.size >= 9) p[8] else "",
+                    boardingTime = if (p.size >= 10) p[9] else "",
+                    counter = if (p.size >= 11) p[10] else "",
                 )
             } catch (e: Throwable) {
                 null
@@ -92,8 +97,15 @@ object TripPrefs {
             val old = current[idx]
             val seat = richer(trip.seat, old.seat)
             val gate = richer(trip.gate, old.gate)
-            if (seat != old.seat || gate != old.gate) {
-                current[idx] = old.copy(seat = seat, gate = gate)
+            val from = if (old.fromStation.isBlank()) trip.fromStation else old.fromStation
+            val to = if (old.toStation.isBlank()) trip.toStation else old.toStation
+            val arrive = if (old.arriveAt <= 0L) trip.arriveAt else old.arriveAt
+            if (seat != old.seat || gate != old.gate || from != old.fromStation ||
+                to != old.toStation || arrive != old.arriveAt
+            ) {
+                current[idx] = old.copy(
+                    seat = seat, gate = gate, fromStation = from, toStation = to, arriveAt = arrive,
+                )
                 saveCapturedTrips(current, context)
             }
             return false

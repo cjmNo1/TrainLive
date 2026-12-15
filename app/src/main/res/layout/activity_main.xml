@@ -436,30 +436,6 @@
                         android:textColor="#FF9AA0A8"
                         android:textSize="11.5sp" />
 
-                    <View
-                        android:layout_width="match_parent"
-                        android:layout_height="1dp"
-                        android:background="#0D000000" />
-
-                    <Switch
-                        android:id="@+id/switch_flight_live"
-                        android:layout_width="match_parent"
-                        android:layout_height="54dp"
-                        android:text="✈️  航旅纵横航班"
-                        android:textColor="#FF10131A"
-                        android:textSize="15sp" />
-
-                    <TextView
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="-10dp"
-                        android:layout_marginBottom="10dp"
-                        android:lineSpacingExtra="3dp"
-                        android:text="读航旅纵横通知，显示登机口 / 登机时间 / 值机柜台 / 延误状态；需开启通知使用权"
-                        android:textColor="#FF9AA0A8"
-                        android:textSize="11.5sp" />
-
-
                 </LinearLayout>
 
                 <!-- ===== 运行状态明细 ===== -->

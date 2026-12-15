@@ -53,6 +53,11 @@ data class LiveCard(
      */
     val trailing: String = "",
     /**
+     * 航班登机时间（如 07:50）与值机柜台（如 F01），来自航旅纵横通知，没有则为空。
+     */
+    val boardingTime: String = "",
+    val counter: String = "",
+    /**
      * 场景类型：决定图标（火车/飞机/电影）与文案里的动词。
      */
     val scene: TripKind = TripKind.TRAIN,
@@ -60,7 +65,8 @@ data class LiveCard(
     /** 内容签名：用于「只在关键节点 notify」的去重 */
     fun signature(): String =
         "$trainNo|$route|$seat|$gate|$statusLabel|$statusShort|$timeText|$statusColor|" +
-            "$fromStation|$toStation|$arriveTimeText|$trailing|${progress / 10}|${scene.name}"
+            "$fromStation|$toStation|$arriveTimeText|$trailing|$boardingTime|$counter|" +
+            "${progress / 10}|${scene.name}"
 
     /**
      * 关键信息签名：状态、车次、座位、检票口、到达时刻。
@@ -70,7 +76,8 @@ data class LiveCard(
      * 只有进出站、开车、到站这类真变化才正常提醒。
      */
     fun keySignature(): String =
-        "$trainNo|$route|$seat|$gate|$statusLabel|$statusShort|$timeText|$arriveTimeText|${scene.name}"
+        "$trainNo|$route|$seat|$gate|$statusLabel|$statusShort|$timeText|$arriveTimeText|" +
+            "$boardingTime|$counter|${scene.name}"
 
     /**
      * 「几点到」里那个动词。

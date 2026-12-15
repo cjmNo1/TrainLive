@@ -12,7 +12,6 @@ enum class ExtraFeature(val key: String, val label: String, val defaultOn: Boole
     DIDI("didi", "滴滴打车", false),
     FLASH("flash", "淘宝闪购", false),
     JD("jd", "京东外卖", false),
-    FLIGHT_LIVE("flight_live", "航旅纵横航班", false),
 }
 
 object ExtraSwitch {

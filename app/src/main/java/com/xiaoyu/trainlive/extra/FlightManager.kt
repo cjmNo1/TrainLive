@@ -1,42 +1,51 @@
 package com.xiaoyu.trainlive.extra
 
 import android.app.Notification
-import android.app.PendingIntent
 import android.content.Context
-import android.graphics.Color
-import android.os.Handler
-import android.os.Looper
+import android.content.pm.PackageManager
 import android.service.notification.StatusBarNotification
 import android.util.Log
-import com.xiaoyu.trainlive.R
+import androidx.core.content.ContextCompat
+import com.xiaoyu.trainlive.data.CalendarRepository
+import com.xiaoyu.trainlive.data.SceneSwitch
+import com.xiaoyu.trainlive.data.Trip
+import com.xiaoyu.trainlive.data.TripKind
+import com.xiaoyu.trainlive.data.TripLiveState
+import com.xiaoyu.trainlive.data.TripPrefs
+import com.xiaoyu.trainlive.data.TripStatus
+import com.xiaoyu.trainlive.data.TripStore
 import com.xiaoyu.trainlive.diag.Diag
+import com.xiaoyu.trainlive.scheduler.TripAlarmScheduler
+import com.xiaoyu.trainlive.scheduler.TripMonitorService
+import java.util.Calendar
+import kotlin.math.abs
 
 /**
- * 航旅纵横航班实况（通知 id 3011）。
+ * 航旅纵横航班动态 → 并入 TrainLive 原有的「机票 / 航班」行程体系。
  *
- * 读航旅纵横（com.umetrip.android.msky.app）的行程/航班动态通知，
- * 正则抠出航班号 / 登机口 / 登机时间 / 值机柜台 / 起飞时间 / 状态，
- * 做成锁屏与胶囊可见的登机卡：机场里不用反复打开 App 确认登机口。
+ * 以前这里自己发一张独立的实况卡（通知 id 3011），和日历/抓拍出来的航班行程
+ * 是两套东西：同一趟飞机可能同时挂两张卡，状态还各说各的。
+ * 现在只做一件事：把航旅纵横通知里抠出的结构化信息写进 [TripStore] 的动态状态
+ * （登机口、登机时间、值机柜台、延误、状态），并触发原有的 [TripMonitorService] 刷新；
+ * 如果本地还没有这趟航班的行程，就自动抓拍成一张机票行程。
  *
- * 完全依赖航旅纵横的通知文案；改推送或只发营销通知时会退化，需要真机样本再调正则。
- * 只读通知、本机渲染、不上传、不模拟点击。
+ * 完全依赖航旅纵横的通知文案（通知使用权），不联网、不上传、不模拟点击。
  */
 object FlightManager {
     private const val TAG = "FlightLive"
-    const val NOTIFICATION_ID = 3011
     const val PKG = "com.umetrip.android.msky.app"
 
-    private const val ACCENT = 0xFF1F6FEB.toInt()
-    private const val ACCENT_NIGHT = 0xFF7FB0FF.toInt()
-
-    // 结束 / 收卡：已到达、取消、行程结束
-    private val END = Regex("已到达|已落地|航班到达|已抵达|到达目的地|航班取消|航班已取消|取消航班|已取消|行程结束|行程已完成")
+    // 结束 / 取消 / 行李
+    private val CANCELLED = Regex("航班取消|航班已取消|取消航班|已取消")
+    private val LANDED = Regex("已到达|已落地|航班到达|已抵达|到达目的地|已降落|航班降落")
+    private val BAGGAGE = Regex("行李转盘|行李提取|取行李")
     // 状态关键词（从最需要突出到最普通）
     private val BOARDING = Regex("开始登机|正在登机|登机中|请登机|尽快登机|催促登机|立即登机|最后召集|开始检票|正在检票")
     private val TAKEN_OFF = Regex("已起飞|航班起飞|已经起飞|舱门关闭|已推出")
     private val DELAY = Regex("延误|晚点|推迟|预计晚于|起飞时间变更")
     private val CHECKIN = Regex("值机开放|开放值机|可以值机|开始值机|值机已开放|办理值机|网上值机")
-    private val CHANGE = Regex("登机口变更|登机口调整|更改登机口|登机口由.{1,4}变更")
+    private val WAITING = Regex("候机|等待登机|待登机")
+    private val CHANGE = Regex("登机口变更|登机口调整|更改登机口|登机口由.{1,4}变更|登机口.{0,6}(?:变更为|改为|调整至|变更至|改至)")
 
     // 航班号：两位航司代码 + 3~4 位数字（MU5101 / CA1234）；先转大写再匹配
     private val FLIGHT_NO = Regex("(?<![A-Z0-9])([A-Z]{2}\\d{3,4})(?![A-Z0-9])")
@@ -54,6 +63,7 @@ object FlightManager {
     private val BOARD_TIME2 = Regex("([01]?\\d|2[0-3])[:：]([0-5]\\d)\\s*(?:开始登机|登机)")
     private val DEPART_TIME = Regex("(?:起飞时间|预计起飞时间|计划起飞时间|预计起飞|计划起飞|起飞)\\s*[:：]?\\s*([01]?\\d|2[0-3])[:：]([0-5]\\d)")
     private val DEPART_TIME2 = Regex("([01]?\\d|2[0-3])[:：]([0-5]\\d)\\s*起飞")
+    private val DELAY_MIN = Regex("(?:延误|晚点|推迟)\\s*约?\\s*(\\d{1,3})\\s*(?:分|分钟)")
     private val DATE = Regex("(\\d{1,2})月(\\d{1,2})日")
     // 航线：上海虹桥 → 北京首都 / 上海虹桥-北京首都 / 从上海虹桥飞往北京首都
     private val ROUTE = Regex(
@@ -61,43 +71,30 @@ object FlightManager {
     )
     private val ROUTE_STOP = listOf("起飞", "登机", "值机", "航班", "延误", "取消", "到达", "预计", "计划", "机场", "时间", "航站楼")
 
-    private val main = Handler(Looper.getMainLooper())
-    private var capsule: ExtraLiveCapsule? = null
-    private var lastSig = ""
-    private var hideTask: Runnable? = null
-
     fun onNotification(context: Context, sbn: StatusBarNotification) {
-        if (!ExtraSwitch.isEnabled(context, ExtraFeature.FLIGHT_LIVE)) return
         if (sbn.packageName != PKG) return
+        val c = context.applicationContext
+        // 并入「航班」场景：主场景开关关掉就不处理
+        if (!SceneSwitch.isEnabled(TripKind.FLIGHT, c)) return
         val n = sbn.notification ?: return
         if (n.flags and Notification.FLAG_GROUP_SUMMARY != 0) return
         val text = FlymeLive.fullText(n)
         if (text.isBlank()) return
-        handle(context, text)
+        handle(c, text)
     }
 
-    private fun handle(context: Context, text: String) {
-        val c = context.applicationContext
-        if (END.containsMatchIn(text)) {
-            Diag.log("航班", "已到达 / 取消，收卡：${text.take(60)}")
-            cancel(c)
-            return
-        }
-
-        // 过滤营销、优惠券、酒店等无关推送
+    private fun handle(c: Context, text: String) {
         val upper = text.uppercase()
         val flightNo = FLIGHT_NO.find(upper)?.groupValues?.get(1).orEmpty()
-        val looksFlight = flightNo.isNotBlank() || GATE.containsMatchIn(text) ||
-            BOARDING.containsMatchIn(text) || DELAY.containsMatchIn(text) || CHECKIN.containsMatchIn(text)
+        val hasGate = GATE.containsMatchIn(text) || GATE_NEW.containsMatchIn(text)
+        val looksFlight = flightNo.isNotBlank() || hasGate ||
+            BOARDING.containsMatchIn(text) || DELAY.containsMatchIn(text) ||
+            CHECKIN.containsMatchIn(text) || LANDED.containsMatchIn(text) ||
+            CANCELLED.containsMatchIn(text)
         if (!looksFlight) return
-
-        val stateLabel = when {
-            BOARDING.containsMatchIn(text) -> "登机中"
-            TAKEN_OFF.containsMatchIn(text) -> "已起飞"
-            DELAY.containsMatchIn(text) -> "延误"
-            CHANGE.containsMatchIn(text) -> "登机口变更"
-            CHECKIN.containsMatchIn(text) -> "值机开放"
-            else -> "计划中"
+        if (flightNo.isBlank()) {
+            Diag.log("航班", "通知里没找到航班号，跳过：${text.take(60)}")
+            return
         }
 
         val gate = (GATE_NEW.find(text) ?: GATE.find(text))
@@ -111,131 +108,176 @@ object FlightManager {
             "${it.groupValues[1].padStart(2, '0')}:${it.groupValues[2]}"
         }.orEmpty()
         val date = DATE.find(text)?.value.orEmpty()
+        val delayParsed = DELAY_MIN.find(text)?.groupValues?.get(1)?.toIntOrNull() ?: 0
 
         val routeMatch = ROUTE.find(text)
         val from = routeMatch?.groupValues?.get(1).orEmpty()
         val to = routeMatch?.groupValues?.get(2).orEmpty()
-        val route = if (from.isNotBlank() && to.isNotBlank() &&
+        val routeOk = from.isNotBlank() && to.isNotBlank() &&
             ROUTE_STOP.none { from.contains(it) || to.contains(it) } && from != to
-        ) "$from → $to" else ""
 
-        // 签名：状态 + 航班 + 登机口 + 时间；文案没变就不刷
-        val sig = "$stateLabel|$flightNo|$gate|$board|$depart|$counter|$route"
-        if (sig == lastSig) return
-        lastSig = sig
+        val now = System.currentTimeMillis()
+        val noticeDepartAt = if (depart.isNotBlank()) departAt(date, depart, now) else 0L
 
-        if (capsule == null) {
-            capsule = ExtraLiveCapsule(
+        // 1) 找本地已有的这趟航班行程（日历 + 抓拍）
+        var trip = findTrip(c, flightNo, if (noticeDepartAt > 0) noticeDepartAt else now)
+        var created = false
+        if (trip == null && depart.isNotBlank() && !CANCELLED.containsMatchIn(text) && !LANDED.containsMatchIn(text)) {
+            // 本地还没这趟航班：用航旅纵横通知自动抓拍一张机票行程
+            val syntheticId = ((flightNo + "@" + noticeDepartAt).hashCode().toLong() and 0x7FFFFFFFL) + 0x20000000L
+            val t = Trip(
+                eventId = syntheticId,
+                trainNo = flightNo,
+                fromStation = if (routeOk) from else "",
+                toStation = if (routeOk) to else "",
+                departAt = noticeDepartAt,
+                arriveAt = 0L,
+                seat = "",
+                gate = gate,
+                rawTitle = text.take(120),
+                kind = TripKind.FLIGHT,
+            )
+            if (TripPrefs.addCapturedTrip(t, c)) {
+                created = true
+                TripAlarmScheduler.rescheduleAll(c)
+                Diag.log("航班", "自动抓拍机票行程 $flightNo ${t.fromStation}→${t.toStation}")
+            }
+            trip = t
+        }
+
+        // 2) 用通知里的字段补全已有行程的空白项（站名 / 登机口）
+        if (trip != null && (routeOk || gate.isNotBlank())) {
+            TripPrefs.addCapturedTrip(
+                trip.copy(
+                    fromStation = if (routeOk && trip.fromStation.isBlank()) from else trip.fromStation,
+                    toStation = if (routeOk && trip.toStation.isBlank()) to else trip.toStation,
+                    gate = gate,
+                ),
                 c,
-                NOTIFICATION_ID,
-                "flight_live_channel",
-                "航班实况",
-                "航旅纵横航班的登机口、登机时间、值机柜台与延误状态",
-                "flight_live_quiet",
-                R.drawable.ic_live_flight,
-                ACCENT,
             )
         }
-        val cap = capsule ?: return
 
-        // 主大字：登机口 > 起飞时间 > 航班号
-        val big: String
-        val suffix: String
-        when {
-            gate.isNotBlank() -> { big = gate; suffix = "登机口" }
-            depart.isNotBlank() -> { big = depart; suffix = "起飞" }
-            flightNo.isNotBlank() -> { big = flightNo; suffix = "航班" }
-            else -> { big = stateLabel; suffix = "" }
+        // 3) 状态映射；没带状态词的通知（比如只播报登机口变更）保留上一次状态
+        val old = TripStore.getLiveState(flightNo, now)
+        val explicit: TripStatus? = when {
+            CANCELLED.containsMatchIn(text) -> TripStatus.CANCELLED
+            BAGGAGE.containsMatchIn(text) -> TripStatus.BAGGAGE
+            LANDED.containsMatchIn(text) -> TripStatus.LANDED
+            BOARDING.containsMatchIn(text) -> TripStatus.BOARDING
+            TAKEN_OFF.containsMatchIn(text) -> TripStatus.TAKEOFF
+            DELAY.containsMatchIn(text) -> TripStatus.DELAYED
+            CHECKIN.containsMatchIn(text) -> TripStatus.CHECKIN
+            WAITING.containsMatchIn(text) -> TripStatus.WAITING
+            else -> null
+        }
+        val status = explicit ?: old?.status ?: TripStatus.UPCOMING
+
+        // 延误分钟数：文案带分钟数优先，否则按「原定起飞 vs 预计起飞」算
+        var delayMin = delayParsed
+        if (delayMin <= 0 && status == TripStatus.DELAYED && depart.isNotBlank() && trip != null) {
+            val newDep = replaceTime(trip.departAt, depart)
+            val diff = ((newDep - trip.departAt) / 60_000L).toInt()
+            if (diff in 1..720) delayMin = diff
         }
 
-        // 副行：航班号 + 起飞时间（没有起飞时间就放航线/日期）
-        val sub = listOf(
-            flightNo.takeIf { it.isNotBlank() },
-            when {
-                depart.isNotBlank() && big != depart -> "$depart 起飞"
-                route.isNotBlank() -> route
-                date.isNotBlank() -> date
-                else -> null
-            },
-        ).filterNotNull().joinToString(" · ")
-
-        // 详情行：登机时间与值机柜台拼一行（卡片空间有限，只保留最关键的两项）
-        val detail = when {
-            board.isNotBlank() && counter.isNotBlank() -> "登机 $board · 值机 $counter"
-            board.isNotBlank() -> "登机时间 $board"
-            counter.isNotBlank() -> "值机柜台 $counter"
-            route.isNotBlank() && sub != route -> "航线 $route"
-            date.isNotBlank() && !sub.contains(date) -> "日期 $date"
-            else -> ""
+        val note = when {
+            status == TripStatus.DELAYED && depart.isNotBlank() ->
+                if (delayMin > 0) "延误约${delayMin}分 · 预计$depart 起飞" else "预计$depart 起飞"
+            status == TripStatus.DELAYED && delayMin > 0 -> "延误约${delayMin}分"
+            CHANGE.containsMatchIn(text) && gate.isNotBlank() -> "登机口已变更为 $gate"
+            else -> old?.note.orEmpty()
         }
 
-        val data = FlightCardData(
-            badge = ExtraIcons.renderBoxed(
-                c, R.drawable.ic_live_flight, Color.WHITE, ACCENT,
-                FlymeLive.dp(c, 14), FlymeLive.dp(c, 4).toFloat(), 0.66f,
+        // 4) 写进原有动态状态，复用「行程实况」整套渲染与状态机
+        TripStore.putLiveState(
+            TripLiveState(
+                trainNo = flightNo,
+                gate = gate,
+                seat = "",
+                delayMinutes = delayMin,
+                status = status,
+                note = note,
+                source = SOURCE,
+                updatedAt = now,
+                kind = TripKind.FLIGHT,
+                boardingTime = board,
+                counter = counter,
             ),
-            label = "航旅纵横",
-            status = stateLabel,
-            big = big,
-            suffix = suffix,
-            sub = sub,
-            detail = detail,
-            accentDay = ACCENT,
-            accentNight = ACCENT_NIGHT,
-            bigTextSizeSp = if (big.length <= 4) 30 else 22,
-            mono = gate.isNotBlank() || flightNo == big,
         )
 
-        val launch = c.packageManager.getLaunchIntentForPackage(PKG)
-        val click = if (launch != null) {
-            PendingIntent.getActivity(
-                c, NOTIFICATION_ID, launch,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-            )
-        } else null
-
-        val capsuleText = when {
-            gate.isNotBlank() -> listOf(flightNo, "登机口$gate").filter { it.isNotBlank() }.joinToString(" · ")
-            depart.isNotBlank() -> listOf(flightNo, "$depart 起飞").filter { it.isNotBlank() }.joinToString(" · ")
-            flightNo.isNotBlank() -> "$flightNo · $stateLabel"
-            else -> "航班 · $stateLabel"
+        // 5) 立刻刷新实况服务（有活跃行程才拉起来）
+        val t2 = trip
+        val active = t2 != null && t2.isActive(now)
+        if (active) {
+            runCatching {
+                TripMonitorService.start(c)
+                TripMonitorService.refresh(c)
+            }.onFailure { Log.w(TAG, "刷新航班实况失败: ${it.message}") }
         }
-        val smallParts = ArrayList<String>()
-        if (flightNo.isNotBlank()) smallParts.add(flightNo)
-        smallParts.add(stateLabel)
-        if (gate.isNotBlank()) smallParts.add("登机口 $gate")
-        val smallText = "航旅纵横 " + smallParts.joinToString(" · ")
 
-        cap.show(
-            signature = sig,
-            bigLayout = R.layout.live_flight_card,
-            title = (if (flightNo.isNotBlank()) "航班 $flightNo " else "航班 ") + stateLabel +
-                (if (gate.isNotBlank()) " 登机口 $gate" else ""),
-            text = sub.ifBlank { listOf(stateLabel, gate).filter { it.isNotBlank() }.joinToString(" · ") },
-            capsuleText = capsuleText,
-            capsuleIcon = ExtraIcons.render(c, R.drawable.ic_live_flight, Color.WHITE, FlymeLive.dp(c, 18)),
-            smallText = smallText,
-            click = click,
-            accentColor = ACCENT,
-        ) { rv, night -> FlightCard.bind(rv, night, data) }
-
-        // 12 小时兜底收卡，防止漏收到达通知一直挂着
-        hideTask?.let { main.removeCallbacks(it) }
-        val task = Runnable { cancel(c) }
-        hideTask = task
-        main.postDelayed(task, 12 * 60 * 60_000L)
-
-        Diag.log("航班", "$stateLabel $flightNo 登机口=$gate 登机=$board 起飞=$depart 柜台=$counter 航线=$route")
-        Log.d(TAG, "航班 $stateLabel: ${text.take(100)}")
+        Diag.log(
+            "航班",
+            "${status.label} $flightNo 登机口=$gate 登机=$board 起飞=$depart 柜台=$counter " +
+                "延误=$delayMin 行程=${if (created) "新建" else if (t2 != null) "已有" else "无"}",
+        )
+        Log.d(TAG, "航班 ${status.label}: ${text.take(100)}")
     }
 
-    fun cancel(c: Context) {
-        hideTask?.let { main.removeCallbacks(it) }
-        hideTask = null
-        capsule?.cancel()
-        capsule = null
-        lastSig = ""
+    private fun findTrip(c: Context, flightNo: String, anchor: Long): Trip? {
+        val trips = ArrayList<Trip>()
+        if (ContextCompat.checkSelfPermission(c, android.Manifest.permission.READ_CALENDAR)
+            == PackageManager.PERMISSION_GRANTED
+        ) {
+            runCatching { CalendarRepository(c).loadUpcomingTrips() }.getOrNull()?.let(trips::addAll)
+        }
+        trips.addAll(TripPrefs.loadCapturedTrips(c))
+        return trips
+            .filter { it.kind == TripKind.FLIGHT && it.trainNo.equals(flightNo, ignoreCase = true) }
+            .map { it to abs(it.departAt - anchor) }
+            .filter { it.second <= 48 * 3600_000L }
+            .minByOrNull { it.second }
+            ?.first
     }
 
-    fun onSwitchOff(context: Context) = cancel(context.applicationContext)
+    /** 把 M月d日 + HH:mm 拼成时间戳；没有日期按「最近一个还没过去的该时刻」算 */
+    private fun departAt(date: String, hhmm: String, now: Long): Long {
+        val parts = hhmm.split(":")
+        val h = parts.getOrNull(0)?.toIntOrNull() ?: return 0L
+        val m = parts.getOrNull(1)?.toIntOrNull() ?: return 0L
+        val cal = Calendar.getInstance().apply {
+            timeInMillis = now
+            set(Calendar.HOUR_OF_DAY, h)
+            set(Calendar.MINUTE, m)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+        val dm = DATE.find(date)
+        if (dm != null) {
+            val mon = dm.groupValues[1].toIntOrNull() ?: 0
+            val day = dm.groupValues[2].toIntOrNull() ?: 0
+            if (mon in 1..12 && day in 1..31) {
+                cal.set(Calendar.MONTH, mon - 1)
+                cal.set(Calendar.DAY_OF_MONTH, day)
+                return cal.timeInMillis
+            }
+        }
+        // 没写日期：离现在超过 4 小时且已过去，就当作明天的同一班
+        if (cal.timeInMillis < now - 4 * 3600_000L) cal.add(Calendar.DAY_OF_MONTH, 1)
+        return cal.timeInMillis
+    }
+
+    private fun replaceTime(base: Long, hhmm: String): Long {
+        val parts = hhmm.split(":")
+        val h = parts.getOrNull(0)?.toIntOrNull() ?: return base
+        val m = parts.getOrNull(1)?.toIntOrNull() ?: return base
+        return Calendar.getInstance().apply {
+            timeInMillis = base
+            set(Calendar.HOUR_OF_DAY, h)
+            set(Calendar.MINUTE, m)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+    }
+
+    private const val SOURCE = "umetrip"
 }
