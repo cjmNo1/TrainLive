@@ -57,6 +57,8 @@ data class LiveCard(
      */
     val boardingTime: String = "",
     val counter: String = "",
+    /** 航班到达行李转盘（如 5），来自航旅纵横通知，没有则为空 */
+    val baggage: String = "",
     /**
      * 场景类型：决定图标（火车/飞机/电影）与文案里的动词。
      */
@@ -77,7 +79,7 @@ data class LiveCard(
      */
     fun keySignature(): String =
         "$trainNo|$route|$seat|$gate|$statusLabel|$statusShort|$timeText|$arriveTimeText|" +
-            "$boardingTime|$counter|${scene.name}"
+            "$boardingTime|$counter|$baggage|${scene.name}"
 
     /**
      * 「几点到」里那个动词。
@@ -89,9 +91,9 @@ data class LiveCard(
      *
      * 演出是「散场」，跟各自场景的说法保持一致。
      */
-    val arriveVerb: String get() = when (scene) {
-        TripKind.FLIGHT -> "落地"
-        TripKind.SHOW -> "散场"
+    val arriveVerb: String get() = when {
+        scene == TripKind.FLIGHT || isFlight -> "落地"
+        scene == TripKind.SHOW -> "散场"
         else -> "到达"
     }
 

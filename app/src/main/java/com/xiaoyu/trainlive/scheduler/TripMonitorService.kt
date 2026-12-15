@@ -455,6 +455,10 @@ class TripMonitorService : Service() {
             trailing = if (done) "" else trailingText(trip, merged, arriveEff, now),
             boardingTime = merged.boardingTime,
             counter = merged.counter,
+            baggage = merged.baggage,
+            // 场景必须显式带上：cards 的默认 scene 是 TRAIN，早先航班漏传后
+            // 落地卡画成了火车图标、到达动词也写成「到达」而不是「落地」。
+            scene = if (flight) TripKind.FLIGHT else TripKind.TRAIN,
         )
     }
 

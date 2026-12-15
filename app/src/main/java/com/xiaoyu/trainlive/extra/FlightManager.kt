@@ -39,6 +39,8 @@ object FlightManager {
     private val CANCELLED = Regex("航班取消|航班已取消|取消航班|已取消")
     private val LANDED = Regex("已到达|已落地|航班到达|已抵达|到达目的地|已降落|航班降落")
     private val BAGGAGE = Regex("行李转盘|行李提取|取行李")
+    // 行李转盘号：行李转盘 5 / 行李转盘5号 / 行李提取 12 号
+    private val BAGGAGE_NO = Regex("(?:行李转盘|行李提取|取行李)\\s*[:：]?\\s*([A-Za-z]?\\d{1,3})")
     // 状态关键词（从最需要突出到最普通）
     private val BOARDING = Regex("开始登机|正在登机|登机中|请登机|尽快登机|催促登机|立即登机|最后召集|开始检票|正在检票")
     private val TAKEN_OFF = Regex("已起飞|航班起飞|已经起飞|舱门关闭|已推出")
@@ -63,6 +65,9 @@ object FlightManager {
     private val BOARD_TIME2 = Regex("([01]?\\d|2[0-3])[:：]([0-5]\\d)\\s*(?:开始登机|登机)")
     private val DEPART_TIME = Regex("(?:起飞时间|预计起飞时间|计划起飞时间|预计起飞|计划起飞|起飞)\\s*[:：]?\\s*([01]?\\d|2[0-3])[:：]([0-5]\\d)")
     private val DEPART_TIME2 = Regex("([01]?\\d|2[0-3])[:：]([0-5]\\d)\\s*起飞")
+    // 到达时间：方案 G 卡片要算飞行时长，通知里带了就解析出来
+    private val ARRIVE_TIME = Regex("(?:到达时间|预计到达时间|计划到达时间|预计到达|计划到达|落地时间)\\s*[:：]?\\s*([01]?\\d|2[0-3])[:：]([0-5]\\d)")
+    private val ARRIVE_TIME2 = Regex("([01]?\\d|2[0-3])[:：]([0-5]\\d)\\s*(?:到达|落地)")
     private val DELAY_MIN = Regex("(?:延误|晚点|推迟)\\s*约?\\s*(\\d{1,3})\\s*(?:分|分钟)")
     private val DATE = Regex("(\\d{1,2})月(\\d{1,2})日")
     // 航线：上海虹桥 → 北京首都 / 上海虹桥-北京首都 / 从上海虹桥飞往北京首都
@@ -101,10 +106,14 @@ object FlightManager {
             ?.groupValues?.get(1)?.uppercase().orEmpty()
         val counter = COUNTER.find(text)?.groupValues?.get(1)
             ?.replace(Regex("\\s+"), "")?.uppercase().orEmpty()
+        val baggage = BAGGAGE_NO.find(text)?.groupValues?.get(1)?.uppercase().orEmpty()
         val board = (BOARD_TIME.find(text) ?: BOARD_TIME2.find(text))?.let {
             "${it.groupValues[1].padStart(2, '0')}:${it.groupValues[2]}"
         }.orEmpty()
         val depart = (DEPART_TIME.find(text) ?: DEPART_TIME2.find(text))?.let {
+            "${it.groupValues[1].padStart(2, '0')}:${it.groupValues[2]}"
+        }.orEmpty()
+        val arrive = (ARRIVE_TIME.find(text) ?: ARRIVE_TIME2.find(text))?.let {
             "${it.groupValues[1].padStart(2, '0')}:${it.groupValues[2]}"
         }.orEmpty()
         val date = DATE.find(text)?.value.orEmpty()
@@ -118,6 +127,11 @@ object FlightManager {
 
         val now = System.currentTimeMillis()
         val noticeDepartAt = if (depart.isNotBlank()) departAt(date, depart, now) else 0L
+        // 到达时刻按起飞当天算；若早于/等于起飞（红眼航班跨天）顺延一天
+        val noticeArriveAt = if (arrive.isNotBlank() && noticeDepartAt > 0) {
+            val a = replaceTime(noticeDepartAt, arrive)
+            if (a > noticeDepartAt) a else a + 24 * 3600_000L
+        } else 0L
 
         // 1) 找本地已有的这趟航班行程（日历 + 抓拍）
         var trip = findTrip(c, flightNo, if (noticeDepartAt > 0) noticeDepartAt else now)
@@ -131,7 +145,7 @@ object FlightManager {
                 fromStation = if (routeOk) from else "",
                 toStation = if (routeOk) to else "",
                 departAt = noticeDepartAt,
-                arriveAt = 0L,
+                arriveAt = noticeArriveAt,
                 seat = "",
                 gate = gate,
                 rawTitle = text.take(120),
@@ -151,6 +165,7 @@ object FlightManager {
                 trip.copy(
                     fromStation = if (routeOk && trip.fromStation.isBlank()) from else trip.fromStation,
                     toStation = if (routeOk && trip.toStation.isBlank()) to else trip.toStation,
+                    arriveAt = if (noticeArriveAt > 0 && trip.arriveAt <= 0) noticeArriveAt else trip.arriveAt,
                     gate = gate,
                 ),
                 c,
@@ -202,6 +217,7 @@ object FlightManager {
                 kind = TripKind.FLIGHT,
                 boardingTime = board,
                 counter = counter,
+                baggage = baggage,
             ),
         )
 
@@ -217,7 +233,7 @@ object FlightManager {
 
         Diag.log(
             "航班",
-            "${status.label} $flightNo 登机口=$gate 登机=$board 起飞=$depart 柜台=$counter " +
+            "${status.label} $flightNo 登机口=$gate 登机=$board 起飞=$depart 到达=$arrive 柜台=$counter 转盘=$baggage " +
                 "延误=$delayMin 行程=${if (created) "新建" else if (t2 != null) "已有" else "无"}",
         )
         Log.d(TAG, "航班 ${status.label}: ${text.take(100)}")

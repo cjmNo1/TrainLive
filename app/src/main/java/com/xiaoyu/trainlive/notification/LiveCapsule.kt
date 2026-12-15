@@ -112,10 +112,15 @@ class LiveCapsule(
         }
     }
 
-    /** 按场景挑图标：火车 / 飞机 / 电影 */
-    private fun iconRes(card: LiveCard): Int = when (card.scene) {
-        TripKind.FLIGHT -> R.drawable.ic_flight_card
-        TripKind.SHOW -> R.drawable.ic_movie_card
+    /**
+     * 按场景挑图标：火车 / 飞机 / 电影。
+     *
+     * 双保险：scene 之外再看 isFlight。历史上有卡片只填了 isFlight 没填 scene，
+     * 结果航班落地卡顶着一枚火车图标。
+     */
+    private fun iconRes(card: LiveCard): Int = when {
+        card.scene == TripKind.SHOW -> R.drawable.ic_movie_card
+        card.isFlight || card.scene == TripKind.FLIGHT -> R.drawable.ic_flight_card
         else -> R.drawable.ic_train_card
     }
 
@@ -213,6 +218,13 @@ class LiveCapsule(
      * @param night 深色卡片。默认按系统取，预览时可以直接指定。
      */
     internal fun buildBigViews(card: LiveCard, night: Boolean = isNightMode()): RemoteViews {
+        // 航班走「航线时间轴」专属版式（方案 G 版式 + C 家族白底蓝调配色，整卡位图见 FlightBoardCard）；
+        // 火车 / 演出仍用下面的 live_card.xml。
+        if (card.scene == TripKind.FLIGHT || card.isFlight) {
+            return RemoteViews(context.packageName, R.layout.live_flight_board).apply {
+                setImageViewBitmap(R.id.flight_board_img, FlightBoardCard.render(context, card, night))
+            }
+        }
         val rgb = Color.parseColor(card.statusColor)
 
         // 卡片背景透明，由 Flyme 的圆角容器当底（避免「大圈套小圈」）。

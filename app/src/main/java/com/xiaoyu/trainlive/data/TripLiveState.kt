@@ -29,6 +29,8 @@ data class TripLiveState(
     val boardingTime: String = "",
     /** 航班值机柜台，如 F01（航旅纵横通知） */
     val counter: String = "",
+    /** 航班到达行李转盘，如 5（航旅纵横通知） */
+    val baggage: String = "",
 ) {
     /** 数据是否新鲜（默认 10 分钟内有效），过期则回落静态数据 */
     fun isFresh(now: Long = System.currentTimeMillis(), ttlMs: Long = 10 * 60_000L): Boolean =

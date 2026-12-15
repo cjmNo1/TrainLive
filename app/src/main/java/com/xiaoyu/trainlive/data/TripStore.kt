@@ -49,6 +49,7 @@ object TripStore {
                     seat = if (state.seat.isBlank()) old?.seat.orEmpty() else state.seat,
                     boardingTime = state.boardingTime.ifBlank { old?.boardingTime.orEmpty() },
                     counter = state.counter.ifBlank { old?.counter.orEmpty() },
+                    baggage = state.baggage.ifBlank { old?.baggage.orEmpty() },
                 )
                 liveStates[state.trainNo] = merged
                 appContext?.let { TripPrefs.saveLiveStates(liveStates.values, it) }
@@ -134,6 +135,7 @@ object TripStore {
         val fromSource: String,
         val boardingTime: String = "",
         val counter: String = "",
+        val baggage: String = "",
     )
 
     /**
@@ -213,6 +215,7 @@ object TripStore {
                 fromSource = "time",
                 boardingTime = facts?.boardingTime.orEmpty(),
                 counter = facts?.counter.orEmpty(),
+                baggage = facts?.baggage.orEmpty(),
             )
         }
         val flight = trip.kind == TripKind.FLIGHT
@@ -244,6 +247,7 @@ object TripStore {
             fromSource = live.source,
             boardingTime = live.boardingTime,
             counter = live.counter,
+            baggage = live.baggage,
         )
     }
 }
