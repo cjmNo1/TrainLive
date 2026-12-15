@@ -18,6 +18,8 @@ object ExtraLiveRouter {
             .onFailure { Log.w(TAG, "淘宝闪购实况异常: ${it.message}") }
         runCatching { JDWaimaiManager.onNotification(context, sbn) }
             .onFailure { Log.w(TAG, "京东外卖实况异常: ${it.message}") }
+        runCatching { FlightManager.onNotification(context, sbn) }
+            .onFailure { Log.w(TAG, "航班实况异常: ${it.message}") }
     }
 
     fun onSwitchChanged(context: Context, feature: ExtraFeature, enabled: Boolean) {
@@ -26,6 +28,7 @@ object ExtraLiveRouter {
             ExtraFeature.DIDI -> if (!enabled) DidiManager.onSwitchOff(context)
             ExtraFeature.FLASH -> if (!enabled) TaobaoFlashManager.onSwitchOff(context)
             ExtraFeature.JD -> if (!enabled) JDWaimaiManager.onSwitchOff(context)
+            ExtraFeature.FLIGHT_LIVE -> if (!enabled) FlightManager.onSwitchOff(context)
         }
     }
 
