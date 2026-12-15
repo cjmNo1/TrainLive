@@ -83,7 +83,7 @@
         </LinearLayout>
 
         <!-- 横向 4 页 -->
-        <HorizontalScrollView
+        <com.xiaoyu.trainlive.WelcomeScrollView
             android:id="@+id/welcome_scroller"
             android:layout_width="match_parent"
             android:layout_height="0dp"
@@ -636,7 +636,7 @@
                     </LinearLayout>
                 </LinearLayout>
             </LinearLayout>
-        </HorizontalScrollView>
+        </com.xiaoyu.trainlive.WelcomeScrollView>
 
         <!-- 底部：跳过 / 页码 / 下一步 -->
         <LinearLayout

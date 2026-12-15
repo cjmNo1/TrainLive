@@ -36,7 +36,7 @@ import kotlin.math.roundToInt
 class WelcomeActivity : AppCompatActivity() {
 
     private val prefs by lazy { getSharedPreferences("trainlive_welcome", Context.MODE_PRIVATE) }
-    private lateinit var scroller: android.widget.HorizontalScrollView
+    private lateinit var scroller: WelcomeScrollView
     private lateinit var row: LinearLayout
     private lateinit var dots: List<View>
 
@@ -44,20 +44,7 @@ class WelcomeActivity : AppCompatActivity() {
     private var current = 0
     private val played = BooleanArray(PAGE_COUNT)
 
-    /** 手指松开 160ms 后吸附到最近一页；按钮翻页时短暂让位给 smoothScroll */
-    private val snapHandler = android.os.Handler(android.os.Looper.getMainLooper())
-    private var suppressSnapUntil = 0L
-    private val snapRunnable = Runnable {
-        if (System.currentTimeMillis() < suppressSnapUntil || pageWidth <= 0) return@Runnable
-        val target = ((scroller.scrollX + pageWidth / 2f) / pageWidth.toFloat())
-            .roundToInt().coerceIn(0, PAGE_COUNT - 1)
-        if (abs(scroller.scrollX - target * pageWidth) > 4) {
-            scroller.smoothScrollTo(target * pageWidth, 0)
-        }
-    }
-
     private fun goToPage(index: Int) {
-        suppressSnapUntil = System.currentTimeMillis() + 700
         scroller.smoothScrollTo(index * pageWidth, 0)
     }
 
@@ -100,6 +87,9 @@ class WelcomeActivity : AppCompatActivity() {
                 lp.width = pageWidth
                 page.layoutParams = lp
             }
+            // 手势翻页由自定义容器负责：禁掉惯性、一次手势只走相邻页
+            scroller.pageWidth = pageWidth
+            scroller.pageCount = PAGE_COUNT
             scroller.scrollTo(0, 0)
             playPage(0)
             animateOrbs()
@@ -163,9 +153,6 @@ class WelcomeActivity : AppCompatActivity() {
             current = nearest
             updateDots()
         }
-
-        snapHandler.removeCallbacks(snapRunnable)
-        snapHandler.postDelayed(snapRunnable, 160)
     }
 
     private fun animViews(page: ViewGroup): List<View> {
@@ -322,7 +309,11 @@ class WelcomeActivity : AppCompatActivity() {
             finish()
             return
         }
-        enterMain(direct = false, openStatus = true)
+        // 首次看完引导：先走权限向导，逐项检查后再进主界面
+        startActivity(Intent(this, PermissionGuideActivity::class.java))
+        @Suppress("DEPRECATION")
+        overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out)
+        finish()
     }
 
     private fun enterMain(direct: Boolean, openStatus: Boolean = false) {

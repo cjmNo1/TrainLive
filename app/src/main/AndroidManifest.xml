@@ -73,6 +73,13 @@
             android:exported="true"
             android:label="@string/app_name" />
 
+        <!-- 引导结束后的权限向导：逐项检查、逐项引导开启 -->
+        <activity
+            android:name=".PermissionGuideActivity"
+            android:exported="false"
+            android:label="权限向导"
+            android:theme="@style/Theme.TrainLive" />
+
         <!-- 演示页：给还没有行程的人先看效果，注入的是负 eventId 的演示行程 -->
         <activity
             android:name=".DemoActivity"
