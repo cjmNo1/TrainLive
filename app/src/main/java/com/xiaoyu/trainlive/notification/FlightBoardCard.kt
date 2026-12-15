@@ -68,15 +68,16 @@ object FlightBoardCard {
 
         // —— 明暗两套色板（C 的底 + D 的蓝）——
         val ink = if (night) Color.WHITE else 0xFF14181E.toInt()
-        val sub = if (night) 0xFFB9BEC6.toInt() else 0xFF6B7078.toInt()
-        val meta = if (night) 0xFF9AA7B7.toInt() else 0xFF6E7B8B.toInt()
-        val faint = if (night) 0xFF7C8796.toInt() else 0xFF9AA7B7.toInt()
-        val accent = if (night) 0xFF6FB0FF.toInt() else 0xFF2E7BF6.toInt()
-        val accentDeep = if (night) 0xFF9CC8FF.toInt() else 0xFF1558C9.toInt()
+        val sub = if (night) 0xFFC4CAD3.toInt() else 0xFF6B7078.toInt()
+        val meta = if (night) 0xFFB3C0D1.toInt() else 0xFF6E7B8B.toInt()
+        val faint = if (night) 0xFF8E9BAC.toInt() else 0xFF9AA7B7.toInt()
+        val accent = if (night) 0xFF7CC0FF.toInt() else 0xFF2E7BF6.toInt()
+        val accentDeep = if (night) 0xFFA8D3FF.toInt() else 0xFF1558C9.toInt()
         // 四块信息砖统一用「比卡面稍亮一点」的半透明白：Flyme 卡面是半透明灰蓝，
         // 纯白/实色浅蓝会像贴上去的补丁，半透明才能融进背景；高亮只靠数值颜色区分。
-        val chipBg = if (night) 0x1FFFFFFF else 0x4DFFFFFF
-        val chipBorder = if (night) 0x26FFFFFF else 0x59FFFFFF
+        // 夜间卡面是深墨色，半透明底要再亮一档（约 16% 白）才看得出「砖」的形状
+        val chipBg = if (night) 0x2BFFFFFF else 0x4DFFFFFF
+        val chipBorder = if (night) 0x3DFFFFFF else 0x59FFFFFF
 
         val x0 = 12.5f * d
         val x1 = w - 12.5f * d
@@ -88,7 +89,7 @@ object FlightBoardCard {
             val glowR = innerW * 0.46f
             val gcx = x1 - innerW * 0.04f
             val gcy = h + innerW * 0.02f
-            val gAlpha = if (night) 0x1A else 0x1F
+            val gAlpha = if (night) 0x2E else 0x1F
             val gp = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 shader = RadialGradient(
                     gcx, gcy, glowR,
@@ -252,7 +253,7 @@ object FlightBoardCard {
                 strokeWidth = 1.6f * d
                 strokeCap = Paint.Cap.ROUND
                 // 线上卡片底色是半透明灰蓝，设计稿的 #BFD6F5 会糊掉，压深一档保证可见
-                color = if (night) 0x66FFFFFF else 0xFFA8C8F3.toInt()
+                color = if (night) 0x80FFFFFF.toInt() else 0xFFA8C8F3.toInt()
                 pathEffect = DashPathEffect(floatArrayOf(3.2f * d, 2.8f * d), 0f)
             }
             c.drawLine(lineL, lineY, lineR, lineY, dashPaint)
