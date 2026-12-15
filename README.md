@@ -4,7 +4,7 @@
 > 精确闹钟唤醒 + 三源融合（日历 · 识屏 · 通知），自动生成带状态变色的实况胶囊。
 > 零 API Key、零 root、无广告，没有行程时完全不运行。
 
-![version](https://img.shields.io/badge/version-2.1.0-2E7BF6)
+![version](https://img.shields.io/badge/version-2.2.0-beta-E8843E)
 ![platform](https://img.shields.io/badge/Android-8.0%2B-3DDC84)
 ![license](https://img.shields.io/badge/license-MIT-blue)
 
@@ -222,6 +222,7 @@
 
 | 版本 | 内容 |
 |---|---|
+| 2.2.0-beta | **测试版：新增滴滴打车 / 淘宝闪购 / 京东外卖实况**（默认关闭，需到状态页自行开启）——读对应 App 的配送 / 接驾通知，生成带品牌色的实况卡：预计送达大字 + 骑手距离 / 商家副行 + 四节点配送进度轴（已接单→已取餐→配送中→已送达）；滴滴显示车牌 / 距离 / 到达时间。淘宝闪购读饿了么 / 淘宝闪购通知，京东外卖读京东外卖通知，均需授予通知使用权。此三项为**测试功能**，正则依赖通知文案，不同版本 / 地区文案可能有出入，欢迎反馈样本校准。本版合入 v2.1.0 的首次启动 4 页功能引导页。 |
 | 2.1.0 | **新增启动功能引导**：首次安装进入 4 页引导（行程实况 / 高德导航 / 验证码取件码 / 三分钟上手），采用淡紫青渐变 + 白色圆角卡；背景光斑漂浮、卡片依次上浮、车票进度生长、导航箭头弹出、绿橙码卡交替弹入、权限行依次弹出、页码点缩放与滑动吸附全部为原生属性动画，无新增依赖。看过一次后不再显示，关于页可「重新查看功能引导」；引导结束直达状态页便于授权。 |
 | 2.0.3 | **加固步行 / 骑行引导解析（兼容多种字段命名与嵌套结构）**：2.0.2 实测仍有步行 / 骑行不出引导的情况，本版把解析从「按 bizType 固定通道」改为**通用结构识别**——不再白名单过滤 bizType，凡帧内（含 `message`、`type=21` 的 `reportNaviData.navi_structured_info`、任意嵌套层）出现引导特征字段都能解析；字段同时兼容驼峰与下划线（`curManeuverID` / `cur_maneuver_id` / `cross_maneuver_id` / `icon`、`segmentRemainDist` / `segment_remain_dist` / `remain_length`、`routeRemainDist` / `route_remain_dist`、`routeRemainTime` / `route_remain_time`、`nextRouteName` / `next_route_name`），数字字段兼容字符串形式；101 的 `message` 与 `datas` 两条路都走；诊断快照新增「最近帧 bizType / type 列表」，便于继续定位未覆盖版本 |
 | 2.0.2 | **高德导航驾车 / 骑行 / 步行全模式取数（社区贡献 [@jltxf](https://github.com/jltxf)，基于高德 17.06 实测）**：①**放行高德多 uid 回调**——高德更新后回调方 uid 与主包 uid 不再相同（如 `10909` vs `10904`），原严格 uid 相等校验会把每帧都拒掉导致全部退回兜底，现改为按包名（`autonavi` / `amap`）识别来源并缓存可信 uid；②**骑行**（`bizType=102`）放开业务类型过滤后可正常读取引导帧；③**步行**（`bizType=101`）数据结构独立——引导数据在外层 `message` 对象而非 `datas` 数组，新增专用解析器（`cross_maneuver_id` / `icon`→转向、`segment_remain_dist`→段距、`route_remain_dist` / `route_remain_time`→剩余里程与时间、`next_route_name`→路名），空帧沿用上一帧有效值防闪烁；④诊断面板新增**导航链路实时快照**（阶段 / 绑定 / 注册 / 回调数 / 引导帧数 / 当前引导），绑定→认证→注册→收帧各步写入抓取记录；⑤修复旁路帧空 `data` 导致的 NPE 与 `SimpleDateFormat` 跨线程共用问题；保留 2.0.1 的通知文案兜底用于地铁 / 公交等无结构化数据场景 |
