@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TrainLive · 淘宝闪购 / 京东外卖 实况</title>
+<style>
+  :root{
+    --ink:#16181C; --sub:#5A6068; --faint:#9299A3; --line:#E5E8ED; --paper:#F3F5F8;
+    --blue:#1677FF; --blue-soft:#E8F1FF; --blue-deep:#0B57C7;
+    --red:#E1251B; --red-soft:#FDECEA; --red-deep:#A81810;
+    --green:#0E9F6E; --green-soft:#E7F6EF;
+    --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;background:var(--paper);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;}
+  .wrap{max-width:1200px;margin:0 auto;padding:30px 22px 60px;}
+  header p.eyebrow{font-size:12px;font-weight:800;letter-spacing:.14em;color:var(--green);margin:0 0 8px;}
+  header h1{font-size:26px;margin:0 0 10px;}
+  header .lead{font-size:14px;line-height:1.85;color:var(--sub);max-width:900px;margin:0;}
+  header .lead b{color:var(--ink);}
+  .note{margin-top:18px;background:#fff;border:1px solid var(--line);border-radius:16px;padding:14px 18px;font-size:13px;line-height:1.85;color:var(--sub);}
+  .note b{color:var(--ink);}
+  .note .tog{display:inline-block;background:var(--green-soft);color:#0A7F58;font-weight:800;padding:2px 9px;border-radius:999px;font-size:11.5px;}
+
+  .design{margin-top:30px;background:#fff;border:1px solid var(--line);border-radius:26px;padding:26px 28px 30px;}
+  .design-head{display:flex;align-items:center;gap:12px;flex-wrap:wrap;}
+  .tag{font-size:12px;font-weight:800;letter-spacing:.06em;padding:5px 12px;border-radius:9px;color:#fff;}
+  .design-head h2{margin:0;font-size:21px;}
+  .desc{margin:12px 0 22px;font-size:13.5px;line-height:1.8;color:var(--sub);max-width:940px;}
+  .desc b{color:var(--ink);}
+
+  .stage{display:flex;gap:22px;flex-wrap:wrap;align-items:stretch;}
+  .phone{position:relative;width:330px;border-radius:30px;padding:14px;
+    background:linear-gradient(160deg,#7FA8DC 0%,#A6C4E8 45%,#CBDDF3 100%);
+    box-shadow:inset 0 0 0 1px rgba(255,255,255,.3),0 16px 34px -20px rgba(20,40,80,.55);}
+  .phone.dark{background:linear-gradient(160deg,#162031 0%,#223247 60%,#2C3D54 100%);}
+  .phone .lab{position:absolute;top:-10px;left:16px;font-size:10px;font-weight:700;color:#fff;background:rgba(20,30,50,.6);padding:2px 10px;border-radius:999px;letter-spacing:.04em;}
+  .statusbar{display:flex;justify-content:space-between;align-items:center;font-size:12px;font-weight:700;color:#fff;padding:2px 8px 12px;}
+  .statusbar .cap{display:inline-flex;align-items:center;gap:5px;background:rgba(20,30,50,.32);border-radius:999px;padding:3px 10px;font-size:11px;}
+  .statusbar .right{display:flex;gap:6px;align-items:center;}
+
+  .card{border-radius:22px;background:rgba(255,255,255,.97);color:var(--ink);padding:15px 17px 14px;box-shadow:0 16px 30px -18px rgba(10,30,70,.6);}
+  .phone.dark .card{background:rgba(28,37,52,.97);color:#F2F5F9;}
+  .ctop{display:flex;align-items:center;gap:9px;}
+  .ctop .cico{width:28px;height:28px;border-radius:8px;display:grid;place-items:center;flex:none;}
+  .ctop .cico svg{width:16px;height:16px;}
+  .ctop .ct{font-size:13px;font-weight:800;}
+  .ctop .cst{margin-left:auto;font-size:11px;font-weight:800;padding:3px 11px;border-radius:999px;}
+
+  .hero{margin:13px 0 2px;display:flex;align-items:baseline;gap:7px;}
+  .hero .big{font-size:33px;font-weight:850;letter-spacing:-.03em;line-height:1;}
+  .hero .unit{font-size:13.5px;font-weight:700;color:var(--sub);}
+  .hero .sfx{margin-left:auto;font-size:11.5px;color:var(--faint);}
+  .phone.dark .hero .unit,.phone.dark .hero .sfx{color:#9FB0C6;}
+  .hero-sub{font-size:11.5px;color:var(--sub);margin-top:6px;}
+  .phone.dark .hero-sub{color:#9FB0C6;}
+
+  .tl{display:flex;align-items:flex-start;margin:16px 2px 2px;}
+  .tl .node{display:flex;flex-direction:column;align-items:center;flex:none;width:52px;}
+  .tl .dot{width:11px;height:11px;border-radius:50%;}
+  .tl .nl{font-size:9.5px;margin-top:6px;white-space:nowrap;}
+  .tl .line{flex:1;height:3px;border-radius:3px;margin-top:4px;}
+  .hint{margin-top:14px;font-size:11.5px;color:var(--sub);}
+  .hint b{color:var(--ink);}
+  .phone.dark .hint{color:#9FB0C6;}
+  .phone.dark .hint b{color:#F2F5F9;}
+
+  .why{flex:1;min-width:290px;background:#F8FAFD;border:1px dashed #CBD5E3;border-radius:18px;padding:18px 20px;font-size:12.5px;color:var(--sub);line-height:1.85;}
+  .why h3{margin:0 0 8px;font-size:14px;color:var(--ink);}
+  .why b{color:var(--ink);}
+  .why ul{margin:6px 0 0;padding-left:18px;}
+  .why li{margin:4px 0;}
+  .why .warn{background:#FFF3E0;color:#A85B00;border-radius:10px;padding:8px 11px;font-size:12px;margin-top:11px;}
+
+  .stages{display:flex;gap:10px;flex-wrap:wrap;margin-top:6px;}
+  .stg{flex:1;min-width:150px;background:#F8FAFD;border:1px solid var(--line);border-radius:14px;padding:12px 14px;}
+  .stg .sn{font-size:11px;font-weight:800;color:var(--faint);letter-spacing:.06em;}
+  .stg .sv{font-size:14px;font-weight:800;margin-top:4px;}
+
+  footer{margin-top:44px;padding-top:18px;border-top:1px solid var(--line);font-size:12px;color:var(--faint);line-height:1.9;}
+  code{font-family:var(--mono);background:#F1F3F7;border-radius:5px;padding:1px 5px;font-size:11.5px;color:#B33A00;}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <p class="eyebrow">TRAINLIVE · DELIVERY LIVE CARDS</p>
+    <h1>淘宝闪购 / 京东外卖 · 实况卡预览</h1>
+    <p class="lead">
+      两个外卖平台已写好第一版，沿用现有 Flyme 实况协议（状态栏胶囊 + 下拉展开卡），
+      视觉参考 Flyme 自带外卖实况：<b>品牌色 + 预计送达大字 + 4 节点配送进度时间轴</b>。
+      淘宝闪购走品牌蓝（<code>me.ele</code>），京东外卖走京东红（<code>com.jd.waimai</code>）。
+      开关在「状态」页，<b>默认关闭</b>，各占独立通知，与行程 / 导航 / 验证码 / 滴滴互不覆盖。
+    </p>
+  </header>
+
+  <div class="note">
+    <b>状态：</b>已开发并编译通过，<span class="tog">第一版 · 未上线</span> 未推 GitHub、未发 Release、版本号仍 2.0.3。<br>
+    <b>数据源</b>：读外卖 App 通知文案 → 正则解析配送阶段 / 预计送达 / 骑手 / 距离 / 商家，<b>无需新权限</b>（复用通知使用权）；正则需真机样本校准。
+  </div>
+
+  <!-- 淘宝闪购 -->
+  <section class="design">
+    <div class="design-head">
+      <span class="tag" style="background:var(--blue)">淘宝闪购</span>
+      <h2>蓝色 · 闪电图标 · 通知 id 3008</h2>
+    </div>
+    <p class="desc">
+      数据来源 <code>me.ele</code>（饿了么升级版）。视觉对标 Flyme 自带外卖实况：蓝色品牌方标 + 来源 + 状态 chip，
+      中间「预计送达」大字，下面一条 4 节点配送进度轴。四个阶段从左到右依次点亮，未到达的节点置灰。
+    </p>
+
+    <div class="stage">
+      <div class="phone">
+        <span class="lab">浅色 · 配送中</span>
+        <div class="statusbar"><span>08:18　<span class="cap">⚡ 闪购 · 18:20 送达</span></span><span class="right">5G ▮▮▮ 28</span></div>
+        <div class="card">
+          <div class="ctop">
+            <span class="cico" style="background:var(--blue)"><svg viewBox="0 0 24 24"><path d="M13 2L5 13h6l-1 9 8-11h-6l1-9z" fill="#fff"/></svg></span>
+            <span class="ct" style="color:var(--blue-deep)">淘宝闪购</span>
+            <span class="cst" style="color:var(--blue-deep);background:var(--blue-soft)">配送中</span>
+          </div>
+          <div class="hero">
+            <span class="big" style="color:var(--blue)">18:20</span>
+            <span class="sfx">预计送达</span>
+          </div>
+          <div class="hero-sub">张三骑手　·　距您 1.2 公里</div>
+          <div class="tl">
+            <div class="node"><div class="dot" style="background:var(--blue)"></div><div class="nl" style="color:var(--blue)">已接单</div></div>
+            <div class="line" style="background:var(--blue)"></div>
+            <div class="node"><div class="dot" style="background:var(--blue)"></div><div class="nl" style="color:var(--blue)">已取餐</div></div>
+            <div class="line" style="background:var(--blue)"></div>
+            <div class="node"><div class="dot" style="background:var(--blue)"></div><div class="nl" style="color:var(--blue)">配送中</div></div>
+            <div class="line" style="background:#D5DEEC"></div>
+            <div class="node"><div class="dot" style="background:#D5DEEC"></div><div class="nl" style="color:var(--faint)">已送达</div></div>
+          </div>
+          <div class="hint"><b>点按卡片</b> · 打开淘宝闪购查看配送详情</div>
+        </div>
+      </div>
+
+      <div class="phone dark">
+        <span class="lab">夜间 · 即将送达</span>
+        <div class="statusbar"><span>9:41</span><span class="right">📶 🔋 28</span></div>
+        <div class="card">
+          <div class="ctop">
+            <div class="cico" style="background:var(--blue)"><svg viewBox="0 0 24 24"><path d="M13,2 L5,13 h6 l-1,9 L19,11 h-6 z" fill="#fff"/></svg></div>
+            <div class="ct">淘宝闪购</div>
+            <div class="cst" style="background:rgba(105,177,255,.18);color:#69B1FF">即将送达</div>
+          </div>
+          <div class="hero">
+            <div class="big" style="color:#69B1FF">12:35</div>
+            <div class="sfx">预计送达</div>
+          </div>
+          <div class="hero-sub">李四骑手　·　距您 300 米　·　来自肯德基</div>
+          <div class="tl">
+            <div class="node"><div class="dot" style="background:#69B1FF"></div><div class="nl" style="color:#69B1FF">已接单</div></div>
+            <div class="line" style="background:#69B1FF"></div>
+            <div class="node"><div class="dot" style="background:#69B1FF"></div><div class="nl" style="color:#69B1FF">已取餐</div></div>
+            <div class="line" style="background:#69B1FF"></div>
+            <div class="node"><div class="dot" style="background:#69B1FF"></div><div class="nl" style="color:#69B1FF">配送中</div></div>
+            <div class="line" style="background:#69B1FF"></div>
+            <div class="node"><div class="dot" style="background:#69B1FF"></div><div class="nl" style="color:#69B1FF">已送达</div></div>
+          </div>
+          <div class="hint"><b>点按卡片</b> · 打开淘宝闪购查看配送详情</div>
+        </div>
+      </div>
+
+      <div class="why">
+        <h3>这版做了什么</h3>
+        <ul>
+          <li><b>专属外卖卡</b>：预计送达大字 + 4 节点配送进度时间轴，视觉对齐 Flyme 自带外卖实况，不是普通 KV 列表。</li>
+          <li><b>两平台两套品牌色</b>：淘宝闪购蓝 <code>#1677FF</code>、京东外卖红 <code>#E1251B</code>，夜间自动换亮色版本。</li>
+          <li><b>阶段识别</b>：已接单 / 已取餐 / 配送中 / 即将送达，时间轴按阶段点亮；送达自动收卡。</li>
+          <li><b>信息</b>：预计送达（时刻或「N 分钟」）、骑手、距离、商家，能从通知里抠到就显示。</li>
+          <li><b>节流</b>：阶段/时间/距离没变不刷通知；配送态 3 小时兜底收卡。</li>
+        </ul>
+        <div class="warn">数据来源是外卖 App 的<b>通知文案</b>，平台改推送格式就要调正则。真机抓几条样本发我即可校准。</div>
+        <div class="ok">只读通知、本机渲染、不上传；开关默认关，需通知使用权，无新增权限。</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 京东外卖 -->
+  <section class="design">
+    <div class="design-head">
+      <span class="tag" style="background:var(--red)">通知 3009</span>
+      <h2>京东外卖 · com.jd.waimai</h2>
+    </div>
+    <p class="desc">
+      <b>红</b>色系，布局与淘宝闪购完全一致（同一套渲染器），只是品牌色、图标、通知 id 不同。下面展示「已取餐 / 商家已接单」两个阶段的卡片。
+    </p>
+    <div class="stage">
+      <div class="phone">
+        <span class="lab">浅色 · 配送中</span>
+        <div class="statusbar"><span>18:42</span><span class="right">📶 🔋 61</span></div>
+        <div class="card">
+          <div class="ctop">
+            <div class="cico" style="background:var(--red)"><svg viewBox="0 0 24 24"><path d="M5,8 h14 l-1,12 H6 L5,8 z M9,8 V6 a3,3 0 0 1 6,0 v2" fill="none" stroke="#fff" stroke-width="2" stroke-linejoin="round"/></svg></div>
+            <div class="ct">京东外卖</div>
+            <div class="cst" style="background:var(--red-soft);color:var(--red-deep)">配送中</div>
+          </div>
+          <div class="hero">
+            <div class="big" style="color:var(--red)">28</div>
+            <div class="unit" style="color:var(--sub)">分钟</div>
+            <div class="sfx">后送达</div>
+          </div>
+          <div class="hero-sub">王五骑手　·　距您 1.2 公里</div>
+          <div class="tl">
+            <div class="node"><div class="dot" style="background:var(--red)"></div><div class="nl" style="color:var(--red)">已接单</div></div>
+            <div class="line" style="background:var(--red)"></div>
+            <div class="node"><div class="dot" style="background:var(--red)"></div><div class="nl" style="color:var(--red)">已取餐</div></div>
+            <div class="line" style="background:var(--red)"></div>
+            <div class="node"><div class="dot" style="background:var(--red)"></div><div class="nl" style="color:var(--red)">配送中</div></div>
+            <div class="line" style="background:#EAD3D1"></div>
+            <div class="node"><div class="dot" style="background:#EAD3D1"></div><div class="nl" style="color:var(--faint)">已送达</div></div>
+          </div>
+          <div class="hint"><b>点按卡片</b> · 打开京东外卖查看配送详情</div>
+        </div>
+      </div>
+
+      <div class="phone dark">
+        <span class="lab">夜间 · 商家已接单</span>
+        <div class="statusbar"><span>12:08</span><span class="right">📶 🔋 44</span></div>
+        <div class="card">
+          <div class="ctop">
+            <div class="cico" style="background:var(--red)"><svg viewBox="0 0 24 24"><path d="M5,8 h14 l-1,12 H6 L5,8 z M9,8 V6 a3,3 0 0 1 6,0 v2" fill="none" stroke="#fff" stroke-width="2" stroke-linejoin="round"/></svg></div>
+            <div class="ct">京东外卖</div>
+            <div class="cst" style="background:rgba(255,107,107,.18);color:#FF6B6B">商家已接单</div>
+          </div>
+          <div class="hero">
+            <div class="big" style="color:#FF6B6B;font-size:24px">商家已接单</div>
+          </div>
+          <div class="hero-sub">商家备餐中，请耐心等待</div>
+          <div class="tl">
+            <div class="node"><div class="dot" style="background:#FF6B6B"></div><div class="nl" style="color:#FF6B6B">已接单</div></div>
+            <div class="line" style="background:#3A4557"></div>
+            <div class="node"><div class="dot" style="background:#3A4557"></div><div class="nl" style="color:var(--faint)">已取餐</div></div>
+            <div class="line" style="background:#3A4557"></div>
+            <div class="node"><div class="dot" style="background:#3A4557"></div><div class="nl" style="color:var(--faint)">配送中</div></div>
+            <div class="line" style="background:#3A4557"></div>
+            <div class="node"><div class="dot" style="background:#3A4557"></div><div class="nl" style="color:var(--faint)">已送达</div></div>
+          </div>
+          <div class="hint"><b>点按卡片</b> · 打开京东外卖查看配送详情</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    第一版已实现并编译通过，未上线（版本 2.0.3）。通知 id：淘宝闪购 3008、京东外卖 3009。<br>
+    状态栏胶囊文案示例：<code>闪购 · 18:20 送达</code> / <code>京东 · 28 分钟</code>。真机样本校准后正则可进一步收紧。
+  </footer>
+</div>
+</body>
+</html>

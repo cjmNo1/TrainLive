@@ -12,11 +12,21 @@ object ExtraLiveRouter {
         if (sbn.packageName == context.packageName) return
         runCatching { CodeLiveManager.onNotification(context, sbn) }
             .onFailure { Log.w(TAG, "验证码实况异常: ${it.message}") }
+        runCatching { DidiManager.onNotification(context, sbn) }
+            .onFailure { Log.w(TAG, "滴滴实况异常: ${it.message}") }
+        runCatching { TaobaoFlashManager.onNotification(context, sbn) }
+            .onFailure { Log.w(TAG, "淘宝闪购实况异常: ${it.message}") }
+        runCatching { JDWaimaiManager.onNotification(context, sbn) }
+            .onFailure { Log.w(TAG, "京东外卖实况异常: ${it.message}") }
     }
 
     fun onSwitchChanged(context: Context, feature: ExtraFeature, enabled: Boolean) {
         when (feature) {
             ExtraFeature.CODE -> if (!enabled) CodeLiveManager.onSwitchOff(context)
+            ExtraFeature.DIDI -> if (!enabled) DidiManager.onSwitchOff(context)
+            ExtraFeature.FLASH -> if (!enabled) TaobaoFlashManager.onSwitchOff(context)
+            ExtraFeature.JD -> if (!enabled) JDWaimaiManager.onSwitchOff(context)
         }
     }
+
 }

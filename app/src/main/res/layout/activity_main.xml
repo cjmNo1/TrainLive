@@ -367,6 +367,75 @@
                         android:textColor="#FF10131A"
                         android:textSize="15sp" />
 
+                    <View
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp"
+                        android:background="#0D000000" />
+
+                    <Switch
+                        android:id="@+id/switch_didi"
+                        android:layout_width="match_parent"
+                        android:layout_height="54dp"
+                        android:text="🚕  滴滴打车"
+                        android:textColor="#FF10131A"
+                        android:textSize="15sp" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="-10dp"
+                        android:layout_marginBottom="10dp"
+                        android:lineSpacingExtra="3dp"
+                        android:text="读滴滴接驾通知，显示车牌 / 距离 / 到达时间；需开启通知使用权"
+                        android:textColor="#FF9AA0A8"
+                        android:textSize="11.5sp" />
+
+                    <View
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp"
+                        android:background="#0D000000" />
+
+                    <Switch
+                        android:id="@+id/switch_flash"
+                        android:layout_width="match_parent"
+                        android:layout_height="54dp"
+                        android:text="⚡  淘宝闪购"
+                        android:textColor="#FF10131A"
+                        android:textSize="15sp" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="-10dp"
+                        android:layout_marginBottom="10dp"
+                        android:lineSpacingExtra="3dp"
+                        android:text="读饿了么 / 淘宝闪购配送通知，显示预计送达与骑手距离；需开启通知使用权"
+                        android:textColor="#FF9AA0A8"
+                        android:textSize="11.5sp" />
+
+                    <View
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp"
+                        android:background="#0D000000" />
+
+                    <Switch
+                        android:id="@+id/switch_jd"
+                        android:layout_width="match_parent"
+                        android:layout_height="54dp"
+                        android:text="🛍  京东外卖"
+                        android:textColor="#FF10131A"
+                        android:textSize="15sp" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="-10dp"
+                        android:layout_marginBottom="10dp"
+                        android:lineSpacingExtra="3dp"
+                        android:text="读京东外卖配送通知，显示预计送达与骑手距离；需开启通知使用权"
+                        android:textColor="#FF9AA0A8"
+                        android:textSize="11.5sp" />
+
 
                 </LinearLayout>
 

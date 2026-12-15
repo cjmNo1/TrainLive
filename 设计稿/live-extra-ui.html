@@ -1,0 +1,438 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TrainLive · 更多实况场景设计提案（热点 / 滴滴 / NFC / 手电筒 / 电量）</title>
+<style>
+  :root{
+    --ink:#14171F; --sub:#5A6068; --faint:#9299A3; --line:#E5E8ED; --paper:#F3F5F8;
+    --blue:#1472FF; --blue-deep:#1B4C8F; --blue-soft:#E8F1FF;
+    --cyan:#0AA5B5; --cyan-soft:#E2F6F8;
+    --green:#0E9F6E; --green-soft:#E7F6EF; --green-deep:#0A7F58;
+    --orange:#EF6C00; --orange-soft:#FFF1E1; --orange-deep:#C25400; --didi:#FF7A00;
+    --red:#E5484D; --red-soft:#FDECEC;
+    --amber:#F5A300; --amber-soft:#FFF4DE;
+    --mono:"SF Mono",ui-monospace,"JetBrains Mono",Menlo,Consolas,monospace;
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;background:var(--paper);color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","HarmonyOS Sans SC","Microsoft YaHei",sans-serif;
+    -webkit-font-smoothing:antialiased;}
+  .wrap{max-width:1220px;margin:0 auto;padding:46px 28px 100px;}
+
+  header .eyebrow{margin:0 0 8px;font-size:12px;letter-spacing:.18em;color:var(--blue);font-weight:700;}
+  header h1{margin:0;font-size:33px;letter-spacing:-.01em;}
+  header .lead{margin:14px 0 0;max-width:920px;font-size:15px;line-height:1.8;color:var(--sub);}
+  header .lead b{color:var(--ink);}
+
+  .panel{margin-top:26px;background:#fff;border:1px solid var(--line);border-radius:18px;padding:22px 24px;overflow-x:auto;}
+  .panel h2{margin:0 0 14px;font-size:15px;}
+  table{border-collapse:collapse;width:100%;font-size:13px;}
+  th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top;line-height:1.6;}
+  th{font-size:12px;color:var(--sub);font-weight:700;background:#F8FAFD;white-space:nowrap;}
+  td b{color:var(--ink);}
+  .pill{font-size:11px;font-weight:800;padding:3px 9px;border-radius:999px;white-space:nowrap;display:inline-block;}
+  .p-hi{background:var(--green-soft);color:var(--green-deep);}
+  .p-mid{background:var(--orange-soft);color:var(--orange-deep);}
+  .p-low{background:var(--red-soft);color:var(--red);}
+
+  /* ---------- 设计区块 ---------- */
+  .design{margin-top:42px;background:#fff;border:1px solid var(--line);border-radius:26px;padding:28px 30px 30px;}
+  .design-head{display:flex;align-items:center;gap:12px;flex-wrap:wrap;}
+  .tag{font-size:12px;font-weight:800;letter-spacing:.06em;padding:5px 12px;border-radius:9px;color:#fff;}
+  .design-head h2{margin:0;font-size:22px;}
+  .design-head .feas{margin-left:auto;font-size:12px;font-weight:700;padding:5px 12px;border-radius:999px;}
+  .desc{margin:12px 0 20px;font-size:14px;line-height:1.85;color:var(--sub);max-width:960px;}
+  .desc b{color:var(--ink);}
+  .meta{display:flex;gap:10px;flex-wrap:wrap;margin:0 0 22px;}
+  .meta .m{background:#F8FAFD;border:1px solid var(--line);border-radius:12px;padding:10px 14px;font-size:12px;color:var(--sub);flex:1;min-width:200px;line-height:1.7;}
+  .meta .m b{display:block;color:var(--ink);font-size:12.5px;margin-bottom:2px;}
+  .chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:7px;}
+  .chip{font-size:11.5px;padding:3px 9px;border-radius:999px;font-weight:600;}
+
+  /* ---------- 手机桌面 mockup ---------- */
+  .stage{display:flex;gap:20px;flex-wrap:wrap;align-items:stretch;}
+  .phone{
+    position:relative;width:330px;border-radius:30px;padding:14px;
+    background:linear-gradient(160deg,#7FA8DC 0%,#A6C4E8 45%,#CBDDF3 100%);
+    box-shadow:inset 0 0 0 1px rgba(255,255,255,.3),0 16px 34px -20px rgba(20,40,80,.55);
+  }
+  .phone.dark{background:linear-gradient(160deg,#162031 0%,#223247 60%,#2C3D54 100%);}
+  .phone .lab{position:absolute;top:-10px;left:16px;font-size:10px;font-weight:700;color:#fff;background:rgba(20,30,50,.6);padding:2px 10px;border-radius:999px;letter-spacing:.04em;}
+
+  /* 状态栏 */
+  .statusbar{display:flex;justify-content:space-between;align-items:center;font-size:12px;font-weight:700;color:#fff;padding:2px 8px 12px;}
+  .statusbar .cap{display:inline-flex;align-items:center;gap:5px;background:rgba(20,30,50,.32);border-radius:999px;padding:3px 10px;font-size:11px;}
+  .statusbar .cap svg{width:13px;height:13px;}
+  .statusbar .right{display:flex;gap:6px;align-items:center;}
+  .statusbar .right svg{width:14px;height:14px;}
+
+  /* 展开大卡 */
+  .card{border-radius:22px;background:rgba(255,255,255,.96);color:var(--ink);padding:16px 17px 14px;
+    box-shadow:0 16px 30px -18px rgba(10,30,70,.6);}
+  .phone.dark .card{background:rgba(28,37,52,.96);color:#F2F5F9;}
+  .ctop{display:flex;align-items:center;gap:9px;}
+  .ctop .cico{width:30px;height:30px;border-radius:9px;display:grid;place-items:center;flex:none;}
+  .ctop .cico svg{width:17px;height:17px;}
+  .ctop .ct{font-size:13.5px;font-weight:800;}
+  .ctop .cst{margin-left:auto;font-size:11px;font-weight:800;padding:3px 10px;border-radius:999px;}
+  .hero{margin:13px 0 3px;display:flex;align-items:baseline;gap:9px;}
+  .hero .big{font-size:33px;font-weight:850;letter-spacing:-.03em;line-height:1;}
+  .hero .unit{font-size:14px;font-weight:700;color:var(--sub);}
+  .phone.dark .hero .unit{color:#9FB0C6;}
+  .hero-sub{font-size:12px;color:var(--sub);margin-top:4px;}
+  .phone.dark .hero-sub{color:#9FB0C6;}
+  .divider{height:1px;background:var(--line);margin:13px 0 11px;}
+  .phone.dark .divider{background:rgba(255,255,255,.12);}
+  .kv{display:flex;justify-content:space-between;align-items:center;font-size:12.5px;padding:4px 0;}
+  .kv .k{color:var(--sub);}
+  .phone.dark .kv .k{color:#9FB0C6;}
+  .kv .v{font-weight:700;}
+  .rowlist{margin-top:8px;display:flex;flex-direction:column;gap:6px;}
+  .ritem{display:flex;align-items:center;gap:9px;background:#F6F8FC;border-radius:10px;padding:8px 10px;font-size:12px;}
+  .phone.dark .ritem{background:rgba(255,255,255,.06);}
+  .ritem .dot{width:7px;height:7px;border-radius:50%;flex:none;}
+  .ritem .nm{flex:1;font-weight:600;}
+  .ritem .val{font-family:var(--mono);font-size:11px;color:var(--sub);}
+  .phone.dark .ritem .val{color:#9FB0C6;}
+  .acts{display:flex;gap:8px;margin-top:13px;}
+  .btn{flex:1;text-align:center;font-size:12px;font-weight:700;padding:9px 0;border-radius:11px;}
+  .btn.pri{color:#fff;}
+  .btn.sec{background:#F1F3F7;color:var(--ink);}
+  .phone.dark .btn.sec{background:rgba(255,255,255,.1);color:#F2F5F9;}
+  .foot{font-size:11px;color:var(--faint);text-align:center;margin-top:10px;}
+  .phone.dark .foot{color:#7F90A8;}
+
+  .why{flex:1;min-width:280px;background:#F8FAFD;border:1px dashed #CBD5E3;border-radius:18px;padding:18px 20px;font-size:12.5px;color:var(--sub);line-height:1.8;}
+  .why h3{margin:0 0 8px;font-size:14px;color:var(--ink);}
+  .why b{color:var(--ink);}
+  .why ul{margin:6px 0 0;padding-left:18px;}
+  .why li{margin:3px 0;}
+  .why .warn{background:var(--red-soft);color:#9E2A2E;border-radius:10px;padding:8px 11px;font-size:12px;margin-top:10px;}
+
+  footer{margin-top:46px;padding-top:18px;border-top:1px solid var(--line);font-size:12px;color:var(--faint);line-height:1.8;}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <p class="eyebrow">TRAINLIVE · MORE LIVE SCENES</p>
+    <h1>更多实况场景 · 可行性与美化效果图</h1>
+    <p class="lead">
+      逐个评估你提的 5 个场景：<b>能展示什么、数据从哪来、好不好看、值不值得做</b>，并各配一张展开态实况卡 + 状态栏胶囊的效果图。
+      配色与现有行程 / 导航 / 验证码实况一致；能做的先把样子画出来，<b>做不了的如实说明卡在哪</b>。
+    </p>
+  </header>
+
+  <!-- 总览 -->
+  <div class="panel">
+    <h2>总览：可行性 / 数据 / 价值</h2>
+    <table>
+      <thead><tr><th>场景</th><th>可行性</th><th>数据来源</th><th>能展示的核心信息</th><th>亮点 / 注意</th></tr></thead>
+      <tbody>
+        <tr>
+          <td><b>1 热点</b></td><td><span class="pill p-mid">中</span></td>
+          <td>Wi-Fi 热点状态（需反射）、连接设备、TrafficStats 流量</td>
+          <td>开关状态、已连设备数 / 设备名、实时上下行速率、累计流量、SSID / 密码</td>
+          <td>高版本 Android 拿设备名受限；价值在「热点忘关 + 谁在蹭网」</td>
+        </tr>
+        <tr>
+          <td><b>2 滴滴打车</b></td><td><span class="pill p-mid">中</span></td>
+          <td>通知监听解析滴滴通知（同高德 L1）</td>
+          <td>订单状态、车牌、司机 + 评分 + 车型、距离 / 预计到达、上下车点、金额</td>
+          <td>依赖滴滴通知文案，改版要跟着调；接驾 / 行程中两个态最有看头</td>
+        </tr>
+        <tr>
+          <td><b>3 NFC 刷卡</b></td><td><span class="pill p-low">低</span></td>
+          <td>系统刷卡事件不对外；Flyme Pay 不发通知</td>
+          <td>（若能拿到）卡类型、本次扣费、余额、最近交易</td>
+          <td><b>普通 App 收不到刷卡广播</b>，做不了自动实况；只能做静态卡包展示</td>
+        </tr>
+        <tr>
+          <td><b>4 手电筒</b></td><td><span class="pill p-hi">高</span></td>
+          <td>完全本地：CameraManager torch + 自计时</td>
+          <td>开关、已开时长、亮度档、定时关闭倒计时、电量影响</td>
+          <td><b>最推荐</b>：防忘关 + 定时关闭是真痛点，无权限无联网</td>
+        </tr>
+        <tr>
+          <td><b>5 电量低</b></td><td><span class="pill p-hi">高</span></td>
+          <td>系统广播 ACTION_BATTERY_CHANGED（公开 API）</td>
+          <td>百分比、充电状态、充满时间、预计可用、省电模式</td>
+          <td>数据最好拿；但系统已有低电提醒，注意别重复打扰</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <!-- ============ 1 热点 ============ -->
+  <section class="design">
+    <div class="design-head">
+      <span class="tag" style="background:var(--cyan)">1</span>
+      <h2>个人热点</h2>
+      <span class="feas p-mid">可行性：中</span>
+    </div>
+    <p class="desc">
+      热点开着时，在状态栏挂一张卡，回答两个问题：<b>现在有谁连着、跑多快</b>。
+      重点展示已连接设备与实时速率，顺手把 SSID / 密码放在底部（点一下复制），解决「朋友问密码」和「怀疑被蹭网」两个高频场景。
+    </p>
+    <div class="meta">
+      <div class="m"><b>能显示的信息</b>开关状态 · 已连设备数 · 每台设备名 + 实时速率 · 总上下行 · 累计流量 · SSID / 密码<div class="chips"><span class="chip" style="background:var(--cyan-soft);color:#076B75">已连 3 台</span><span class="chip" style="background:var(--cyan-soft);color:#076B75">↑1.2 ↓3.4 MB/s</span></div></div>
+      <div class="m"><b>数据怎么来</b>热点开关用 <code>WifiManager</code> 反射 <code>getWifiApState</code>；设备列表高版本系统收紧，可能只能拿到数量；流量用 <code>TrafficStats</code>。</div>
+    </div>
+    <div class="stage">
+      <div class="phone">
+        <span class="lab">展开态 · 浅色</span>
+        <div class="statusbar"><span>9:41</span><span class="cap"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12a10 10 0 0114 0M2 9a15 15 0 0120 0M8.5 15a5 5 0 017 0"/><circle cx="12" cy="19" r="1" fill="currentColor"/></svg>热点 · 3 台</span><span class="right">▮▮▮ 100%</span></div>
+        <div class="card">
+          <div class="ctop"><span class="cico" style="background:var(--cyan-soft);color:#076B75"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12a10 10 0 0114 0M2 9a15 15 0 0120 0M8.5 15a5 5 0 017 0"/><circle cx="12" cy="19" r="1" fill="currentColor"/></svg></span><span class="ct">个人热点</span><span class="cst" style="background:var(--cyan-soft);color:#076B75">已开启</span></div>
+          <div class="hero"><span class="big" style="color:var(--cyan)">3</span><span class="unit">台设备已连接</span></div>
+          <div class="hero-sub">实时速率　↑ 1.2 MB/s　↓ 3.4 MB/s</div>
+          <div class="divider"></div>
+          <div class="rowlist">
+            <div class="ritem"><span class="dot" style="background:var(--cyan)"></span><span class="nm">iPhone 15 Pro</span><span class="val">↓ 2.1 MB/s</span></div>
+            <div class="ritem"><span class="dot" style="background:var(--blue)"></span><span class="nm">MacBook Pro</span><span class="val">↓ 1.3 MB/s</span></div>
+            <div class="ritem"><span class="dot" style="background:var(--amber)"></span><span class="nm">未知设备</span><span class="val">↑ 1.2 MB/s</span></div>
+          </div>
+          <div class="kv" style="margin-top:10px"><span class="k">本月共享流量</span><span class="v">2.3 GB</span></div>
+          <div class="kv"><span class="k">SSID / 密码</span><span class="v" style="font-family:var(--mono);font-size:11px">Flyme_8a3f · 点按复制</span></div>
+          <div class="acts"><div class="btn pri" style="background:var(--cyan)">关闭热点</div><div class="btn sec">管理设备</div></div>
+        </div>
+      </div>
+      <div class="why">
+        <h3>好不好看 / 值不值得</h3>
+        <b>好看点</b>：设备列表配彩色圆点 + 等宽速率，像一张「网络仪表盘」，科技感强。
+        <ul>
+          <li>状态栏胶囊 <b>热点 · 3 台</b>，一眼知道热点还开着、有人连着。</li>
+          <li>「未知设备」用琥珀色标出，蹭网一眼可见——这是这类卡最有价值的信息。</li>
+          <li>SSID / 密码点按复制，朋友来了不用翻设置。</li>
+        </ul>
+        <div class="warn">限制：Android 10+ 普通 App 基本拿不到已连接设备的<b>真实名称</b>，多数机型只能显示数量 / MAC 前缀。若拿不到设备名，卡会退化成「3 台设备 + 总速率」，观感略降但仍有用。</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 2 滴滴 ============ -->
+  <section class="design">
+    <div class="design-head">
+      <span class="tag" style="background:var(--didi)">2</span>
+      <h2>滴滴打车</h2>
+      <span class="feas p-mid">可行性：中</span>
+    </div>
+    <p class="desc">
+      走和高德导航一样的通知监听路线：读滴滴的「司机已接驾 / 行程中」通知，解析出车牌、司机、距离与到达时间，做成一张<b>接驾卡</b>。
+      最大价值是<b>车还没到时不用反复切 App 看车牌</b>——锁屏和胶囊上直接能看到。
+    </p>
+    <div class="meta">
+      <div class="m"><b>能显示的信息</b>订单状态 · 车牌号 · 司机姓名 / 评分 / 车型 · 距您距离 / 预计到达 · 上下车点 · 金额<div class="chips"><span class="chip" style="background:var(--orange-soft);color:var(--orange-deep)">司机已接驾</span><span class="chip" style="background:var(--orange-soft);color:var(--orange-deep)">约 3 分钟</span></div></div>
+      <div class="m"><b>数据怎么来</b>通知使用权读滴滴通知文案（同高德 L1 兜底），正则抠车牌 / 距离 / 分钟 / 司机。滴滴改文案或通知结构时要跟着调。</div>
+    </div>
+    <div class="stage">
+      <div class="phone">
+        <span class="lab">接驾态 · 浅色</span>
+        <div class="statusbar"><span>9:41</span><span class="cap"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 16l2-6a2 2 0 012-1.4h10A2 2 0 0119 10l2 6M3 16h18M6 16v2M18 16v2"/></svg>滴滴 · 3 分钟到</span><span class="right">▮▮▮ 100%</span></div>
+        <div class="card">
+          <div class="ctop"><span class="cico" style="background:var(--orange-soft);color:var(--didi)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 16l2-6a2 2 0 012-1.4h10A2 2 0 0119 10l2 6M3 16h18M6 16v2M18 16v2"/></svg></span><span class="ct">滴滴出行</span><span class="cst" style="background:var(--orange-soft);color:var(--orange-deep)">司机已接驾</span></div>
+          <div class="hero"><span class="big" style="font-family:var(--mono);font-size:29px;color:var(--didi)">京A·D8F21</span></div>
+          <div class="hero-sub">王师傅　★ 5.0　·　白色 特斯拉 Model 3</div>
+          <div class="divider"></div>
+          <div class="kv"><span class="k">距您</span><span class="v">1.2 公里</span></div>
+          <div class="kv"><span class="k">预计到达</span><span class="v" style="color:var(--didi)">约 3 分钟</span></div>
+          <div class="kv"><span class="k">行程</span><span class="v" style="font-size:11.5px">望京 SOHO → 国贸三期</span></div>
+          <div class="acts"><div class="btn pri" style="background:var(--didi)">联系司机</div><div class="btn sec">取消订单</div></div>
+          <div class="foot">数据来自滴滴通知 · 行程结束自动收起</div>
+        </div>
+      </div>
+      <div class="phone dark">
+        <span class="lab">行程中 · 深色</span>
+        <div class="statusbar"><span>9:41</span><span class="cap"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 16l2-6a2 2 0 012-1.4h10A2 2 0 0119 10l2 6M3 16h18M6 16v2M18 16v2"/></svg>滴滴 · 行程中</span><span class="right">▮▮▮ 100%</span></div>
+        <div class="card">
+          <div class="ctop"><span class="cico" style="background:rgba(255,122,0,.2);color:#FFB066"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 16l2-6a2 2 0 012-1.4h10A2 2 0 0119 10l2 6M3 16h18M6 16v2M18 16v2"/></svg></span><span class="ct">滴滴出行</span><span class="cst" style="background:rgba(255,122,0,.2);color:#FFB066">行程中</span></div>
+          <div class="hero"><span class="big" style="font-family:var(--mono);font-size:29px;color:#FFB066">京A·D8F21</span></div>
+          <div class="hero-sub">王师傅　★ 5.0　·　白色 特斯拉 Model 3</div>
+          <div class="divider"></div>
+          <div class="kv"><span class="k">预计到达</span><span class="v" style="color:#FFB066">19:35 · 还剩 12 分钟</span></div>
+          <div class="kv"><span class="k">行程</span><span class="v" style="font-size:11.5px">望京 SOHO → 国贸三期</span></div>
+          <div class="kv"><span class="k">预估车费</span><span class="v">¥ 48.00</span></div>
+          <div class="acts"><div class="btn pri" style="background:var(--didi)">联系司机</div><div class="btn sec">行程详情</div></div>
+          <div class="foot">数据来自滴滴通知 · 仅供行程参考</div>
+        </div>
+      </div>
+    </div>
+    <div class="why" style="margin-top:16px">
+      <h3>好不好看 / 值不值得</h3>
+      <b>好看点</b>：橙色车牌用等宽大字放在 C 位，一眼能抄；深橙状态 chip 区分接驾 / 行程中。
+      <ul>
+        <li>接驾态最有用：<b>车牌 + 距离 + 到达分钟</b>，站在路边不用一直亮屏看 App。</li>
+        <li>行程态显示预计到达与车费，和行程实况、导航实况能并存不打架。</li>
+      </ul>
+      <div class="warn">风险：完全依赖滴滴通知文案。若滴滴改为推送隐私文案（隐藏车牌）或不再推送，会退化甚至收不到；需要真机抓几条通知样本来定正则。</div>
+    </div>
+  </section>
+
+  <!-- ============ 3 NFC ============ -->
+  <section class="design">
+    <div class="design-head">
+      <span class="tag" style="background:var(--green)">3</span>
+      <h2>NFC 刷卡</h2>
+      <span class="feas p-low">可行性：低</span>
+    </div>
+    <p class="desc">
+      这一个要先泼冷水：<b>普通 App 收不到系统的刷卡事件</b>。公交 / 地铁刷卡走的是 Flyme Pay 与系统 NFC 服务，既不广播也不发通知给第三方；
+      住户门禁、银行卡同理。所以「刷一下卡 → 自动弹实况」<b>做不到</b>。
+      下图是假设能拿到数据时的样子，仅供想象；真正能落地的只有「静态卡包」——手动维护余额 / 卡片，点开看，不是刷卡时自动弹。
+    </p>
+    <div class="meta">
+      <div class="m"><b>理想能显示（但拿不到）</b>卡类型、本次扣费、卡余额、最近交易、刷卡地点<div class="chips"><span class="chip" style="background:var(--green-soft);color:var(--green-deep)">本次 ¥3.00</span><span class="chip" style="background:var(--green-soft);color:var(--green-deep)">余额 ¥46.50</span></div></div>
+      <div class="m"><b>为什么做不了自动实况</b>无刷卡广播、无通知、无公开 API；<code>NfcAdapter</code> 只管读写卡 / HCE 模拟，监听不到别人刷交通卡的动作。</div>
+    </div>
+    <div class="stage">
+      <div class="phone" style="opacity:.92">
+        <span class="lab">概念图 · 非可实现</span>
+        <div class="statusbar"><span>9:41</span><span class="cap"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12a10 10 0 0114 0M2 9a15 15 0 0120 0M8.5 15a5 5 0 017 0"/></svg>刷卡 ¥3.00</span><span class="right">▮▮▮ 100%</span></div>
+        <div class="card">
+          <div class="ctop"><span class="cico" style="background:var(--green-soft);color:var(--green-deep)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M2 10h20M6 15h4"/></svg></span><span class="ct">交通卡</span><span class="cst" style="background:var(--green-soft);color:var(--green-deep)">刷卡成功</span></div>
+          <div class="hero"><span class="big" style="color:var(--green)">¥3.00</span><span class="unit">本次扣费</span></div>
+          <div class="hero-sub">北京公交一卡通 · 地铁 10 号线 三元桥站</div>
+          <div class="divider"></div>
+          <div class="kv"><span class="k">卡内余额</span><span class="v">¥ 46.50</span></div>
+          <div class="kv"><span class="k">今日累计</span><span class="v">¥ 9.00 · 3 笔</span></div>
+          <div class="acts"><div class="btn pri" style="background:var(--green)">查看明细</div><div class="btn sec">卡片管理</div></div>
+          <div class="foot">概念展示 · 系统未开放刷卡事件，实际做不到自动弹出</div>
+        </div>
+      </div>
+      <div class="why">
+        <h3>结论</h3>
+        <b>不建议做</b>。这是 5 个里唯一基本不可行的。
+        <ul>
+          <li>刷卡是系统钱包行为，第三方拿不到事件，<b>没有数据就没有实况</b>。</li>
+          <li>唯一能做的「静态卡包」意义不大——Flyme Pay 自己就有，且余额也要手动填。</li>
+          <li>除非以后走无障碍读屏幕 / LSPosed 注入，但那违背本项目「不 root、不注入」的定位。</li>
+        </ul>
+        <div class="warn">若你其实想要的是「低电量 / 交通卡余额不足」这类<b>提醒</b>，那可以并入电量场景做，不必单独做 NFC。</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 4 手电筒 ============ -->
+  <section class="design">
+    <div class="design-head">
+      <span class="tag" style="background:var(--amber)">4</span>
+      <h2>手电筒</h2>
+      <span class="feas p-hi">可行性：高 · 最推荐</span>
+    </div>
+    <p class="desc">
+      完全本地、零权限、零联网，是最干净的一个。它解决一个真实痛点：<b>手电筒开着塞进口袋 / 忘记关，回来电量没了</b>。
+      挂一张卡显示<b>已开多久 + 定时关闭倒计时</b>，并给一键关闭，比系统那个小图标有用得多。还能顺手做亮度档位切换。
+    </p>
+    <div class="meta">
+      <div class="m"><b>能显示的信息</b>开关状态 · 已开时长 · 亮度档位 · 定时关闭倒计时 · 电量影响提示<div class="chips"><span class="chip" style="background:var(--amber-soft);color:#9A6400">已开 12 分钟</span><span class="chip" style="background:var(--amber-soft);color:#9A6400">定时 08:00</span></div></div>
+      <div class="m"><b>数据怎么来</b><code>CameraManager.setTorchMode / isTorchAvailable</code> + 本地计时，全部公开 API。系统原有开关状态同步靠自己维护。</div>
+    </div>
+    <div class="stage">
+      <div class="phone">
+        <span class="lab">开启态 · 浅色</span>
+        <div class="statusbar"><span>9:41</span><span class="cap"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21h6M12 3v6M5.6 5.6l2.8 2.8M18.4 5.6l-2.8 2.8M12 11a5 5 0 100 10"/></svg>手电筒 · 开</span><span class="right">▮▮▮ 100%</span></div>
+        <div class="card">
+          <div class="ctop"><span class="cico" style="background:var(--amber-soft);color:#9A6400"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21h6M12 3v6M5.6 5.6l2.8 2.8M18.4 5.6l-2.8 2.8M12 11a5 5 0 100 10"/></svg></span><span class="ct">手电筒</span><span class="cst" style="background:var(--amber-soft);color:#9A6400">已开启</span></div>
+          <div class="hero"><span class="big" style="color:var(--amber)">12</span><span class="unit">分钟</span><span style="font-size:12px;color:var(--sub)">已连续开启</span></div>
+          <div class="hero-sub">亮度：标准　·　约消耗 2% 电量</div>
+          <div class="divider"></div>
+          <div class="kv"><span class="k">亮度档位</span><span class="v" style="font-size:11.5px">柔和　<b style="color:var(--amber)">标准</b>　强光</span></div>
+          <div class="kv"><span class="k">定时关闭</span><span class="v" style="color:var(--amber);font-family:var(--mono)">还剩 08:00</span></div>
+          <div class="acts"><div class="btn pri" style="background:var(--amber)">关闭手电筒</div><div class="btn sec">延长定时</div></div>
+          <div class="foot">防止忘关 · 到点自动熄灭</div>
+        </div>
+      </div>
+      <div class="phone dark">
+        <span class="lab">关闭态 / 深色</span>
+        <div class="statusbar"><span>9:41</span><span class="cap" style="opacity:.7"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21h6M12 3v6M5.6 5.6l2.8 2.8M18.4 5.6l-2.8 2.8M12 11a5 5 0 100 10"/></svg>手电筒</span><span class="right">▮▮▮ 100%</span></div>
+        <div class="card">
+          <div class="ctop"><span class="cico" style="background:rgba(245,163,0,.2);color:#FFC75A"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21h6M12 3v6M5.6 5.6l2.8 2.8M18.4 5.6l-2.8 2.8M12 11a5 5 0 100 10"/></svg></span><span class="ct">手电筒</span><span class="cst" style="background:rgba(255,255,255,.1);color:#9FB0C6">已关闭</span></div>
+          <div class="hero"><span class="big" style="color:#8A97A8;font-size:26px">准备就绪</span></div>
+          <div class="hero-sub">上次开启 12 分钟 · 消耗约 2% 电量</div>
+          <div class="divider"></div>
+          <div class="kv"><span class="k">亮度档位</span><span class="v">标准</span></div>
+          <div class="kv"><span class="k">定时关闭</span><span class="v">默认 15 分钟</span></div>
+          <div class="acts"><div class="btn pri" style="background:var(--amber)">打开手电筒</div><div class="btn sec">设置</div></div>
+          <div class="foot">开启后此卡常驻，直到手动关闭或定时到</div>
+        </div>
+      </div>
+    </div>
+    <div class="why" style="margin-top:16px">
+      <h3>好不好看 / 值不值得</h3>
+      <b>好看点</b>：琥珀色大计时数字 + 亮度档位胶囊 + 定时倒计时，像一个小巧的「灯光控制台」。
+      <ul>
+        <li><b>防忘关</b>是刚需：塞口袋里忘了关，回来发现电量掉一半——这张卡直接治这个。</li>
+        <li>定时关闭 + 延长定时，比系统开关多一个「自动熄火」的保险。</li>
+        <li>关闭态不必常驻，只在「开着时」挂卡，避免长期占一个实况槽位。</li>
+      </ul>
+      <div class="warn">唯一要注意：Flyme 系统本身可能有手电筒的胶囊 / 通知，会和我们这张卡重复。真机要先看系统有没有，有就做成互斥或不做。</div>
+    </div>
+  </section>
+
+  <!-- ============ 5 电量低 ============ -->
+  <section class="design">
+    <div class="design-head">
+      <span class="tag" style="background:var(--red)">5</span>
+      <h2>电量低 / 充电提醒</h2>
+      <span class="feas p-hi">可行性：高</span>
+    </div>
+    <p class="desc">
+      数据最好拿（系统广播，公开 API），能从「低电量」扩成一张<b>电量实况卡</b>：平时显示电量与预计可用，插上充电器切到<b>充电态</b>显示充满时间。
+      价值在于和出行实况统一风格、给出「还能撑多久」的估计。注意系统已有低电提醒，<b>只在关键阈值弹</b>（20% / 10% / 充满），别一直挂着吵人。
+    </p>
+    <div class="meta">
+      <div class="m"><b>能显示的信息</b>电量百分比 · 充电状态 · 预计充满时间 · 预计可用时长 · 省电模式开关<div class="chips"><span class="chip" style="background:var(--red-soft);color:var(--red)">低电量 15%</span><span class="chip" style="background:var(--green-soft);color:var(--green-deep)">充电中 · 充满 21:40</span></div></div>
+      <div class="m"><b>数据怎么来</b><code>ACTION_BATTERY_CHANGED</code> + <code>BatteryManager</code>，拿电量 / 充电状态 / 电压；预计时长按近期耗电速率估算。</div>
+    </div>
+    <div class="stage">
+      <div class="phone">
+        <span class="lab">低电量 · 浅色</span>
+        <div class="statusbar"><span>9:41</span><span class="cap" style="background:rgba(229,72,77,.85)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="7" width="18" height="10" rx="2"/><path d="M22 10v4M5 10h8"/></svg>电量 15%</span><span class="right">▮▯▯▯ 15%</span></div>
+        <div class="card">
+          <div class="ctop"><span class="cico" style="background:var(--red-soft);color:var(--red)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="7" width="18" height="10" rx="2"/><path d="M22 10v4M5 10h8"/></svg></span><span class="ct">电量提醒</span><span class="cst" style="background:var(--red-soft);color:var(--red)">低电量</span></div>
+          <div class="hero"><span class="big" style="color:var(--red)">15</span><span class="unit">%</span><span style="font-size:12px;color:var(--sub)">预计还能用约 2 小时</span></div>
+          <div class="hero-sub">按当前耗电速度估算 · 建议开启省电模式</div>
+          <div class="divider"></div>
+          <div class="kv"><span class="k">充电状态</span><span class="v">未充电</span></div>
+          <div class="kv"><span class="k">电池健康</span><span class="v">正常</span></div>
+          <div class="acts"><div class="btn pri" style="background:var(--red)">开启省电模式</div><div class="btn sec">稍后提醒</div></div>
+          <div class="foot">20% / 10% 各提醒一次，不重复打扰</div>
+        </div>
+      </div>
+      <div class="phone dark">
+        <span class="lab">充电态 · 深色</span>
+        <div class="statusbar"><span>9:41</span><span class="cap" style="background:rgba(14,159,110,.85)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></svg>充电中 62%</span><span class="right">▮▮▮▯▯ 62%</span></div>
+        <div class="card">
+          <div class="ctop"><span class="cico" style="background:rgba(14,159,110,.2);color:#6FE0AE"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></svg></span><span class="ct">电池</span><span class="cst" style="background:rgba(14,159,110,.2);color:#6FE0AE">充电中</span></div>
+          <div class="hero"><span class="big" style="color:#6FE0AE">62</span><span class="unit">%</span><span style="font-size:12px;color:#9FB0C6">预计 21:40 充满</span></div>
+          <div class="hero-sub">快充 · 剩余约 45 分钟</div>
+          <div class="divider"></div>
+          <div class="kv"><span class="k">充电方式</span><span class="v">USB 快充</span></div>
+          <div class="kv"><span class="k">当前功率</span><span class="v" style="font-family:var(--mono)">≈ 27 W</span></div>
+          <div class="acts"><div class="btn pri" style="background:var(--green)">充满提醒我</div><div class="btn sec">省电模式</div></div>
+          <div class="foot">插上充电器自动切换，拔掉后收起</div>
+        </div>
+      </div>
+    </div>
+    <div class="why" style="margin-top:16px">
+      <h3>好不好看 / 值不值得</h3>
+      <b>好看点</b>：低电量红、充电绿，大号百分比 + 充满时间，和手机电量数字形成呼应。
+      <ul>
+        <li>「还能用约 2 小时」比干巴巴的 15% 更有用，尤其出门在外。</li>
+        <li>充电态自动切换、充满提醒，是个完整的小闭环。</li>
+      </ul>
+      <div class="warn">注意：系统已有低电量提醒，Flyme 也可能有充电胶囊。建议<b>只在 20% / 10% / 充满这几个阈值短暂弹出</b>，其余时间不占实况槽位，避免和系统重复、吵人。</div>
+    </div>
+  </section>
+
+  <footer>
+    设计提案 v1 · 生成于 2026-12-15 · 与现有行程 / 导航 / 验证码实况配色一致。<br>
+    可行性结论：<b>手电筒、电量低</b>最好做（纯本地 / 公开 API）；<b>热点、滴滴</b>可做但有数据获取限制；<b>NFC 刷卡</b>基本不可行。本稿只做视觉与交互定义。
+  </footer>
+
+</div>
+</body>
+</html>

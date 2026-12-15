@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TrainLive · 手电筒 / 热点 / 滴滴 实况（已实现）</title>
+<style>
+  :root{
+    --ink:#14171F; --sub:#5A6068; --faint:#9299A3; --line:#E5E8ED; --paper:#F3F5F8;
+    --amber:#F5A300; --amber-soft:#FFF4DE; --amber-deep:#9A6400;
+    --cyan:#0AA5B5; --cyan-soft:#E2F6F8; --cyan-deep:#076B75;
+    --didi:#FF7A00; --orange-soft:#FFF1E1; --orange-deep:#C25400;
+    --green:#0E9F6E; --green-soft:#E7F6EF;
+    --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;background:var(--paper);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;}
+  .wrap{max-width:1180px;margin:0 auto;padding:30px 22px 60px;}
+  header p.eyebrow{font-size:12px;font-weight:800;letter-spacing:.14em;color:var(--green);margin:0 0 8px;}
+  header h1{font-size:26px;margin:0 0 10px;}
+  header .lead{font-size:14px;line-height:1.85;color:var(--sub);max-width:860px;margin:0;}
+  header .lead b{color:var(--ink);}
+  .note{margin-top:18px;background:#fff;border:1px solid var(--line);border-radius:16px;padding:14px 18px;font-size:13px;line-height:1.8;color:var(--sub);}
+  .note b{color:var(--ink);}
+  .note .tog{display:inline-block;background:var(--green-soft);color:#0A7F58;font-weight:800;padding:2px 9px;border-radius:999px;font-size:11.5px;}
+
+  .design{margin-top:34px;background:#fff;border:1px solid var(--line);border-radius:26px;padding:26px 28px 30px;}
+  .design-head{display:flex;align-items:center;gap:12px;flex-wrap:wrap;}
+  .tag{font-size:12px;font-weight:800;letter-spacing:.06em;padding:5px 12px;border-radius:9px;color:#fff;}
+  .design-head h2{margin:0;font-size:21px;}
+  .design-head .id{margin-left:auto;font-family:var(--mono);font-size:12px;color:var(--faint);}
+  .desc{margin:12px 0 20px;font-size:13.5px;line-height:1.8;color:var(--sub);max-width:940px;}
+  .desc b{color:var(--ink);}
+
+  .stage{display:flex;gap:22px;flex-wrap:wrap;align-items:stretch;}
+  .phone{position:relative;width:320px;border-radius:30px;padding:14px;
+    background:linear-gradient(160deg,#7FA8DC 0%,#A6C4E8 45%,#CBDDF3 100%);
+    box-shadow:inset 0 0 0 1px rgba(255,255,255,.3),0 16px 34px -20px rgba(20,40,80,.55);}
+  .phone.dark{background:linear-gradient(160deg,#162031 0%,#223247 60%,#2C3D54 100%);}
+  .phone .lab{position:absolute;top:-10px;left:16px;font-size:10px;font-weight:700;color:#fff;background:rgba(20,30,50,.6);padding:2px 10px;border-radius:999px;letter-spacing:.04em;}
+  .statusbar{display:flex;justify-content:space-between;align-items:center;font-size:12px;font-weight:700;color:#fff;padding:2px 8px 12px;}
+  .statusbar .cap{display:inline-flex;align-items:center;gap:5px;background:rgba(20,30,50,.32);border-radius:999px;padding:3px 10px;font-size:11px;}
+  .statusbar .right{display:flex;gap:6px;align-items:center;}
+
+  .card{border-radius:22px;background:rgba(255,255,255,.96);color:var(--ink);padding:15px 16px 13px;box-shadow:0 16px 30px -18px rgba(10,30,70,.6);}
+  .phone.dark .card{background:rgba(28,37,52,.96);color:#F2F5F9;}
+  .ctop{display:flex;align-items:center;gap:9px;}
+  .ctop .cico{width:28px;height:28px;border-radius:8px;display:grid;place-items:center;flex:none;}
+  .ctop .cico svg{width:16px;height:16px;}
+  .ctop .ct{font-size:13px;font-weight:800;}
+  .ctop .cst{margin-left:auto;font-size:11px;font-weight:800;padding:3px 10px;border-radius:999px;}
+  .hero{margin:12px 0 3px;display:flex;align-items:baseline;gap:8px;}
+  .hero .big{font-size:31px;font-weight:850;letter-spacing:-.03em;line-height:1;}
+  .hero .unit{font-size:13.5px;font-weight:700;color:var(--sub);}
+  .hero .sfx{font-size:11.5px;color:var(--faint);margin-left:2px;}
+  .phone.dark .hero .unit,.phone.dark .hero .sfx{color:#9FB0C6;}
+  .hero-sub{font-size:11.5px;color:var(--sub);margin-top:5px;}
+  .phone.dark .hero-sub{color:#9FB0C6;}
+  .divider{height:1px;background:var(--line);margin:12px 0 9px;}
+  .phone.dark .divider{background:rgba(255,255,255,.12);}
+  .kv{display:flex;justify-content:space-between;align-items:center;font-size:12px;padding:4px 0;}
+  .kv .k{color:var(--sub);}
+  .phone.dark .kv .k{color:#9FB0C6;}
+  .kv .v{font-weight:700;}
+  .hint{margin-top:9px;font-size:11.5px;color:var(--sub);}
+  .hint b{color:var(--ink);}
+  .phone.dark .hint{color:#9FB0C6;}
+  .phone.dark .hint b{color:#F2F5F9;}
+
+  .why{flex:1;min-width:270px;background:#F8FAFD;border:1px dashed #CBD5E3;border-radius:18px;padding:18px 20px;font-size:12.5px;color:var(--sub);line-height:1.8;}
+  .why h3{margin:0 0 8px;font-size:14px;color:var(--ink);}
+  .why b{color:var(--ink);}
+  .why ul{margin:6px 0 0;padding-left:18px;}
+  .why li{margin:3px 0;}
+  .why .warn{background:var(--red-soft,#FDECEC);color:#9E2A2E;border-radius:10px;padding:8px 11px;font-size:12px;margin-top:10px;}
+  .why .ok{background:var(--green-soft);color:#0A7F58;border-radius:10px;padding:8px 11px;font-size:12px;margin-top:10px;}
+
+  footer{margin-top:44px;padding-top:18px;border-top:1px solid var(--line);font-size:12px;color:var(--faint);line-height:1.9;}
+  code{font-family:var(--mono);background:#F1F3F7;border-radius:5px;padding:1px 5px;font-size:11.5px;color:#B33A00;}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <p class="eyebrow">TRAINLIVE · 3 LIVE SCENES IMPLEMENTED</p>
+    <h1>手电筒 / 热点 / 滴滴 · 实况卡实现预览</h1>
+    <p class="lead">
+      这三个功能已写进 App：<b>手电筒、热点、滴滴</b>。全部沿用现有 Flyme 实况协议（状态栏胶囊 + 下拉展开卡），
+      各自的展开卡用同一套「iOS 分栏」布局，配色与行程 / 导航 / 验证码实况一致。
+      三个开关都在「状态」页，<b>默认关闭</b>，各占一条独立通知（互不覆盖）。下面每张卡对应真机上的实际字段。
+    </p>
+    <div class="note">
+      <b>关于你问的另外两个</b>：刷卡提示和电量低提示这次<b>没有做</b>（只是评估）。它们那种「屏幕中间偏下弹出的小卡片」属于系统级浮层，
+      普通 App 借无障碍服务理论上能弹，但会常驻、耗电、和系统提示重复，性价比低，先搁置。
+      <span class="tog">本次只做 3 个</span>
+    </div>
+  </header>
+
+  <!-- ============ 手电筒 ============ -->
+  <section class="design">
+    <div class="design-head">
+      <span class="tag" style="background:var(--amber)">手电筒</span>
+      <h2>防忘关 · 已开时长 + 定时熄灭</h2>
+      <span class="id">通知 id 3005 · 开关默认关</span>
+    </div>
+    <p class="desc">
+      打开开关即开灯并挂卡，显示<b>已连续开启分钟数</b>和<b>定时关闭倒计时</b>（默认 15 分钟，到点自动熄灭收卡）。
+      点按卡片可关灯 / 再点重开。全程本地、无网络，数据来自 <code>CameraManager.setTorchMode</code> + 本地计时。
+    </p>
+    <div class="stage">
+      <div class="phone">
+        <span class="lab">开启态 · 浅色</span>
+        <div class="statusbar"><span>9:41</span><span class="cap">手电筒 · 12分</span><span class="right">▮▮▮ 100%</span></div>
+        <div class="card">
+          <div class="ctop">
+            <span class="cico" style="background:var(--amber-soft);color:var(--amber-deep)">☀</span>
+            <span class="ct">手电筒</span>
+            <span class="cst" style="background:var(--amber-soft);color:var(--amber-deep)">已开启</span>
+          </div>
+          <div class="hero"><span class="big" style="color:var(--amber)">12</span><span class="unit">分钟</span><span class="sfx">已连续开启</span></div>
+          <div class="hero-sub">亮度：标准　·　约消耗 2% 电量</div>
+          <div class="divider"></div>
+          <div class="kv"><span class="k">亮度档位</span><span class="v">柔和　<b style="color:var(--amber)">标准</b>　强光</span></div>
+          <div class="kv"><span class="k">定时关闭</span><span class="v" style="color:var(--amber)">约 3 分钟后熄灭</span></div>
+          <div class="hint"><b>点按卡片</b> · 关闭手电筒（再点可重开）</div>
+        </div>
+      </div>
+      <div class="phone dark">
+        <span class="lab">夜间配色</span>
+        <div class="statusbar"><span>9:41</span><span class="cap">手电筒 · 12分</span><span class="right">▮▮▮ 100%</span></div>
+        <div class="card">
+          <div class="ctop">
+            <span class="cico" style="background:rgba(245,163,0,.2);color:#FFC75A">☀</span>
+            <span class="ct">手电筒</span>
+            <span class="cst" style="background:rgba(255,255,255,.1);color:#FFC75A">已开启</span>
+          </div>
+          <div class="hero"><span class="big" style="color:#FFC75A">12</span><span class="unit">分钟</span><span class="sfx">已连续开启</span></div>
+          <div class="hero-sub">亮度：标准　·　约消耗 2% 电量</div>
+          <div class="divider"></div>
+          <div class="kv"><span class="k">亮度档位</span><span class="v">柔和　<b style="color:#FFC75A">标准</b>　强光</span></div>
+          <div class="kv"><span class="k">定时关闭</span><span class="v" style="color:#FFC75A">约 3 分钟后熄灭</span></div>
+          <div class="hint"><b>点按卡片</b> · 关闭手电筒（再点可重开）</div>
+        </div>
+      </div>
+      <aside class="why">
+        <h3>实现要点</h3>
+        <ul>
+          <li>签名按<b>分钟粒度</b>节流，15 秒检查一次、实际每分钟刷一次，不吵人。</li>
+          <li>定时默认 15 分钟，到点 <code>setTorchMode(false)</code> 并收卡。</li>
+          <li>打开需 CAMERA 运行时权限，未在设置里授权会先弹权限申请。</li>
+        </ul>
+        <div class="warn">系统手电筒没有公开的「读当前状态」接口，本卡只管理由本 App 打开的灯；用系统下拉开关开的不纳入计时。</div>
+      </aside>
+    </div>
+  </section>
+
+  <!-- ============ 热点 ============ -->
+  <section class="design">
+    <div class="design-head">
+      <span class="tag" style="background:var(--cyan)">热点</span>
+      <h2>谁在蹭网 · 已连设备 + SSID / 密码</h2>
+      <span class="id">通知 id 3006 · 30s 轮询</span>
+    </div>
+    <p class="desc">
+      热点开着时挂卡，显示<b>已连设备数</b>和 <b>SSID / 密码（点按复制）</b>，解决「朋友问密码」和「怀疑被蹭网」。
+      状态、SSID 通过反射 <code>WifiManager</code> 隐藏方法读取，连接数能读到就显示、读不到就降级为开关状态，<b>不虚构设备名和速率</b>。
+    </p>
+    <div class="stage">
+      <div class="phone">
+        <span class="lab">能读到设备数 · 浅色</span>
+        <div class="statusbar"><span>9:41</span><span class="cap">热点 · 3 台</span><span class="right">▮▮▮ 100%</span></div>
+        <div class="card">
+          <div class="ctop">
+            <span class="cico" style="background:var(--cyan-soft);color:var(--cyan-deep)">⌁</span>
+            <span class="ct">个人热点</span>
+            <span class="cst" style="background:var(--cyan-soft);color:var(--cyan-deep)">已开启</span>
+          </div>
+          <div class="hero"><span class="big" style="color:var(--cyan)">3</span><span class="unit">台设备已连接</span></div>
+          <div class="hero-sub">实时速率　系统限制不可读</div>
+          <div class="divider"></div>
+          <div class="kv"><span class="k">SSID</span><span class="v" style="font-family:var(--mono);font-size:11.5px">Flyme_8a3f</span></div>
+          <div class="kv"><span class="k">密码</span><span class="v">点按卡片复制</span></div>
+          <div class="hint"><b>点按卡片</b> · 复制 SSID 与密码</div>
+        </div>
+      </div>
+      <div class="phone dark">
+        <span class="lab">读不到设备数 · 夜间</span>
+        <div class="statusbar"><span>9:41</span><span class="cap">热点 · 开</span><span class="right">▮▮▮ 100%</span></div>
+        <div class="card">
+          <div class="ctop">
+            <span class="cico" style="background:rgba(10,165,181,.2);color:#5FD8E5">⌁</span>
+            <span class="ct">个人热点</span>
+            <span class="cst" style="background:rgba(10,165,181,.2);color:#5FD8E5">已开启</span>
+          </div>
+          <div class="hero"><span class="big" style="color:#5FD8E5">开</span></div>
+          <div class="hero-sub">系统限制，仅显示开关状态</div>
+          <div class="divider"></div>
+          <div class="kv"><span class="k">SSID</span><span class="v">系统未开放读取</span></div>
+          <div class="kv"><span class="k">密码</span><span class="v">系统未开放读取</span></div>
+          <div class="hint"><b>点按卡片</b> · 复制 SSID 与密码</div>
+        </div>
+      </div>
+      <aside class="why">
+        <h3>实现要点</h3>
+        <ul>
+          <li>30 秒低频轮询 + 签名节流，热点没变化就不刷新。</li>
+          <li>热点关闭自动收卡；App 重启后若开关仍开会自动恢复监测。</li>
+          <li>SSID / 密码来自 <code>getWifiApConfiguration()</code>，读不到如实显示「未开放」。</li>
+        </ul>
+        <div class="warn">Android 10+ 普通 App 基本拿不到已连设备的<b>真实名称与实时速率</b>，能读到的机型才显示设备数，故效果图给出「能读到 / 读不到」两态。</div>
+      </aside>
+    </div>
+  </section>
+
+  <!-- ============ 滴滴 ============ -->
+  <section class="design">
+    <div class="design-head">
+      <span class="tag" style="background:var(--didi)">滴滴</span>
+      <h2>接驾卡 · 车牌 + 距离 + 到达时间</h2>
+      <span class="id">通知 id 3007 · 读 com.sdu.didi.psnger</span>
+    </div>
+    <p class="desc">
+      走和高德一样的通知监听路线：读滴滴「司机已接驾 / 行程中」通知，正则抠出<b>车牌、司机、距离、到达分钟、行程</b>，
+      做成一张接驾卡——车没到时不用反复切 App 看车牌。行程结束通知一到就收卡。
+    </p>
+    <div class="stage">
+      <div class="phone">
+        <span class="lab">接驾态 · 浅色</span>
+        <div class="statusbar"><span>9:41</span><span class="cap">滴滴 · 3 分钟到</span><span class="right">▮▮▮ 100%</span></div>
+        <div class="card">
+          <div class="ctop">
+            <span class="cico" style="background:var(--orange-soft);color:var(--didi)">▰</span>
+            <span class="ct">滴滴出行</span>
+            <span class="cst" style="background:var(--orange-soft);color:var(--orange-deep)">司机已接驾</span>
+          </div>
+          <div class="hero"><span class="big" style="font-family:var(--mono);font-size:23px;color:var(--didi)">京A·D8F21</span></div>
+          <div class="hero-sub">王师傅　★ 5.0　·　距您 1.2 公里 约 3 分钟</div>
+          <div class="divider"></div>
+          <div class="kv"><span class="k">行程</span><span class="v" style="font-size:11.5px">望京SOHO → 国贸三期</span></div>
+          <div class="kv"><span class="k">预计到达</span><span class="v" style="color:var(--didi)">约 3 分钟</span></div>
+          <div class="hint"><b>点按卡片</b> · 打开滴滴查看行程详情</div>
+        </div>
+      </div>
+      <div class="phone dark">
+        <span class="lab">行程中 · 夜间</span>
+        <div class="statusbar"><span>9:41</span><span class="cap">滴滴 · 行程中</span><span class="right">▮▮▮ 100%</span></div>
+        <div class="card">
+          <div class="ctop">
+            <span class="cico" style="background:rgba(255,122,0,.2);color:#FFB066">▰</span>
+            <span class="ct">滴滴出行</span>
+            <span class="cst" style="background:rgba(255,122,0,.2);color:#FFB066">行程中</span>
+          </div>
+          <div class="hero"><span class="big" style="font-family:var(--mono);font-size:23px;color:#FFB066">京A·D8F21</span></div>
+          <div class="hero-sub">王师傅　★ 5.0</div>
+          <div class="divider"></div>
+          <div class="kv"><span class="k">预计到达</span><span class="v" style="color:#FFB066">约 12 分钟</span></div>
+          <div class="kv"><span class="k">预估车费</span><span class="v">¥ 48.00</span></div>
+          <div class="hint"><b>点按卡片</b> · 打开滴滴查看行程详情</div>
+        </div>
+      </div>
+      <aside class="why">
+        <h3>实现要点</h3>
+        <ul>
+          <li>接驾 / 行程中两态各自识别，字段按实际抓到的填，缺的自动隐藏。</li>
+          <li>签名 = 状态 + 车牌 + 分钟 + 距离 + 金额，文案不变就不刷。</li>
+          <li>行程结束通知一到立即收卡；另有 4 小时兜底收卡防漏。</li>
+        </ul>
+        <div class="ok">只需通知使用权（App 已有），无需 root、无需悬浮窗，不上传任何数据。</div>
+        <div class="warn">完全依赖滴滴通知文案，且需真机抓几条样本校准正则；若滴滴推送隐藏车牌或改文案，会退化，到时按诊断日志调整。</div>
+      </aside>
+    </div>
+  </section>
+
+  <footer>
+    注：本页是<b>实现预览</b>，卡片字段与 App 内 <code>GenericCard</code> 渲染一致，配色跟随 Flyme 明暗模式。
+    真机上由 Flyme 把展开卡包进系统圆角容器，效果以实机为准。三张卡各自独立通知 id，可与行程 / 导航 / 验证码实况并存。
+    代码已编译通过，本次<b>不推送 GitHub、不发 Release</b>。
+  </footer>
+</div>
+</body>
+</html>

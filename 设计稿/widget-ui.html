@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TrainLive · 桌面小组件设计提案（2×2 / 4×2）</title>
+<style>
+  :root{
+    --ink:#14171F; --sub:#5A6068; --faint:#9299A3; --line:#E5E8ED; --paper:#F3F5F8;
+    --blue:#1472FF; --blue-deep:#1B4C8F; --blue-lite:#3E8AF8; --blue-soft:#E8F1FF;
+    --green:#0E9F6E; --green-soft:#E7F6EF; --green-deep:#0A7F58;
+    --orange:#EF6C00; --orange-soft:#FFF1E1; --orange-deep:#C25400;
+    --mono:"SF Mono",ui-monospace,"JetBrains Mono",Menlo,Consolas,monospace;
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0;background:var(--paper);color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","HarmonyOS Sans SC","Microsoft YaHei",sans-serif;
+    -webkit-font-smoothing:antialiased;
+  }
+  .wrap{max-width:1200px;margin:0 auto;padding:46px 28px 96px;}
+
+  /* ---------- 页头 ---------- */
+  header .eyebrow{margin:0 0 8px;font-size:12px;letter-spacing:.18em;color:var(--blue);font-weight:700;}
+  header h1{margin:0;font-size:34px;letter-spacing:-.01em;}
+  header .lead{margin:14px 0 0;max-width:900px;font-size:15px;line-height:1.8;color:var(--sub);}
+  header .lead b{color:var(--ink);}
+
+  /* ---------- 通用信息条 ---------- */
+  .panel{margin-top:26px;background:#fff;border:1px solid var(--line);border-radius:18px;padding:20px 24px;}
+  .panel h2{margin:0 0 12px;font-size:15px;}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:26px;}
+  .grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:18px;}
+  .panel p{margin:0;font-size:13px;line-height:1.85;color:var(--sub);}
+  .panel p b{color:var(--ink);}
+  .chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:9px;}
+  .chip{font-size:12px;padding:4px 10px;border-radius:999px;font-weight:600;}
+  .chip.b{background:var(--blue-soft);color:var(--blue-deep);}
+  .chip.g{background:var(--green-soft);color:var(--green-deep);}
+  .chip.o{background:var(--orange-soft);color:var(--orange-deep);}
+  code{font-family:var(--mono);font-size:12px;background:#F4F6F9;border:1px solid var(--line);border-radius:6px;padding:1px 6px;color:#33404F;}
+
+  /* ---------- 规格卡 ---------- */
+  .spec{display:flex;gap:12px;flex-wrap:wrap;margin-top:14px;}
+  .spec .s{flex:1;min-width:210px;background:#F8FAFD;border:1px solid var(--line);border-radius:14px;padding:14px 16px;}
+  .spec .s .n{font-size:20px;font-weight:800;letter-spacing:-.02em;}
+  .spec .s .t{font-size:12px;color:var(--sub);margin-top:4px;line-height:1.6;}
+
+  /* ---------- 设计区块 ---------- */
+  .design{margin-top:42px;background:#fff;border:1px solid var(--line);border-radius:26px;padding:28px 30px 30px;}
+  .design-head{display:flex;align-items:center;gap:12px;flex-wrap:wrap;}
+  .tag{font-size:12px;font-weight:800;letter-spacing:.08em;padding:4px 11px;border-radius:9px;background:var(--ink);color:#fff;}
+  .tag.g{background:var(--green);} .tag.o{background:var(--orange);}
+  .design-head h2{margin:0;font-size:22px;}
+  .design-head .one{margin-left:auto;font-size:13px;color:var(--sub);}
+  .desc{margin:12px 0 22px;font-size:14px;line-height:1.85;color:var(--sub);max-width:940px;}
+  .desc b{color:var(--ink);}
+
+  .subhead{font-size:12px;font-weight:700;color:var(--sub);letter-spacing:.04em;margin:6px 0 12px;display:flex;align-items:center;gap:8px;}
+  .subhead::before{content:"";width:3px;height:13px;background:var(--blue);border-radius:2px;}
+  .subhead.g::before{background:var(--green);}
+
+  /* ---------- 手机桌面 mockup ---------- */
+  .desk-row{display:flex;gap:22px;flex-wrap:wrap;align-items:flex-start;}
+  .desk{
+    position:relative;border-radius:26px;padding:16px;
+    background:linear-gradient(155deg,#6E9AD4 0%,#8FB4E2 42%,#B9D0EE 100%);
+    box-shadow:inset 0 0 0 1px rgba(255,255,255,.25),0 12px 30px -20px rgba(20,40,80,.6);
+  }
+  .desk.dark{background:linear-gradient(155deg,#162031 0%,#223247 60%,#2C3D54 100%);}
+  .desk .hint{position:absolute;top:-9px;left:14px;font-size:10px;font-weight:700;color:#fff;background:rgba(20,30,50,.55);padding:2px 9px;border-radius:999px;letter-spacing:.04em;}
+
+  /* 尺寸基准：1 格 ≈ 120px（预览放大 2 倍）。4×2=500px, 2×2=242px, 高=240px */
+  .w42{width:500px;height:240px;}
+  .w22{width:242px;height:240px;}
+
+  /* ---------- 组件通用外观 ---------- */
+  .wid{
+    width:100%;height:100%;border-radius:22px;overflow:hidden;
+    background:linear-gradient(160deg,#FFFFFF 0%,#F4F8FF 100%);
+    box-shadow:0 14px 26px -16px rgba(10,30,70,.55);
+    display:flex;flex-direction:column;color:var(--ink);
+  }
+  .wid.dark{background:linear-gradient(160deg,#232F42 0%,#1B2536 100%);color:#F2F5F9;}
+  .whead{display:flex;align-items:center;gap:8px;padding:15px 17px 11px;}
+  .whead .ht{font-size:15px;font-weight:800;letter-spacing:.01em;}
+  .whead .hsub{margin-left:auto;font-size:11.5px;color:var(--sub);font-weight:600;}
+  .wid.dark .whead .hsub{color:#9FB0C6;}
+  .whead .hico{width:26px;height:26px;border-radius:8px;display:grid;place-items:center;flex:none;}
+  .whead .hico svg{width:15px;height:15px;}
+  .whead .hico.b{background:var(--blue-soft);color:var(--blue-deep);}
+
+  /* 待办条目 */
+  .rows{flex:1;padding:0 11px 11px;display:flex;flex-direction:column;gap:6px;min-height:0;}
+  .row{
+    flex:1;min-height:0;display:flex;align-items:center;gap:11px;
+    background:rgba(255,255,255,.9);border:1px solid #E7EDF6;border-radius:14px;padding:0 12px;
+  }
+  .wid.dark .row{background:rgba(255,255,255,.055);border-color:rgba(255,255,255,.1);}
+  .row + .row{border-top:1px solid #E7EDF6;}
+  .row .ic{width:36px;height:36px;border-radius:11px;display:grid;place-items:center;flex:none;}
+  .row .ic svg{width:19px;height:19px;}
+  .ic.train{background:var(--blue-soft);color:var(--blue);}
+  .ic.flight{background:#E7F0FF;color:#2B6FD6;}
+  .ic.show{background:var(--orange-soft);color:var(--orange);}
+  .row .mid{flex:1;min-width:0;}
+  .row .mid .t{font-size:14px;font-weight:750;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .row .mid .s{font-size:11.5px;color:var(--sub);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .wid.dark .row .mid .s{color:#9FB0C6;}
+  .row .when{text-align:right;flex:none;}
+  .row .when .d{font-size:11px;color:var(--faint);font-weight:600;}
+  .row .when .hm{font-size:16px;font-weight:800;letter-spacing:-.02em;margin-top:1px;}
+  .wid.dark .row .when .d{color:#7F90A8;}
+
+  /* 2×2 专用：紧凑两行 */
+  .whead.c{padding:13px 15px 8px;}
+  .whead.c .ht{font-size:13.5px;}
+  .rows.c{padding:0 9px 9px;gap:6px;}
+  .row.c{border-radius:12px;padding:0 10px;gap:9px;}
+  .row.c .ic{width:31px;height:31px;border-radius:9px;}
+  .row.c .ic svg{width:16px;height:16px;}
+  .row.c .mid .t{font-size:12.5px;}
+  .row.c .mid .s{font-size:10.5px;}
+  .row.c .when .hm{font-size:13.5px;}
+  .row.c .when .d{font-size:10px;}
+
+  /* 空态（无待办） */
+  .empty{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;color:var(--faint);}
+  .empty svg{width:38px;height:38px;opacity:.5;}
+  .empty .e1{font-size:13px;font-weight:700;color:var(--sub);}
+  .empty .e2{font-size:11.5px;}
+
+  /* 取件码条目 */
+  .crow{flex:1;min-height:0;display:flex;align-items:center;gap:12px;padding:0 13px;background:rgba(255,255,255,.92);border:1px solid #E7EDF6;border-radius:14px;}
+  .wid.dark .crow{background:rgba(255,255,255,.055);border-color:rgba(255,255,255,.1);}
+  .crow .bar{width:4px;height:34px;border-radius:3px;flex:none;}
+  .bar.g{background:var(--green);} .bar.o{background:var(--orange);}
+  .crow .mid{flex:1;min-width:0;}
+  .crow .mid .src{font-size:11px;color:var(--sub);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .wid.dark .crow .mid .src{color:#9FB0C6;}
+  .crow .mid .code{font-family:var(--mono);font-size:21px;font-weight:800;letter-spacing:.04em;line-height:1.2;margin-top:2px;}
+  .crow .tagx{font-size:10px;font-weight:800;padding:3px 8px;border-radius:7px;flex:none;}
+  .tagx.g{background:var(--green-soft);color:var(--green-deep);}
+  .tagx.o{background:var(--orange-soft);color:var(--orange-deep);}
+  .crow.c2 .mid .code{font-size:18px;}
+  .crow.c2{padding:0 11px;gap:9px;}
+
+  .tapbar{margin-top:7px;text-align:center;font-size:11px;color:var(--faint);}
+  .tapbar b{color:var(--sub);}
+
+  /* 注释箭头/标注 */
+  .note{margin-top:16px;background:#F8FAFD;border:1px dashed #CBD5E3;border-radius:14px;padding:14px 18px;font-size:12.5px;line-height:1.85;color:var(--sub);}
+  .note b{color:var(--ink);}
+  .note ul{margin:6px 0 0;padding-left:18px;}
+  .note li{margin:3px 0;}
+
+  .legend{display:flex;gap:16px;flex-wrap:wrap;margin-top:14px;font-size:12px;color:var(--sub);}
+  .legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px;}
+
+  footer{margin-top:44px;padding-top:18px;border-top:1px solid var(--line);font-size:12px;color:var(--faint);line-height:1.8;}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <p class="eyebrow">TRAINLIVE · WIDGET DESIGN</p>
+    <h1>桌面小组件设计提案 · 2×2 / 4×2</h1>
+    <p class="lead">
+      在现有「进行中行程」登机牌之外，新增两类组件：<b>①待出行 / 待观演列表</b>（没有进行中行程时，把未来的车票和演出排成清单）、
+      <b>②取件码聚合</b>（把最近识别到的取件码 / 验证码聚在一起，点击复制）。两类都各出 <b>4×2 宽版</b>与 <b>2×2 方版</b>，
+      视觉延续现有小组件的「品牌蓝票头 + 白纸底」与 iOS 分栏层次，<b>不引入新配色</b>。
+    </p>
+  </header>
+
+  <!-- 数据说明 -->
+  <div class="panel">
+    <div class="grid2">
+      <div>
+        <h2>数据从哪来（无需新增数据源）</h2>
+        <p>
+          <b>行程</b>来自 <code>TripStore</code> 融合后的 <code>Trip</code>：<code>trainNo</code>、<code>fromStation/toStation</code>、
+          <code>departAt</code>、<code>seat</code>、<code>gate</code>、<code>kind</code>（TRAIN / FLIGHT / SHOW）。
+          进行中优先走现有登机牌；<b>无进行中</b>时取未来 <code>!isOver()</code> 的行程按时间升序排列。
+        </p>
+        <div class="chips"><span class="chip b">火车 G/D/C/Z…</span><span class="chip b">航班 CA/MU…</span><span class="chip o">电影 / 演出</span></div>
+      </div>
+      <div>
+        <h2>取件码从哪来（无需新增权限）</h2>
+        <p>
+          <b>码</b>来自 <code>CodeParser.Hit</code>：<code>code</code>、<code>pickup</code>、<code>label</code>。
+          通知监听里已经识别并存盘，聚合组件只做「读最近 N 条 + 点击调 <code>CodeCopyReceiver</code> 复制」。
+          取件码用绿色、验证码用橙色，与实况卡一致。
+        </p>
+        <div class="chips"><span class="chip g">取件码 8-2-3012</span><span class="chip o">验证码 482913</span></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 规格 -->
+  <div class="spec">
+    <div class="s"><div class="n">4×2 · 宽版</div><div class="t">约 250dp × 110dp。放得下标题栏 + 3 条行程 / 3 条码，主推尺寸。</div></div>
+    <div class="s"><div class="n">2×2 · 方版</div><div class="t">约 110dp × 110dp。放大字号、砍掉副信息，只留 2 条行程 / 2 条码。</div></div>
+    <div class="s"><div class="n">切换逻辑</div><div class="t">同一「出行」槽位：有进行中行程 → 登机牌；无 → 待办列表。自动切换，不用用户手动换组件。</div></div>
+    <div class="s"><div class="n">刷新</div><div class="t">复用现有快照机制：<code>updatePeriodMillis=0</code>，服务刷新实况时顺手 <code>push</code> 快照，零额外耗电。</div></div>
+  </div>
+
+  <!-- ============ 设计 A：待出行 / 待观演 ============ -->
+  <section class="design">
+    <div class="design-head">
+      <span class="tag">A</span>
+      <h2>待出行 / 待观演组件</h2>
+      <span class="one">票头蓝 → 清单分栏</span>
+    </div>
+    <p class="desc">
+      当<b>没有进行中行程</b>（服务没有活跃卡片）时，出行组件不再显示空态，而是列出<b>未来的车票与演出</b>。
+      每行左侧场景图标（火车 / 飞机 / 电影）用配色区分，右侧是日期 + 时间，<b>点任意一行直达对应场景详情</b>（火车开车票订单 / 演出开购票 App）。
+      示例数据：G2483 深圳北→东莞东、CA1501 北京首都→上海虹桥、《封神第二部》万达影城。
+    </p>
+
+    <div class="subhead">A-1　4×2 宽版 · 3 条待办</div>
+    <div class="desk-row">
+      <div class="desk">
+        <span class="hint">桌面 · 浅色壁纸</span>
+        <div class="wid w42">
+          <div class="whead">
+            <span class="hico b"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg></span>
+            <span class="ht">即将出行</span>
+            <span class="hsub">共 3 项 · 点击查看</span>
+          </div>
+          <div class="rows">
+            <div class="row">
+              <span class="ic train"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="3" width="14" height="14" rx="3"/><path d="M5 11h14M8 21l2-4M16 21l-2-4M8.5 14.5h.01M15.5 14.5h.01"/></svg></span>
+              <span class="mid"><span class="t">G2483　深圳北 → 东莞东</span><span class="s">03车06B号 · 检票口 A6</span></span>
+              <span class="when"><span class="d">12-20 周六</span><span class="hm">07:30</span></span>
+            </div>
+            <div class="row">
+              <span class="ic flight"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12l20-7-7 20-3-9-10-4z"/></svg></span>
+              <span class="mid"><span class="t">CA1501　北京首都 → 上海虹桥</span><span class="s">经济舱 21A · 值机 F 岛</span></span>
+              <span class="when"><span class="d">12-22 周一</span><span class="hm">19:20</span></span>
+            </div>
+            <div class="row">
+              <span class="ic show"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M7 4v5M17 4v5M10 14l4 2-4 2z" fill="currentColor" stroke="none"/></svg></span>
+              <span class="mid"><span class="t">电影《封神第二部》</span><span class="s">万达影城 · 7 号厅 排 8 座 12</span></span>
+              <span class="when"><span class="d">12-25 周四</span><span class="hm">20:10</span></span>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="desk dark">
+        <span class="hint">桌面 · 深色壁纸</span>
+        <div class="wid w42 dark">
+          <div class="whead">
+            <span class="hico" style="background:rgba(147,178,235,.18);color:#BBD3F5"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg></span>
+            <span class="ht">即将出行</span>
+            <span class="hsub">共 3 项</span>
+          </div>
+          <div class="rows">
+            <div class="row"><span class="ic train"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="3" width="14" height="14" rx="3"/><path d="M5 11h14M8 21l2-4M16 21l-2-4"/></svg></span><span class="mid"><span class="t">G2483　深圳北 → 东莞东</span><span class="s">03车06B号 · 检票口 A6</span></span><span class="when"><span class="d">12-20 周六</span><span class="hm">07:30</span></span></div>
+            <div class="row"><span class="ic flight"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12l20-7-7 20-3-9-10-4z"/></svg></span><span class="mid"><span class="t">CA1501　北京首都 → 上海虹桥</span><span class="s">经济舱 21A · 值机 F 岛</span></span><span class="when"><span class="d">12-22 周一</span><span class="hm">19:20</span></span></div>
+            <div class="row"><span class="ic show"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M7 4v5M17 4v5"/></svg></span><span class="mid"><span class="t">电影《封神第二部》</span><span class="s">万达影城 · 7 号厅</span></span><span class="when"><span class="d">12-25 周四</span><span class="hm">20:10</span></span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="subhead" style="margin-top:24px">A-2　2×2 方版 · 2 条待办</div>
+    <div class="desk-row">
+      <div class="desk">
+        <span class="hint">桌面 · 浅色壁纸</span>
+        <div class="wid w22">
+          <div class="whead c">
+            <span class="hico b" style="width:23px;height:23px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg></span>
+            <span class="ht">即将出行</span>
+            <span class="hsub">3 项</span>
+          </div>
+          <div class="rows c">
+            <div class="row c"><span class="ic train"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="3" width="14" height="14" rx="3"/><path d="M5 11h14M8 21l2-4M16 21l-2-4"/></svg></span><span class="mid"><span class="t">G2483 深圳北→东莞东</span><span class="s">03车06B号</span></span><span class="when"><span class="d">12-20</span><span class="hm">07:30</span></span></div>
+            <div class="row c"><span class="ic show"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M7 4v5M17 4v5"/></svg></span><span class="mid"><span class="t">《封神第二部》</span><span class="s">万达影城 7 号厅</span></span><span class="when"><span class="d">12-25</span><span class="hm">20:10</span></span></div>
+          </div>
+        </div>
+      </div>
+      <div class="note" style="flex:1;min-width:260px;margin-top:0">
+        <b>2×2 的取舍</b>
+        <ul>
+          <li>只留 <b>2 条</b>最近行程，时间排序；副信息砍到一句（座位 / 影厅）。</li>
+          <li>标题栏字号 13.5sp，条目主文案 12.5sp，时间 13.5sp；图标缩到 31dp。</li>
+          <li>标题右侧角标显示总数「3 项」，提示还有更多，点组件进 App 看全量。</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="note">
+      <b>空态与切换边界</b>
+      <ul>
+        <li>有进行中行程时，此槽位仍是原来的<b>登机牌卡</b>（车次 + 站名 + 检票口 + 剩余），<b>不显示清单</b>；行程结束后自动切回清单。</li>
+        <li>完全没有未来行程：显示空态插图 + 「暂无待出行」，<b>不留白卡</b>。</li>
+        <li>「进行中」判定复用 <code>Trip.isActive()</code>，与通知/实况完全一致，避免桌面和通知栏说法打架。</li>
+      </ul>
+    </div>
+  </section>
+
+  <!-- ============ 设计 B：取件码聚合 ============ -->
+  <section class="design">
+    <div class="design-head">
+      <span class="tag g">B</span>
+      <h2>取件码 / 验证码聚合组件</h2>
+      <span class="one">绿色取件 · 橙色验证</span>
+    </div>
+    <p class="desc">
+      把通知里最近识别到的码聚成一张卡：<b>取件码优先、验证码其次</b>，均按识别时间倒序。
+      每条直接显示可抄写的大号码值，<b>点整条即复制</b>（复用 <code>CodeCopyReceiver</code>）。
+      左侧色条区分类型（绿=取件、橙=验证码），延续验证码实况的双套配色，用户零学习成本。
+    </p>
+
+    <div class="subhead g">B-1　4×2 宽版 · 3 条码</div>
+    <div class="desk-row">
+      <div class="desk">
+        <span class="hint">桌面 · 浅色壁纸</span>
+        <div class="wid w42">
+          <div class="whead">
+            <span class="hico" style="background:var(--green-soft);color:var(--green-deep)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7l9-4 9 4v10l-9 4-9-4z"/><path d="M3 7l9 4 9-4M12 11v10"/></svg></span>
+            <span class="ht">取件码</span>
+            <span class="hsub">点击任意一条复制</span>
+          </div>
+          <div class="rows">
+            <div class="crow"><span class="bar g"></span><span class="mid"><span class="src">菜鸟驿站 · 10 分钟前</span><span class="code">8-2-3012</span></span><span class="tagx g">取件码</span></div>
+            <div class="crow"><span class="bar g"></span><span class="mid"><span class="src">丰巢快递柜 · 1 小时前</span><span class="code">A1-2-3</span></span><span class="tagx g">取件码</span></div>
+            <div class="crow"><span class="bar o"></span><span class="mid"><span class="src">京东 · 刚刚</span><span class="code">482913</span></span><span class="tagx o">验证码</span></div>
+          </div>
+          <div class="tapbar">取件码 <b>30 分钟</b>后自动消失 · 验证码 <b>5 分钟</b></div>
+        </div>
+      </div>
+      <div class="desk dark">
+        <span class="hint">桌面 · 深色壁纸</span>
+        <div class="wid w42 dark">
+          <div class="whead">
+            <span class="hico" style="background:rgba(14,159,110,.2);color:#6FE0AE"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7l9-4 9 4v10l-9 4-9-4z"/><path d="M3 7l9 4 9-4M12 11v10"/></svg></span>
+            <span class="ht">取件码</span>
+            <span class="hsub">点击复制</span>
+          </div>
+          <div class="rows">
+            <div class="crow"><span class="bar g"></span><span class="mid"><span class="src">菜鸟驿站 · 10 分钟前</span><span class="code">8-2-3012</span></span><span class="tagx g">取件码</span></div>
+            <div class="crow"><span class="bar g"></span><span class="mid"><span class="src">丰巢快递柜 · 1 小时前</span><span class="code">A1-2-3</span></span><span class="tagx g">取件码</span></div>
+            <div class="crow"><span class="bar o"></span><span class="mid"><span class="src">京东 · 刚刚</span><span class="code">482913</span></span><span class="tagx o">验证码</span></div>
+          </div>
+          <div class="tapbar">点按复制 · 本地处理不上传</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="subhead g" style="margin-top:24px">B-2　2×2 方版 · 2 条码</div>
+    <div class="desk-row">
+      <div class="desk">
+        <span class="hint">桌面 · 浅色壁纸</span>
+        <div class="wid w22">
+          <div class="whead c">
+            <span class="hico" style="background:var(--green-soft);color:var(--green-deep);width:23px;height:23px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7l9-4 9 4v10l-9 4-9-4z"/><path d="M3 7l9 4 9-4M12 11v10"/></svg></span>
+            <span class="ht">取件码</span>
+            <span class="hsub">3 条</span>
+          </div>
+          <div class="rows c">
+            <div class="crow c2"><span class="bar g"></span><span class="mid"><span class="src">菜鸟驿站</span><span class="code">8-2-3012</span></span></div>
+            <div class="crow c2"><span class="bar o"></span><span class="mid"><span class="src">京东 · 验证码</span><span class="code">482913</span></span></div>
+          </div>
+        </div>
+      </div>
+      <div class="note" style="flex:1;min-width:260px;margin-top:0">
+        <b>2×2 的取舍</b>
+        <ul>
+          <li>只留 <b>2 条</b>最新码，去掉类型标签（用左侧色条表达），码值缩到 18sp。</li>
+          <li>条数角标「3 条」提示还有更多；点组件进 App 看全部历史。</li>
+          <li>无码时显示「暂无取件码」空态，不留白卡。</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="note">
+      <b>隐私与时效</b>
+      <ul>
+        <li>码值<b>只在本机渲染与复制</b>，不联网、不上传；与验证码实况同一套处理链路。</li>
+        <li>过期项（取件码 30 分钟 / 验证码 5 分钟）从快照剔除，组件不显示失效码——<b>过期即消失，绝不显示过期码诱骗点击</b>。</li>
+        <li>验证码是敏感信息，组件默认可单独开关；关掉后连聚合卡一起移除。</li>
+      </ul>
+    </div>
+  </section>
+
+  <!-- 规范 -->
+  <div class="panel" style="margin-top:42px">
+    <h2>落地规范（RemoteViews 可实现性）</h2>
+    <div class="grid3">
+      <div><p><b>控件</b><br>全部用 <code>LinearLayout</code> / <code>TextView</code> / <code>ImageView</code> 实现，行用固定数量循环填充；<b>不用 ListView</b>（免 RemoteViewsService，稳且省电）。</p></div>
+      <div><p><b>圆角与色条</b><br>卡片圆角写在 <code>widget_bg</code> drawable；行圆角色条用 shape drawable，背景用半透明色，深浅壁纸都压得住。</p></div>
+      <div><p><b>字体</b><br>条目主文案 14sp / 12.5sp，码值等宽 21sp / 18sp，日期 11sp；深色模式文字提亮到 #F2F5F9。</p></div>
+    </div>
+    <div class="legend">
+      <span><i style="background:var(--blue)"></i>火车 / 出行主色</span>
+      <span><i style="background:var(--green)"></i>取件码</span>
+      <span><i style="background:var(--orange)"></i>验证码 / 演出</span>
+      <span><i style="background:#1B4C8F"></i>票头深蓝（现有）</span>
+    </div>
+  </div>
+
+  <footer>
+    设计提案 v1 · 生成于 2026-12-15 · 与现有 <code>widget_trip.xml</code>（登机牌）及实况卡配色一致。<br>
+    本稿只做视觉与交互定义；确认后按此实现 RemoteViews 布局与 Provider 渲染逻辑。
+  </footer>
+
+</div>
+</body>
+</html>

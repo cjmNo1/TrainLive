@@ -154,6 +154,9 @@ class MainActivity : AppCompatActivity() {
         navSwitch = findViewById(R.id.switch_nav)
         extraSwitches = mapOf(
             ExtraFeature.CODE to findViewById(R.id.switch_code),
+            ExtraFeature.DIDI to findViewById(R.id.switch_didi),
+            ExtraFeature.FLASH to findViewById(R.id.switch_flash),
+            ExtraFeature.JD to findViewById(R.id.switch_jd),
         )
         // 三页签 + 轮播容器
         pageTrips = findViewById(R.id.page_trips)
@@ -633,7 +636,7 @@ class MainActivity : AppCompatActivity() {
             grantResults.all { it == PackageManager.PERMISSION_GRANTED }
         ) {
             actuallyStart()
-        } else {
+        } else if (requestCode == REQ_PERMS) {
             Toast.makeText(this, "权限被拒绝，无法读取日历行程", Toast.LENGTH_LONG).show()
         }
     }
