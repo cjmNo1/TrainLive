@@ -1,33 +1,35 @@
 package com.xiaoyu.trainlive.net
 
 import android.util.Log
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.BufferedReader
 import java.io.InputStreamReader
 import java.net.HttpURLConnection
 import java.net.URL
-import java.text.SimpleDateFormat
-import java.util.Date
 import java.util.Locale
-import java.util.TimeZone
 
 /**
- * 检查 GitHub 上的最新 Release —— 关于页「检查更新」用。
+ * 检查 Gitee 上的最新 Release —— 关于页「检查更新」用。
  *
  * 只读一个公开接口，不带账号、不带 token：
- *   GET https://api.github.com/repos/cjmNo1/TrainLive/releases/latest
+ *   GET https://gitee.com/api/v5/repos/cjmNO1/train-live/releases?per_page=100
  *
- * 未登录的限额是每小时 60 次，只有手动点按钮才会触发，正常用不到。
+ * Gitee 没有 releases/latest，且列表按时间正序返回，这里自己从正式版里挑版本号最大的。
+ * 未登录有限流，只有手动点按钮才会触发，正常用不到。
  * 全程失败都收敛成 [Result.Failed]，由界面提示「检查失败」，不影响其它功能。
  */
 object UpdateChecker {
 
     private const val TAG = "UpdateChecker"
-    private const val OWNER_REPO = "cjmNo1/TrainLive"
-    private const val API = "https://api.github.com/repos/$OWNER_REPO/releases/latest"
+    private const val OWNER_REPO = "cjmNO1/train-live"
+    private const val API = "https://gitee.com/api/v5/repos/$OWNER_REPO/releases?per_page=100"
 
     /** 打不开 API 时给用户一个手动的兜底地址 */
-    const val RELEASES_PAGE = "https://github.com/$OWNER_REPO/releases/latest"
+    const val RELEASES_PAGE = "https://gitee.com/$OWNER_REPO/releases"
+
+    /** 单个 Release 的网页地址 */
+    private fun tagPage(tag: String) = "https://gitee.com/$OWNER_REPO/releases/tag/$tag"
 
     private const val UA = "TrainLive-Android"
 
@@ -68,7 +70,7 @@ object UpdateChecker {
             Log.w(TAG, "检查更新失败", t)
             // 系统抛的 IOException 都是英文，别直接丢给用户看
             val msg = when {
-                t is java.io.IOException -> "连不上 GitHub，检查网络后重试"
+                t is java.io.IOException -> "连不上 Gitee，检查网络后重试"
                 t.message.isNullOrBlank() -> "检查失败"
                 else -> t.message!!
             }
@@ -77,20 +79,28 @@ object UpdateChecker {
     }
 
     private fun parse(body: String, localVersion: String): Result {
-        val o = JSONObject(body)
-        // latest 接口正常情况下不会返回草稿/预发布，保险再挡一次
-        if (o.optBoolean("draft") || o.optBoolean("prerelease")) return Result.UpToDate
+        val arr = JSONArray(body)
+        // 列表里混着预发布和测试 tag（如 v2.2.0-beta），只挑纯版本号的正式版里最大的那个
+        var best: JSONObject? = null
+        var bestVer = ""
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            if (o.optBoolean("prerelease")) continue
+            val tag = o.optString("tag_name").trim()
+            if (tag.isEmpty() || tag.contains('-')) continue
+            val v = tag.trimStart('v', 'V')
+            if (best == null || compare(v, bestVer) > 0) {
+                best = o
+                bestVer = v
+            }
+        }
+        if (best == null) return Result.Failed("还没有发布过版本")
+        if (compare(bestVer, localVersion) <= 0) return Result.UpToDate
 
-        val tag = o.optString("tag_name").trim()
-        if (tag.isEmpty()) return Result.Failed("没有读到版本号")
-        val remote = tag.trimStart('v', 'V')
-
-        if (compare(remote, localVersion) <= 0) return Result.UpToDate
-
-        // 资产里挑第一个 apk
+        // 资产里挑第一个 apk（Gitee 自动附带的源码 zip/tar.gz 不算）
         var apkUrl: String? = null
         var apkSize = 0L
-        val assets = o.optJSONArray("assets")
+        val assets = best.optJSONArray("assets")
         if (assets != null) {
             for (i in 0 until assets.length()) {
                 val a = assets.optJSONObject(i) ?: continue
@@ -102,15 +112,16 @@ object UpdateChecker {
             }
         }
 
+        val tag = best.optString("tag_name").trim()
         return Result.Newer(
             UpdateInfo(
-                version = remote,
+                version = bestVer,
                 tag = tag,
-                notes = o.optString("body").trim(),
-                pageUrl = o.optString("html_url").takeIf { it.isNotBlank() } ?: RELEASES_PAGE,
+                notes = best.optString("body").trim(),
+                pageUrl = tagPage(tag),
                 apkUrl = apkUrl,
                 apkSize = apkSize,
-                publishedAt = formatDate(o.optString("published_at")),
+                publishedAt = formatDate(best.optString("created_at")),
             )
         )
     }
@@ -135,16 +146,11 @@ object UpdateChecker {
         return digits.toIntOrNull() ?: 0
     }
 
-    private fun formatDate(iso: String): String = runCatching {
-        if (iso.isBlank()) return ""
-        // 个别情况下带毫秒（2026-12-14T06:40:11.000Z），截到秒，免得解析失败
-        val head = if (iso.length >= 19) iso.substring(0, 19) else iso
-        val f = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.US).apply {
-            timeZone = TimeZone.getTimeZone("UTC")
-        }
-        val d: Date = f.parse(head) ?: return ""
-        SimpleDateFormat("yyyy-MM-dd", Locale.CHINA).format(d)
-    }.getOrDefault("")
+    private fun formatDate(iso: String): String {
+        // Gitee 返回带时区偏移的 ISO 时间（2026-12-15T12:34:54+08:00），已是东八区，直接取日期段
+        val head = iso.take(10)
+        return if (Regex("\\d{4}-\\d{2}-\\d{2}").matches(head)) head else ""
+    }
 
     /** 大小显示：6.34 MB / 812 KB */
     fun sizeText(bytes: Long): String = when {
@@ -159,7 +165,7 @@ object UpdateChecker {
             connectTimeout = 10_000
             readTimeout = 10_000
             setRequestProperty("User-Agent", UA)
-            setRequestProperty("Accept", "application/vnd.github+json")
+            setRequestProperty("Accept", "application/json")
         }
         try {
             val code = conn.responseCode

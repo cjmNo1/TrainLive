@@ -267,7 +267,7 @@ class DiagnosticsActivity : AppCompatActivity() {
     }
 
     /**
-     * 提交到 GitHub Issue。
+     * 提交到 Gitee Issue。
      *
      * 没有 OAuth/Token，App 不能替用户直接建 Issue；走浏览器新建页，
      * 标题和正文用 query 参数预填。URL 长度有限（中文转义后 9 字节/字），
@@ -285,8 +285,9 @@ class DiagnosticsActivity : AppCompatActivity() {
 
         copyToClipboard(report, "TrainLive 诊断")
         val url = Uri.parse(ISSUES_NEW_URL).buildUpon()
-            .appendQueryParameter("title", title)
-            .appendQueryParameter("body", body)
+            // Gitee 的表单参数是 Rails 风格的 issue[title] / issue[body]
+            .appendQueryParameter("issue[title]", title)
+            .appendQueryParameter("issue[body]", body)
             .build()
 
         val msg = if (truncated) {
@@ -295,7 +296,7 @@ class DiagnosticsActivity : AppCompatActivity() {
             "将打开浏览器新建 Issue，标题和诊断日志已预填。\n\n请在「问题描述」里补充几句当时的情况。完整日志也已复制到剪贴板备用。"
         }
         AlertDialog.Builder(this)
-            .setTitle("提交到 GitHub Issue")
+            .setTitle("提交到 Gitee Issue")
             .setMessage(msg)
             .setNegativeButton("取消", null)
             .setPositiveButton("打开") { _, _ ->
@@ -352,7 +353,7 @@ class DiagnosticsActivity : AppCompatActivity() {
     private fun toast(msg: String) = Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
 
     companion object {
-        private const val ISSUES_NEW_URL = "https://github.com/cjmNo1/TrainLive/issues/new"
+        private const val ISSUES_NEW_URL = "https://gitee.com/cjmNO1/train-live/issues/new"
 
         fun start(ctx: Context) {
             ctx.startActivity(Intent(ctx, DiagnosticsActivity::class.java))

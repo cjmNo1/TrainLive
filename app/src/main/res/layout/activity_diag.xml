@@ -161,7 +161,7 @@
                         android:layout_marginStart="10dp"
                         android:layout_weight="1"
                         android:background="@drawable/bg_btn_primary"
-                        android:text="提交到 GitHub Issue"
+                        android:text="提交到 Gitee Issue"
                         android:textAllCaps="false"
                         android:textColor="#FFFFFFFF"
                         android:textSize="13.5sp" />
@@ -198,7 +198,7 @@
                 android:layout_marginStart="4dp"
                 android:layout_marginTop="14dp"
                 android:lineSpacingExtra="6dp"
-                android:text="看不懂没关系，整段复制发出来就行。关键是看「读屏」那几行有没有出现 12306 的包名，以及它后面跟的是「未识别」还是「新增」。\n\n「保存日志」存到 下载/TrainLive/；「分享日志」可直接发给别人；「提交到 GitHub Issue」会打开浏览器新建 Issue 并预填日志。"
+                android:text="看不懂没关系，整段复制发出来就行。关键是看「读屏」那几行有没有出现 12306 的包名，以及它后面跟的是「未识别」还是「新增」。\n\n「保存日志」存到 下载/TrainLive/；「分享日志」可直接发给别人；「提交到 Gitee Issue」会打开浏览器新建 Issue 并预填日志。"
                 android:textColor="#FF8A8F98"
                 android:textSize="12sp" />
 

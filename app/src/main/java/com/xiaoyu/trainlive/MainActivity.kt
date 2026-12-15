@@ -185,7 +185,7 @@ class MainActivity : AppCompatActivity() {
         findViewById<TextView>(R.id.about_version).text = "v$ver"
         findViewById<TextView>(R.id.about_current).text = "v$ver"
         findViewById<TextView>(R.id.about_github).setOnClickListener {
-            runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(GITHUB_URL))) }
+            runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(GITEE_URL))) }
                 .onFailure { Toast.makeText(this, "没有可用的浏览器", Toast.LENGTH_SHORT).show() }
         }
         findViewById<TextView>(R.id.btn_check_update).setOnClickListener { checkUpdate(ver) }
@@ -323,7 +323,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     // ==================== 检查更新 ====================
-    // 只查 GitHub 的 releases/latest：不注册、不上报，点一次查一次。
+    // 只查 Gitee 的 releases 列表：不注册、不上报，点一次查一次。
 
     /** 点「检查更新」：后台查最新 Release，有新版本就弹窗 */
     private fun checkUpdate(currentVersion: String) {
@@ -331,7 +331,7 @@ class MainActivity : AppCompatActivity() {
         val hint = findViewById<TextView>(R.id.about_update_hint)
         btn.isEnabled = false
         btn.text = "检查中…"
-        hint.text = "正在查 GitHub…"
+        hint.text = "正在查 Gitee…"
 
         Thread {
             val r = UpdateChecker.check(currentVersion)
@@ -372,11 +372,11 @@ class MainActivity : AppCompatActivity() {
             .setPositiveButton(if (info.apkUrl != null) "下载并安装" else "去 Release 页") { _, _ ->
                 if (info.apkUrl != null) downloadApk(info) else openUrl(info.pageUrl)
             }
-            .setNeutralButton("去 GitHub", null)
+            .setNeutralButton("去 Gitee", null)
             .setNegativeButton("稍后", null)
             .create()
         dialog.setOnShowListener {
-            // 「去 GitHub」只是看一眼，不关窗——回来还能接着点下载
+            // 「去 Gitee」只是看一眼，不关窗——回来还能接着点下载
             dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener { openUrl(info.pageUrl) }
         }
         dialog.show()
@@ -1475,6 +1475,6 @@ class MainActivity : AppCompatActivity() {
         /** 历史出行一次展开多少条；再多就只提示剩余条数，避免一屏滚不完 */
         private const val HISTORY_PAGE = 20
         /** 关于页的开源地址 */
-        private const val GITHUB_URL = "https://github.com/cjmNo1/TrainLive"
+        private const val GITEE_URL = "https://gitee.com/cjmNO1/train-live"
     }
 }

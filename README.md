@@ -4,9 +4,10 @@
 > 精确闹钟唤醒 + 三源融合（日历 · 识屏 · 通知），自动生成带状态变色的实况胶囊。
 > 零 API Key、零 root、无广告，没有行程时完全不运行。
 
-![version](https://img.shields.io/badge/version-2.2.0-2E7BF6)
+![version](https://img.shields.io/badge/version-2.2.1-2E7BF6)
 ![platform](https://img.shields.io/badge/Android-8.0%2B-3DDC84)
 ![license](https://img.shields.io/badge/license-MIT-blue)
+[![gitee](https://img.shields.io/badge/Gitee-cjmNO1%2Ftrain--live-C71D23)](https://gitee.com/cjmNO1/train-live)
 
 ---
 
@@ -78,7 +79,7 @@
 ### 其它
 
 - **底部三页签**：行程 / 状态 / 关于。打开就是行程，权限与开关退到第二页。
-- **关于页能查更新**：手动点「检查更新」读取 GitHub 最新 Release，有新版可下载并唤起系统安装器。
+- **关于页能查更新**：手动点「检查更新」读取 Gitee 最新 Release，有新版可下载并唤起系统安装器。
 - **诊断面板**：关于页双击版本号进入，可查看抓拍记录、保存 / 分享日志。
 - **夜间模式**：实况卡片按系统明暗自动切换亮色 / 夜间配色。
 
@@ -86,7 +87,7 @@
 
 ## 安装
 
-从 [Releases](../../releases) 下载最新 APK 直接安装。
+从 [Gitee Releases](https://gitee.com/cjmNO1/train-live/releases)（主）或 [GitHub Releases](https://github.com/cjmNo1/TrainLive/releases) 下载最新 APK 直接安装。
 
 > 系统要求：Android 8.0+。Flyme 实况需 Flyme 11（AIOS）及以上；其他机型自动降级为普通常驻通知。
 
@@ -153,14 +154,14 @@
 | `flyme.permission.READ_NOTIFICATION_LIVE_STATE` | 检测 Flyme 实况开关 |
 | `RECEIVE_BOOT_COMPLETED` | 开机重排闹钟 |
 | `WAKE_LOCK` / `FOREGROUND_SERVICE` | 行程窗口内保活，结束立即释放 |
-| `INTERNET` | 查询 12306 公开时刻表补全到达时刻；检查 GitHub 更新 |
+| `INTERNET` | 查询 12306 公开时刻表补全到达时刻；检查 Gitee 更新 |
 | 查询已安装应用（`<queries>`） | 读取通知来源 App 的名称、图标，以及高德包可见性 |
 
 数据以本地处理为主：日历、识屏、通知内容、验证码匹配都不出设备，也不上报任何服务器。
 
 联网只有两处，均只在需要时发生：
 1. **12306 时刻表**：把车次号 + 日期发给 12306 公开接口，取回沿途到发时刻，本机缓存 12 小时；不带账号、不带 Cookie。
-2. **检查更新**：手动点击时请求一次 `api.github.com/repos/cjmNo1/TrainLive/releases/latest`，不注册、不带 token、不上报设备。
+2. **检查更新**：手动点击时请求一次 `gitee.com/api/v5/repos/cjmNO1/train-live/releases`（公开接口，不带 token、不上报设备），在正式版里取版本号最大的一条。
 
 ---
 
@@ -222,6 +223,7 @@
 
 | 版本 | 内容 |
 |---|---|
+| 2.2.1 | **检查更新 / 关于页 / 反馈入口迁移到 Gitee**：关于页源码链接、检查更新接口、诊断页「提交 Issue」全部改指 `gitee.com/cjmNO1/train-live`（Gitee 为主源，GitHub 保留镜像）；检查更新改为读 Gitee Releases 公开接口，在正式版里自动挑版本号最大的一条（跳过 `-beta` 等预发布 tag），资产与下载链接同步走 Gitee；诊断页预填参数改为 Gitee 的 `issue[title]` / `issue[body]`。 |
 | 2.2.0 | **开箱引导与权限向导**：①引导页滑动改为一次手势最多翻一页——掐掉 HorizontalScrollView 的系统惯性，拖拽限制在相邻页内，松手按位移决定翻页，快速一划不再连跳 2~3 页；②引导结束后新增权限向导，自动检查日历、通知权限、通知使用权、无障碍识屏，缺哪项引导开哪项，开完回到向导自动进入下一项，已授权打勾、可随时跳过；③关于页视觉美化：各分区加彩色圆点小标题、图标块、开发者 pill、引导回放与检查更新按钮统一浅蓝样式；④合入 2.2.0-beta 的滴滴打车 / 淘宝闪购 / 京东外卖实况（默认关闭，测试功能）。 |
 | 2.2.0-beta | **测试版：新增滴滴打车 / 淘宝闪购 / 京东外卖实况**（默认关闭，需到状态页自行开启）——读对应 App 的配送 / 接驾通知，生成带品牌色的实况卡：预计送达大字 + 骑手距离 / 商家副行 + 四节点配送进度轴（已接单→已取餐→配送中→已送达）；滴滴显示车牌 / 距离 / 到达时间。淘宝闪购读饿了么 / 淘宝闪购通知，京东外卖读京东外卖通知，均需授予通知使用权。此三项为**测试功能**，正则依赖通知文案，不同版本 / 地区文案可能有出入，欢迎反馈样本校准。本版合入 v2.1.0 的首次启动 4 页功能引导页。 |
 | 2.1.0 | **新增启动功能引导**：首次安装进入 4 页引导（行程实况 / 高德导航 / 验证码取件码 / 三分钟上手），采用淡紫青渐变 + 白色圆角卡；背景光斑漂浮、卡片依次上浮、车票进度生长、导航箭头弹出、绿橙码卡交替弹入、权限行依次弹出、页码点缩放与滑动吸附全部为原生属性动画，无新增依赖。看过一次后不再显示，关于页可「重新查看功能引导」；引导结束直达状态页便于授权。 |

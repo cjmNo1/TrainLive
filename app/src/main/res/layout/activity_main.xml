@@ -588,7 +588,7 @@
                             android:paddingTop="4dp"
                             android:paddingEnd="10dp"
                             android:paddingBottom="4dp"
-                            android:text="v2.2.0"
+                            android:text="v2.2.1"
                             android:textColor="#FFFFFFFF"
                             android:textSize="11sp"
                             android:textStyle="bold" />
@@ -839,7 +839,7 @@
                         android:layout_height="wrap_content"
                         android:layout_marginTop="10dp"
                         android:lineSpacingExtra="8dp"
-                        android:text="不注册、不登录、不上传行程。没有统计 SDK，没有广告位，也没有「云端大脑」。\n\n联网只有两处：拿车次号去 12306 查计划到达时刻；你主动点「检查更新」时，去 GitHub 读一次版本号。两处都不带设备标识、不带个人身份，查完就存在本机。卸载即清空。"
+                        android:text="不注册、不登录、不上传行程。没有统计 SDK，没有广告位，也没有「云端大脑」。\n\n联网只有两处：拿车次号去 12306 查计划到达时刻；你主动点「检查更新」时，去 Gitee 读一次版本号。两处都不带设备标识、不带个人身份，查完就存在本机。卸载即清空。"
                         android:textColor="#FF33363B"
                         android:textSize="13sp" />
                 </LinearLayout>
@@ -963,7 +963,7 @@
                         android:layout_height="wrap_content"
                         android:layout_marginTop="10dp"
                         android:lineSpacingExtra="8dp"
-                        android:text="源码在 GitHub 上，MIT 协议——看得懂、改得动、也随时能自己编译一份。发现问题欢迎提 issue。"
+                        android:text="源码在 Gitee 上，MIT 协议——看得懂、改得动、也随时能自己编译一份。发现问题欢迎提 issue。"
                         android:textColor="#FF33363B"
                         android:textSize="13sp" />
 
@@ -974,7 +974,7 @@
                         android:layout_marginTop="10dp"
                         android:background="@drawable/bg_demo_chip"
                         android:gravity="center"
-                        android:text="github.com/cjmNo1/TrainLive"
+                        android:text="gitee.com/cjmNO1/train-live"
                         android:textColor="#FF2E7BF6"
                         android:textSize="13sp"
                         android:textStyle="bold" />
@@ -1029,7 +1029,7 @@
                                 android:id="@+id/about_current"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:text="v2.2.0"
+                                android:text="v2.2.1"
                                 android:textColor="#FF1A1C20"
                                 android:textSize="15sp"
                                 android:textStyle="bold" />
@@ -1039,7 +1039,7 @@
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="3dp"
-                                android:text="看看 GitHub 上有没有新版本"
+                                android:text="看看 Gitee 上有没有新版本"
                                 android:textColor="#FF9AA0A8"
                                 android:textSize="11.5sp" />
                         </LinearLayout>
