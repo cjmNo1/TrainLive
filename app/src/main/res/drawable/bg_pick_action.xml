@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 取件卡「已取件」实心按钮：橙色，与取件码主题色一致 -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android">
+    <solid android:color="#FFEF6C00" />
+    <corners android:radius="9dp" />
+</shape>

@@ -113,6 +113,14 @@ class MainActivity : AppCompatActivity() {
     private lateinit var heroPager: HorizontalScrollView
     private lateinit var heroRow: LinearLayout
     private lateinit var heroDots: LinearLayout
+
+    // —— 行程页底部「取件记录」区 ——
+    private lateinit var pickupSection: View
+    private lateinit var pickupCount: TextView
+    private lateinit var pickupList: LinearLayout
+    /** 收「取件已归档」广播，刷新记录区；只在 Activity 存活期间注册 */
+    private var pickupReceiver: BroadcastReceiver? = null
+
     /** 轮播里正在展示的行程，顺序即页序（未结束的行程，按发车时间升序） */
     private var heroTrips: List<Trip> = emptyList()
     /** 当前页索引，重建轮播后用它把位置还原 */
@@ -145,6 +153,9 @@ class MainActivity : AppCompatActivity() {
         tripText = findViewById(R.id.trip_text)
         tripCount = findViewById(R.id.trip_count)
         tripList = findViewById(R.id.trip_list)
+        pickupSection = findViewById(R.id.pickup_section)
+        pickupCount = findViewById(R.id.pickup_count)
+        pickupList = findViewById(R.id.pickup_list)
         startButton = findViewById(R.id.start_button)
         a11yButton = findViewById(R.id.btn_a11y)
         notifListenerButton = findViewById(R.id.btn_notif_listener)
@@ -264,6 +275,16 @@ class MainActivity : AppCompatActivity() {
         })
         aboutVersion.setOnTouchListener { _, event -> diagTap.onTouchEvent(event) }
         refreshStatus()
+
+        // —— 取件记录区 ——
+        findViewById<View>(R.id.pickup_all_done).setOnClickListener {
+            com.xiaoyu.trainlive.extra.CodeLiveManager.markAllPicked(this)
+        }
+        registerPickupReceiver()
+        // 进程重启后把常驻取件卡补回来（通知不会自己恢复）
+        com.xiaoyu.trainlive.extra.CodeLiveManager.restoreOnLaunch(this)
+        renderPickups()
+        if (intent.getBooleanExtra(EXTRA_OPEN_PICKUPS, false)) scrollToPickups()
     }
 
     // ==================== 底部页签 ====================
@@ -273,6 +294,11 @@ class MainActivity : AppCompatActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         if (intent.getBooleanExtra("open_status", false)) switchTab(1)
+        if (intent.getBooleanExtra(EXTRA_OPEN_PICKUPS, false)) {
+            switchTab(0)
+            renderPickups()
+            scrollToPickups()
+        }
     }
 
     private fun switchTab(index: Int) {
@@ -338,6 +364,8 @@ class MainActivity : AppCompatActivity() {
         snapHandler.removeCallbacks(snapRunnable)
         downloadReceiver?.let { runCatching { unregisterReceiver(it) } }
         downloadReceiver = null
+        pickupReceiver?.let { runCatching { unregisterReceiver(it) } }
+        pickupReceiver = null
         super.onDestroy()
     }
 
@@ -594,6 +622,103 @@ class MainActivity : AppCompatActivity() {
         syncArrivals()
         refreshStatus()
         resumePendingDownload()
+        renderPickups()
+    }
+
+    // ==================== 取件记录区（行程页底部） ====================
+
+    /** 收归档广播：从通知卡点「已取件」后前台 Activity 也跟着刷记录区 */
+    private fun registerPickupReceiver() {
+        if (pickupReceiver != null) return
+        pickupReceiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                if (intent.action == ACTION_REFRESH_PICKUPS) renderPickups()
+            }
+        }
+        val filter = IntentFilter(ACTION_REFRESH_PICKUPS)
+        ContextCompat.registerReceiver(
+            this, pickupReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
+    }
+
+    /** 渲染行程页的取件记录：待取在前（橙码 + 已取件按钮），历史在后（灰删除线） */
+    private fun renderPickups() {
+        val store = com.xiaoyu.trainlive.data.PickupStore
+        store.prune(this)
+        val pending = store.pending(this)
+        val history = store.history(this)
+        if (pending.isEmpty() && history.isEmpty()) {
+            pickupSection.visibility = View.GONE
+            return
+        }
+        pickupSection.visibility = View.VISIBLE
+        pickupCount.text = if (pending.isEmpty()) "已全部取件" else "待取 ${pending.size} 批"
+        pickupList.removeAllViews()
+
+        if (pending.isNotEmpty()) {
+            pending.forEach { b -> pickupList.addView(buildPickupRow(b, picked = false)) }
+        }
+        if (history.isNotEmpty()) {
+            val head = TextView(this).apply {
+                text = "已取件 · 历史（保留 7 天）"
+                textSize = 11f
+                setTextColor(ContextCompat.getColor(this@MainActivity, R.color.text_secondary))
+                val pad = (2 * resources.displayMetrics.density).toInt()
+                setPadding(4, (14 * resources.displayMetrics.density).toInt(), 4, pad)
+            }
+            pickupList.addView(head)
+            history.take(5).forEach { b -> pickupList.addView(buildPickupRow(b, picked = true)) }
+        }
+    }
+
+    /** 一条取件记录行；已归档的置灰 + 删除线 + 去掉按钮 */
+    private fun buildPickupRow(
+        b: com.xiaoyu.trainlive.data.PickupStore.Batch,
+        picked: Boolean,
+    ): View {
+        val v = layoutInflater.inflate(R.layout.item_pickup_row, pickupList, false)
+        val source = v.findViewById<TextView>(R.id.pkrow_source)
+        val codes = v.findViewById<TextView>(R.id.pkrow_codes)
+        val time = v.findViewById<TextView>(R.id.pkrow_time)
+        val action = v.findViewById<TextView>(R.id.pkrow_action)
+        val icon = v.findViewById<TextView>(R.id.pkrow_icon)
+
+        source.text = "${b.source} · ${b.store}"
+        codes.text = b.displayCodes
+        val ts = if (picked && b.pickedAt > 0) b.pickedAt else b.receivedAt
+        time.text = DateFormat.format("MM-dd HH:mm", ts).toString()
+
+        val ink = ContextCompat.getColor(this, R.color.text_primary)
+        val secondary = ContextCompat.getColor(this, R.color.text_secondary)
+        val orange = ContextCompat.getColor(this, R.color.accent)
+        if (picked) {
+            icon.text = "✓"
+            source.setTextColor(secondary)
+            codes.setTextColor(secondary)
+            source.paint.isStrikeThruText = true
+            codes.paint.isStrikeThruText = true
+            action.visibility = View.GONE
+        } else {
+            icon.text = "📦"
+            source.setTextColor(ink)
+            codes.setTextColor(orange)
+            action.setTextColor(orange)
+            action.setOnClickListener {
+                com.xiaoyu.trainlive.extra.CodeLiveManager.markPicked(this, b.id)
+                renderPickups()
+            }
+        }
+        return v
+    }
+
+    /** 通知点「查看全部」进来后，滚到行程页底部的取件记录区 */
+    private fun scrollToPickups() {
+        pageTrips.post {
+            val section = findViewById<View>(R.id.pickup_section)
+            if (section.visibility == View.VISIBLE) {
+                pageTrips.smoothScrollTo(0, section.top)
+            }
+        }
     }
 
     /** Android 12+ 精确闹钟权限：跳系统设置页授权 */
@@ -1495,5 +1620,10 @@ class MainActivity : AppCompatActivity() {
         private const val HISTORY_PAGE = 20
         /** 关于页的开源地址 */
         private const val GITEE_URL = "https://gitee.com/cjmNO1/train-live"
+
+        // 取件码实况卡点击「查看全部」时带这个 extra，打开 App 直接跳到行程页取件记录区
+        const val EXTRA_OPEN_PICKUPS = "open_pickups"
+        /** 归档后由 CodeLiveManager 发广播，通知前台的行程页刷新记录区 */
+        const val ACTION_REFRESH_PICKUPS = "com.xiaoyu.trainlive.REFRESH_PICKUPS"
     }
 }
