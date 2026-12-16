@@ -300,8 +300,11 @@ class MainActivity : AppCompatActivity() {
     private fun applyTabBarInsets() {
         val bar = findViewById<View>(R.id.tab_bar)
         ViewCompat.setOnApplyWindowInsetsListener(bar) { v, insets ->
-            val bottom = insets.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom
-            v.setPadding(v.paddingLeft, v.paddingTop, v.paddingRight, bottom)
+            val systemBottom = insets.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom
+            // 在原 12dp 基础上再留 18dp：Flyme 的 navigationBars inset 常为 0，
+            // 直接 setPadding(bottom) 会把底栏的自身余量抹掉，看起来贴着屏幕底边。
+            val extraBottom = (18 * resources.displayMetrics.density).toInt()
+            v.setPadding(v.paddingLeft, v.paddingTop, v.paddingRight, systemBottom + extraBottom)
             insets
         }
         val pages = findViewById<android.widget.FrameLayout>(R.id.page_container)
