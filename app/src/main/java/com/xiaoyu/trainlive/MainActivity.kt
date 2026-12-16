@@ -176,8 +176,6 @@ class MainActivity : AppCompatActivity() {
         tabTrips.setOnClickListener { switchTab(0) }
         tabStatus.setOnClickListener { switchTab(1) }
         tabAbout.setOnClickListener { switchTab(2) }
-        // 高德式凸起主按钮：与首页主按钮共用同一套权限申请逻辑
-        findViewById<View>(R.id.tab_main).setOnClickListener { onStartClicked() }
         setupHeroPager()
         applyTabBarInsets()
         switchTab(0)

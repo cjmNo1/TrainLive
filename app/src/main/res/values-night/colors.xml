@@ -24,7 +24,6 @@
     <color name="glass_line">#2EFFFFFF</color>
     <color name="tabbar_bg">#B31A243C</color>
     <color name="tabbar_stroke">#2EFFFFFF</color>
-    <color name="tab_main_stroke">#FF14203A</color>
     <color name="switch_off">#FF4A556B</color>
 
     <!-- 系统栏 -->

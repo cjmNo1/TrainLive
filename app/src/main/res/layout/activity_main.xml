@@ -1161,42 +1161,6 @@
                     android:textSize="10sp" />
             </LinearLayout>
 
-            <!-- 凸起主按钮：与首页「启用行程提醒」同一动作 -->
-            <FrameLayout
-                android:id="@+id/tab_main"
-                android:layout_width="56dp"
-                android:layout_height="56dp"
-                android:layout_marginStart="4dp"
-                android:layout_marginEnd="4dp"
-                android:background="@drawable/bg_tab_main"
-                android:clickable="true"
-                android:focusable="true"
-                android:foreground="?attr/selectableItemBackgroundBorderless">
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="match_parent"
-                    android:gravity="center"
-                    android:orientation="vertical">
-
-                    <ImageView
-                        android:layout_width="17dp"
-                        android:layout_height="17dp"
-                        android:contentDescription="@null"
-                        android:src="@drawable/ic_train_card"
-                        android:tint="@color/on_accent" />
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="2dp"
-                        android:text="启用"
-                        android:textColor="@color/on_accent"
-                        android:textSize="9sp"
-                        android:textStyle="bold" />
-                </LinearLayout>
-            </FrameLayout>
-
             <LinearLayout
                 android:id="@+id/tab_about"
                 android:layout_width="0dp"
