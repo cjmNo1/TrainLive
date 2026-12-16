@@ -10,6 +10,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
@@ -38,12 +39,14 @@ import android.widget.TextView
 import android.widget.TimePicker
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
+import androidx.appcompat.app.AppCompatDelegate
 import java.util.Calendar
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.ColorUtils
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import com.xiaoyu.trainlive.capture.ScreenReaderService
 import com.xiaoyu.trainlive.capture.TripNotificationListener
 import com.xiaoyu.trainlive.data.CalendarRepository
@@ -135,6 +138,7 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
+        applySystemBarAppearance()
         TripStore.init(applicationContext)
 
         statusText = findViewById(R.id.status_text)
@@ -172,6 +176,8 @@ class MainActivity : AppCompatActivity() {
         tabTrips.setOnClickListener { switchTab(0) }
         tabStatus.setOnClickListener { switchTab(1) }
         tabAbout.setOnClickListener { switchTab(2) }
+        // 高德式凸起主按钮：与首页主按钮共用同一套权限申请逻辑
+        findViewById<View>(R.id.tab_main).setOnClickListener { onStartClicked() }
         setupHeroPager()
         applyTabBarInsets()
         switchTab(0)
@@ -292,7 +298,7 @@ class MainActivity : AppCompatActivity() {
      * 的机型 insets 为 0，等于什么都没做。
      */
     private fun applyTabBarInsets() {
-        val bar = findViewById<LinearLayout>(R.id.tab_bar)
+        val bar = findViewById<View>(R.id.tab_bar)
         ViewCompat.setOnApplyWindowInsetsListener(bar) { v, insets ->
             val bottom = insets.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom
             v.setPadding(v.paddingLeft, v.paddingTop, v.paddingRight, bottom)
@@ -304,6 +310,18 @@ class MainActivity : AppCompatActivity() {
             v.setPadding(0, top, 0, 0)
             insets
         }
+    }
+
+    /**
+     * 显式同步系统栏图标明暗：Flyme 对主题的 windowLightStatusBar 支持不完整，
+     * 深色下状态栏图标会保持深灰，这里按当前 uiMode 强制刷一次。
+     */
+    private fun applySystemBarAppearance() {
+        val night = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK ==
+            Configuration.UI_MODE_NIGHT_YES
+        val controller = WindowInsetsControllerCompat(window, window.decorView)
+        controller.isAppearanceLightStatusBars = !night
+        controller.isAppearanceLightNavigationBars = !night
     }
 
     /** 滚动停止 140ms 后吸附到最近一张卡；fling 途中每次滚动变化都会把计时重置 */

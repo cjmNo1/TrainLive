@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  A 版页面底：浅蓝渐变 + 两团柔光。
+  用 layer-list 而不是在代码里画：Activity / 引导页 / 诊断页共用同一主题背景。
+-->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="rectangle">
+            <gradient
+                android:angle="315"
+                android:endColor="@color/bg_end"
+                android:startColor="@color/bg_start"
+                android:type="linear" />
+        </shape>
+    </item>
+    <!-- 左上蓝色柔光 -->
+    <item
+        android:left="0dp"
+        android:top="0dp"
+        android:right="220dp"
+        android:bottom="360dp"
+        android:gravity="top|left">
+        <shape android:shape="oval">
+            <gradient
+                android:centerX="0.35"
+                android:centerY="0.35"
+                android:endColor="@android:color/transparent"
+                android:gradientRadius="180dp"
+                android:startColor="@color/orb_blue"
+                android:type="radial" />
+        </shape>
+    </item>
+    <!-- 右下青蓝柔光 -->
+    <item
+        android:left="180dp"
+        android:top="260dp"
+        android:right="0dp"
+        android:bottom="0dp"
+        android:gravity="bottom|right">
+        <shape android:shape="oval">
+            <gradient
+                android:centerX="0.6"
+                android:centerY="0.6"
+                android:endColor="@android:color/transparent"
+                android:gradientRadius="200dp"
+                android:startColor="@color/orb_cyan"
+                android:type="radial" />
+        </shape>
+    </item>
+</layer-list>

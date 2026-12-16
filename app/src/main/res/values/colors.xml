@@ -1,5 +1,40 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- ========== A 版 · 酷安蓝液态玻璃：浅色语义色 ========== -->
+    <color name="accent">#FF2E7BF6</color>
+    <color name="accent_light">#FF6BA8FF</color>
+    <color name="accent_deep">#FF183494</color>
+
+    <!-- 页面背景渐变 -->
+    <color name="bg_start">#FFEAF3FF</color>
+    <color name="bg_end">#FFD8E8FF</color>
+    <color name="orb_blue">#332E7BF6</color>
+    <color name="orb_cyan">#2A6BA8FF</color>
+
+    <!-- 文本 -->
+    <color name="text_primary">#FF10131A</color>
+    <color name="text_secondary">#FF8A8F98</color>
+    <color name="on_accent">#FFFFFFFF</color>
+    <color name="on_accent_dim">#B8FFFFFF</color>
+
+    <!-- 容器 / 分隔 -->
+    <color name="card_bg">#FFFFFFFF</color>
+    <color name="card_stroke">#14FFFFFF</color>
+    <color name="divider">#14000000</color>
+    <color name="glass_line">#26FFFFFF</color>
+    <color name="tabbar_bg">#E6FFFFFF</color>
+    <color name="tabbar_stroke">#B3FFFFFF</color>
+    <color name="tab_main_stroke">#FFFFFFFF</color>
+    <color name="switch_off">#FFD6DBE3</color>
+
+    <!-- 系统栏 -->
+    <color name="status_bar_color">#FFEAF3FF</color>
+    <color name="nav_bar_color">#FFF4F6FA</color>
+
+    <!-- 票面渐变（火车） -->
+    <color name="hero_start">#FF2E7BF6</color>
+    <color name="hero_end">#FF6BA8FF</color>
+
     <!-- 卡片场景图标颜色：浅色模式深墨 -->
     <color name="live_icon_tint">#FF16181C</color>
 

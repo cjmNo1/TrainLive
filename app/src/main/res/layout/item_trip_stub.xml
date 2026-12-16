@@ -52,7 +52,7 @@
                 android:layout_marginStart="6dp"
                 android:maxLines="1"
                 android:text="高铁"
-                android:textColor="#FF9AA0A8"
+                android:textColor="@color/text_secondary"
                 android:textSize="9.5sp" />
 
             <TextView
@@ -63,7 +63,7 @@
                 android:gravity="end"
                 android:maxLines="1"
                 android:text="运行中"
-                android:textColor="#FF2E7BF6"
+                android:textColor="@color/accent"
                 android:textSize="10.5sp" />
         </LinearLayout>
 
@@ -86,7 +86,7 @@
             android:ellipsize="end"
             android:maxLines="1"
             android:text="18:44 → 21:34 · 03 车 06B"
-            android:textColor="#FF8A8F98"
+            android:textColor="@color/text_secondary"
             android:textSize="11sp" />
 
         <TextView
@@ -96,7 +96,7 @@
             android:layout_marginTop="2dp"
             android:ellipsize="end"
             android:maxLines="1"
-            android:textColor="#FFB6BCC5"
+            android:textColor="@color/text_secondary"
             android:textSize="9.5sp" />
     </LinearLayout>
 </LinearLayout>

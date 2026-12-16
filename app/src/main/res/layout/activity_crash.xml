@@ -33,7 +33,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:padding="10dp"
-            android:textColor="#FF33363B"
+            android:textColor="@color/text_primary"
             android:textIsSelectable="true"
             android:textSize="11sp"
             android:typeface="monospace" />

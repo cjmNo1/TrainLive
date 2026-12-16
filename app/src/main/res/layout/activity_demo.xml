@@ -22,7 +22,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="预览效果"
-            android:textColor="#FF10131A"
+            android:textColor="@color/text_primary"
             android:textSize="23sp"
             android:textStyle="bold" />
 
@@ -32,7 +32,7 @@
             android:layout_marginTop="7dp"
             android:lineSpacingExtra="4dp"
             android:text="还没到出行那天？这里可以立刻生成一趟演示行程，状态栏胶囊、通知卡片、负一屏小组件、首页大卡都会按真实链路跟着变。演示行程不会和你的真实行程混在一起，随时可清掉。"
-            android:textColor="#FF6B7280"
+            android:textColor="@color/text_secondary"
             android:textSize="13sp" />
 
         <!-- ================= 火车 ================= -->
@@ -48,14 +48,14 @@
                 android:layout_height="16dp"
                 android:contentDescription="@null"
                 android:src="@drawable/ic_train_card"
-                android:tint="#FF2E7BF6" />
+                android:tint="@color/accent" />
 
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="7dp"
                 android:text="火车 · G2561 北京南 → 上海虹桥"
-                android:textColor="#FF10131A"
+                android:textColor="@color/text_primary"
                 android:textSize="13.5sp"
                 android:textStyle="bold" />
         </LinearLayout>
@@ -100,14 +100,14 @@
                 android:layout_height="16dp"
                 android:contentDescription="@null"
                 android:src="@drawable/ic_flight_card"
-                android:tint="#FF2E7BF6" />
+                android:tint="@color/accent" />
 
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="7dp"
                 android:text="航班 · MU5108 首都T3 → 虹桥T2"
-                android:textColor="#FF10131A"
+                android:textColor="@color/text_primary"
                 android:textSize="13.5sp"
                 android:textStyle="bold" />
         </LinearLayout>
@@ -151,14 +151,14 @@
                 android:layout_height="16dp"
                 android:contentDescription="@null"
                 android:src="@drawable/ic_movie_card"
-                android:tint="#FF2E7BF6" />
+                android:tint="@color/accent" />
 
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="7dp"
                 android:text="电影演出 · 封神第二部 万达影城"
-                android:textColor="#FF10131A"
+                android:textColor="@color/text_primary"
                 android:textSize="13.5sp"
                 android:textStyle="bold" />
         </LinearLayout>

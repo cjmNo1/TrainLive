@@ -1,17 +1,26 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!--
-      固定浅色 + 无 ActionBar：标题由界面自己排版，贴近 Flyme AIOS 2 的克制风格。
-      主色统一为深墨 #16181C，与实况卡片、主按钮同色系。
+      A 版 · 酷安蓝液态玻璃：跟随系统深浅色。
+      页面背景 / 系统栏 / 强调色全部走语义资源，values-night 下自动换深蓝墨色。
     -->
-    <style name="Theme.TrainLive" parent="Theme.MaterialComponents.Light.NoActionBar">
-        <item name="colorPrimary">#FF16181C</item>
-        <item name="colorPrimaryDark">#FF16181C</item>
-        <item name="colorAccent">#FF16181C</item>
-        <item name="colorSecondary">#FF16181C</item>
-        <item name="android:windowBackground">#FFF2F3F5</item>
-        <item name="android:statusBarColor">#FFF2F3F5</item>
-        <item name="android:windowLightStatusBar">true</item>
-        <item name="android:navigationBarColor">#FFF2F3F5</item>
+    <style name="Theme.TrainLive" parent="Theme.MaterialComponents.DayNight.NoActionBar">
+        <item name="colorPrimary">@color/accent</item>
+        <item name="colorPrimaryDark">@color/accent_deep</item>
+        <item name="colorAccent">@color/accent</item>
+        <item name="colorSecondary">@color/accent</item>
+        <!-- Switch / CheckBox 选中态跟随品牌蓝；不设的话深色下会退回系统黑 -->
+        <item name="colorControlActivated">@color/accent</item>
+        <item name="android:colorControlActivated">@color/accent</item>
+
+        <item name="android:windowBackground">@drawable/bg_app_gradient</item>
+        <item name="android:statusBarColor">@color/status_bar_color</item>
+        <item name="android:windowLightStatusBar">@bool/light_status_bar</item>
+        <item name="android:navigationBarColor">@color/nav_bar_color</item>
+        <item name="android:windowLightNavigationBar">@bool/light_navigation_bar</item>
+
+        <item name="android:colorForeground">@color/text_primary</item>
+        <item name="android:textColorPrimary">@color/text_primary</item>
+        <item name="android:textColorSecondary">@color/text_secondary</item>
     </style>
 </resources>

@@ -1,6 +1,7 @@
 package com.xiaoyu.trainlive
 
 import android.app.Application
+import androidx.appcompat.app.AppCompatDelegate
 import android.content.Intent
 import android.os.Build
 import android.util.Log
@@ -20,6 +21,8 @@ class TrainLiveApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        // A 版主题：跟随系统深浅色，App 内所有语义色会自动切到 values-night
+        AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM)
         // 诊断缓冲先初始化：后面任何进程内组件写日志都要能落盘
         com.xiaoyu.trainlive.diag.Diag.init(this)
         installCrashHandler()

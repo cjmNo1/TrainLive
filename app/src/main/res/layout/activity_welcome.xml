@@ -48,7 +48,7 @@
                 android:layout_height="26dp"
                 android:contentDescription="@null"
                 android:src="@drawable/ic_train_card"
-                android:tint="#FF2E7BF6" />
+                android:tint="@color/accent" />
 
             <TextView
                 android:layout_width="wrap_content"
@@ -69,7 +69,7 @@
                 android:paddingEnd="9dp"
                 android:paddingBottom="3dp"
                 android:text="2.0"
-                android:textColor="#FF6B7280"
+                android:textColor="@color/text_secondary"
                 android:textSize="10sp" />
 
             <TextView
@@ -78,7 +78,7 @@
                 android:layout_weight="1"
                 android:gravity="end"
                 android:text="三分钟上手"
-                android:textColor="#FF8A8F98"
+                android:textColor="@color/text_secondary"
                 android:textSize="12sp" />
         </LinearLayout>
 
@@ -218,7 +218,7 @@
                             android:layout_height="wrap_content"
                             android:layout_marginTop="13dp"
                             android:text="进度到哪，卡片就走到哪"
-                            android:textColor="#FF9AA0A8"
+                            android:textColor="@color/text_secondary"
                             android:textSize="11.5sp" />
                     </LinearLayout>
                 </LinearLayout>
@@ -305,7 +305,7 @@
                                     android:layout_height="wrap_content"
                                     android:layout_marginTop="6dp"
                                     android:text="进入 站前大道"
-                                    android:textColor="#FF8A8F98"
+                                    android:textColor="@color/text_secondary"
                                     android:textSize="12.5sp" />
                             </LinearLayout>
                         </LinearLayout>
@@ -456,7 +456,7 @@
                             android:layout_height="wrap_content"
                             android:layout_marginTop="14dp"
                             android:text="点按即复制 · 验证码 5 分钟 / 取件码 30 分钟"
-                            android:textColor="#FF9AA0A8"
+                            android:textColor="@color/text_secondary"
                             android:textSize="11.5sp" />
                     </LinearLayout>
                 </LinearLayout>
@@ -525,7 +525,7 @@
                                 android:contentDescription="@null"
                                 android:padding="7dp"
                                 android:src="@drawable/ic_calendar"
-                                android:tint="#FF2E7BF6" />
+                                android:tint="@color/accent" />
 
                             <TextView
                                 android:layout_width="wrap_content"
@@ -543,7 +543,7 @@
                                 android:layout_weight="1"
                                 android:gravity="end"
                                 android:text="读出车票行程"
-                                android:textColor="#FF9AA0A8"
+                                android:textColor="@color/text_secondary"
                                 android:textSize="12sp" />
                         </LinearLayout>
 
@@ -580,7 +580,7 @@
                                 android:layout_weight="1"
                                 android:gravity="end"
                                 android:text="识别验证码 / 取件码"
-                                android:textColor="#FF9AA0A8"
+                                android:textColor="@color/text_secondary"
                                 android:textSize="12sp" />
                         </LinearLayout>
 
@@ -617,7 +617,7 @@
                                 android:layout_weight="1"
                                 android:gravity="end"
                                 android:text="补全检票口 / 晚点"
-                                android:textColor="#FF9AA0A8"
+                                android:textColor="@color/text_secondary"
                                 android:textSize="12sp" />
                         </LinearLayout>
 
@@ -631,7 +631,7 @@
                             android:paddingEnd="12dp"
                             android:paddingBottom="10dp"
                             android:text="在「状态」页逐项开启，显示「已连接 / 已授权」即通过"
-                            android:textColor="#FF6B7280"
+                            android:textColor="@color/text_secondary"
                             android:textSize="11.5sp" />
                     </LinearLayout>
                 </LinearLayout>

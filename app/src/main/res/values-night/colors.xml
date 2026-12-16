@@ -1,8 +1,43 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- 深色模式：图标转白，避免在深色卡片上糊掉 -->
+    <!-- ========== A 版 · 酷安蓝液态玻璃：深色语义色 ========== -->
+    <color name="accent">#FF6BA8FF</color>
+    <color name="accent_light">#FF9CC4FF</color>
+    <color name="accent_deep">#FF2E7BF6</color>
+
+    <!-- 深色背景：低亮墨蓝 + 蓝色辉光 -->
+    <color name="bg_start">#FF17203A</color>
+    <color name="bg_end">#FF070C18</color>
+    <color name="orb_blue">#4D2E7BF6</color>
+    <color name="orb_cyan">#3A22D3EE</color>
+
+    <!-- 文本 -->
+    <color name="text_primary">#FFEDF2FF</color>
+    <color name="text_secondary">#FF9AA8C4</color>
+    <color name="on_accent">#FF08101F</color>
+    <color name="on_accent_dim">#CC08101F</color>
+
+    <!-- 容器 / 分隔 -->
+    <color name="card_bg">#1AFFFFFF</color>
+    <color name="card_stroke">#2EFFFFFF</color>
+    <color name="divider">#24FFFFFF</color>
+    <color name="glass_line">#2EFFFFFF</color>
+    <color name="tabbar_bg">#B31A243C</color>
+    <color name="tabbar_stroke">#2EFFFFFF</color>
+    <color name="tab_main_stroke">#FF14203A</color>
+    <color name="switch_off">#FF4A556B</color>
+
+    <!-- 系统栏 -->
+    <color name="status_bar_color">#FF17203A</color>
+    <color name="nav_bar_color">#FF070C18</color>
+
+    <!-- 票面渐变（火车）：深色下仍保持品牌蓝，稍降亮 -->
+    <color name="hero_start">#FF245AB8</color>
+    <color name="hero_end">#FF4E86E8</color>
+
+    <!-- 卡片场景图标颜色：深色模式转白 -->
     <color name="live_icon_tint">#FFFFFFFF</color>
 
-    <!-- 行程进度条底色（已行进段用状态色，随卡片动态变化） -->
+    <!-- 行程进度条底色 -->
     <color name="track_bg">#FF3A3F47</color>
 </resources>

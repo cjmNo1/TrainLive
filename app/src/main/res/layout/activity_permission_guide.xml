@@ -25,7 +25,7 @@
                 android:layout_height="26dp"
                 android:contentDescription="@null"
                 android:src="@drawable/ic_train_card"
-                android:tint="#FF2E7BF6" />
+                android:tint="@color/accent" />
 
             <TextView
                 android:layout_width="wrap_content"
@@ -42,7 +42,7 @@
                 android:layout_weight="1"
                 android:gravity="end"
                 android:text="开启前的准备"
-                android:textColor="#FF8A8F98"
+                android:textColor="@color/text_secondary"
                 android:textSize="12sp" />
         </LinearLayout>
 
@@ -88,7 +88,7 @@
                     android:background="@drawable/bg_about_icon"
                     android:gravity="center"
                     android:text="1"
-                    android:textColor="#FF2E7BF6"
+                    android:textColor="@color/accent"
                     android:textSize="13sp"
                     android:textStyle="bold" />
 
@@ -112,7 +112,7 @@
                         android:layout_height="wrap_content"
                         android:layout_marginTop="2dp"
                         android:text="读出车票行程"
-                        android:textColor="#FF9AA0A8"
+                        android:textColor="@color/text_secondary"
                         android:textSize="11.5sp" />
                 </LinearLayout>
 
@@ -121,7 +121,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="待开启"
-                    android:textColor="#FF9AA0A8"
+                    android:textColor="@color/text_secondary"
                     android:textSize="11sp" />
             </LinearLayout>
 
@@ -142,7 +142,7 @@
                     android:background="@drawable/bg_about_icon"
                     android:gravity="center"
                     android:text="2"
-                    android:textColor="#FF2E7BF6"
+                    android:textColor="@color/accent"
                     android:textSize="13sp"
                     android:textStyle="bold" />
 
@@ -166,7 +166,7 @@
                         android:layout_height="wrap_content"
                         android:layout_marginTop="2dp"
                         android:text="让实况卡显示出来"
-                        android:textColor="#FF9AA0A8"
+                        android:textColor="@color/text_secondary"
                         android:textSize="11.5sp" />
                 </LinearLayout>
 
@@ -175,7 +175,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="待开启"
-                    android:textColor="#FF9AA0A8"
+                    android:textColor="@color/text_secondary"
                     android:textSize="11sp" />
             </LinearLayout>
 
@@ -196,7 +196,7 @@
                     android:background="@drawable/bg_about_icon"
                     android:gravity="center"
                     android:text="3"
-                    android:textColor="#FF2E7BF6"
+                    android:textColor="@color/accent"
                     android:textSize="13sp"
                     android:textStyle="bold" />
 
@@ -220,7 +220,7 @@
                         android:layout_height="wrap_content"
                         android:layout_marginTop="2dp"
                         android:text="识别验证码、取件码"
-                        android:textColor="#FF9AA0A8"
+                        android:textColor="@color/text_secondary"
                         android:textSize="11.5sp" />
                 </LinearLayout>
 
@@ -229,7 +229,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="待开启"
-                    android:textColor="#FF9AA0A8"
+                    android:textColor="@color/text_secondary"
                     android:textSize="11sp" />
             </LinearLayout>
 
@@ -250,7 +250,7 @@
                     android:background="@drawable/bg_about_icon"
                     android:gravity="center"
                     android:text="4"
-                    android:textColor="#FF2E7BF6"
+                    android:textColor="@color/accent"
                     android:textSize="13sp"
                     android:textStyle="bold" />
 
@@ -274,7 +274,7 @@
                         android:layout_height="wrap_content"
                         android:layout_marginTop="2dp"
                         android:text="补全检票口与晚点"
-                        android:textColor="#FF9AA0A8"
+                        android:textColor="@color/text_secondary"
                         android:textSize="11.5sp" />
                 </LinearLayout>
 
@@ -283,7 +283,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="待开启"
-                    android:textColor="#FF9AA0A8"
+                    android:textColor="@color/text_secondary"
                     android:textSize="11sp" />
             </LinearLayout>
         </LinearLayout>
@@ -310,7 +310,7 @@
             android:gravity="center"
             android:padding="10dp"
             android:text="跳过，稍后在「状态」页开启"
-            android:textColor="#FF8A8F98"
+            android:textColor="@color/text_secondary"
             android:textSize="12sp" />
     </LinearLayout>
 </FrameLayout>

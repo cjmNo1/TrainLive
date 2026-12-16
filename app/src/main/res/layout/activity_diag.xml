@@ -12,7 +12,7 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#FFF4F6FA"
+    android:background="@drawable/bg_app_gradient"
     android:orientation="vertical">
 
     <!-- ===== 标题栏 ===== -->
@@ -36,7 +36,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="诊断信息"
-                android:textColor="#FF10131A"
+                android:textColor="@color/text_primary"
                 android:textSize="25sp"
                 android:textStyle="bold" />
 
@@ -45,7 +45,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
                 android:text="识屏与通知到底抓到了什么"
-                android:textColor="#FF8A8F98"
+                android:textColor="@color/text_secondary"
                 android:textSize="12.5sp" />
         </LinearLayout>
 
@@ -86,7 +86,7 @@
                 android:layout_marginStart="4dp"
                 android:letterSpacing="0.06"
                 android:text="运行状态"
-                android:textColor="#FF9AA0A8"
+                android:textColor="@color/text_secondary"
                 android:textSize="11sp" />
 
             <TextView
@@ -97,7 +97,7 @@
                 android:background="@drawable/bg_card"
                 android:lineSpacingExtra="8dp"
                 android:padding="16dp"
-                android:textColor="#FF33363B"
+                android:textColor="@color/text_primary"
                 android:textIsSelectable="true"
                 android:textSize="12.5sp" />
 
@@ -133,7 +133,7 @@
                         android:background="@drawable/bg_chip"
                         android:text="保存日志"
                         android:textAllCaps="false"
-                        android:textColor="#FF5A5F68"
+                        android:textColor="@color/text_secondary"
                         android:textSize="13.5sp" />
                 </LinearLayout>
 
@@ -151,7 +151,7 @@
                         android:background="@drawable/bg_chip"
                         android:text="分享日志"
                         android:textAllCaps="false"
-                        android:textColor="#FF5A5F68"
+                        android:textColor="@color/text_secondary"
                         android:textSize="13.5sp" />
 
                     <Button
@@ -176,7 +176,7 @@
                 android:layout_marginTop="22dp"
                 android:letterSpacing="0.06"
                 android:text="抓取记录（新的在上）"
-                android:textColor="#FF9AA0A8"
+                android:textColor="@color/text_secondary"
                 android:textSize="11sp" />
 
             <TextView
@@ -188,7 +188,7 @@
                 android:fontFamily="monospace"
                 android:lineSpacingExtra="7dp"
                 android:padding="14dp"
-                android:textColor="#FF33363B"
+                android:textColor="@color/text_primary"
                 android:textIsSelectable="true"
                 android:textSize="11.5sp" />
 
@@ -199,7 +199,7 @@
                 android:layout_marginTop="14dp"
                 android:lineSpacingExtra="6dp"
                 android:text="看不懂没关系，整段复制发出来就行。关键是看「读屏」那几行有没有出现 12306 的包名，以及它后面跟的是「未识别」还是「新增」。\n\n「保存日志」存到 下载/TrainLive/；「分享日志」可直接发给别人；「提交到 Gitee Issue」会打开浏览器新建 Issue 并预填日志。"
-                android:textColor="#FF8A8F98"
+                android:textColor="@color/text_secondary"
                 android:textSize="12sp" />
 
             <TextView
@@ -209,7 +209,7 @@
                 android:layout_marginTop="10dp"
                 android:gravity="center"
                 android:text="清空记录"
-                android:textColor="#FF9AA0A8"
+                android:textColor="@color/text_secondary"
                 android:textSize="12.5sp" />
         </LinearLayout>
     </ScrollView>

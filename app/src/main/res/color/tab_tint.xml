@@ -6,6 +6,6 @@
   LinearLayout.setSelected() 会把 selected 状态分发给子 View，一处切换全生效。
 -->
 <selector xmlns:android="http://schemas.android.com/apk/res/android">
-    <item android:state_selected="true" android:color="#FF2E7BF6" />
-    <item android:color="#FF9AA0A8" />
+    <item android:state_selected="true" android:color="@color/accent" />
+    <item android:color="@color/text_secondary" />
 </selector>
