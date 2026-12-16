@@ -3,15 +3,40 @@ package com.xiaoyu.trainlive.extra
 /** 从通知文案里认验证码 / 取件码。纯本地正则，不联网。 */
 object CodeParser {
 
-    data class Hit(val code: String, val pickup: Boolean) {
+    data class Hit(
+        val code: String,
+        val pickup: Boolean,
+        /** 取件码可能一次收到多个（如菜鸟驿站「取件码为8-5-4978, 2-2-1859等」）。
+         *  第一个即 [code]，用于胶囊与主显示；全量用于卡片逐条展示与一并复制。 */
+        val codes: List<String> = listOf(code),
+    ) {
         val label: String get() = if (pickup) "取件码" else "验证码"
+        val count: Int get() = codes.size
     }
 
-    /** 取件码：8-2-3012 / A1-2-3 / 1234 这种，允许 1~4 段用 - 连接 */
+    /** 单个码本体：8-2-3012 / A1-2-3 / 97798167（熊猫柜 8 位纯数字）这种，单段放宽到 1~8 位、最多 4 段 */
+    private const val CODE = "[A-Za-z0-9]{1,8}(?:-[A-Za-z0-9]{1,8}){0,3}"
+
+    /** 码与码之间的分隔：逗号/顿号/分号、「和/及」、或单纯空白 */
+    private const val SEP = "(?:\\s*[,，、;；]\\s*|\\s*(?:和|及)\\s*|\\s+)"
+
+    /** 取件码整串：关键词 + 可选引导词 + 一串码（覆盖「为A, B等」「分别是A和B」「A、B、C」） */
     private val PICKUP_AFTER = Regex(
-        """(?:取件码|取货码|提货码|取餐码|取件号|取件凭证)\s*(?:为|是|:|：)?\s*([A-Za-z0-9]{1,4}(?:-[A-Za-z0-9]{1,4}){0,3})""",
+        """(?:取件码|取货码|提货码|取餐码|取件号|取件凭证)\s*(?:分别是|分别为|是|为|[:：])?\s*($CODE(?:$SEP$CODE)*)""",
         RegexOption.IGNORE_CASE,
     )
+
+    /**
+     * 取件码倒装句：「凭B-1941取货」「请凭57-58-2964到XX取件」「凭A528-99到XX领取」。
+     * 码在「凭」之后、动作词之前，中间可夹地址/格口/单号尾号等文字（不含字母数字，避免吞进地址里的编号）。
+     * 申通/韵达/中通/极兔/邮政大量用此句式，必须支持。
+     */
+    private val PICKUP_BEFORE = Regex(
+        """凭\s*($CODE(?:$SEP$CODE)*)[^0-9A-Za-z]{0,30}?(?:取件|取货|领取)""",
+        RegexOption.IGNORE_CASE,
+    )
+
+    private val CODE_RE = Regex(CODE)
 
     /** 验证码：关键词在前的阿拉伯数字（允许 123 456 这种中间带空格） */
     private val VERIFY_AFTER = Regex(
@@ -29,13 +54,22 @@ object CodeParser {
         """(?<![0-9])([0-9](?:\s?[0-9]){3,7})(?![0-9])[^0-9]{0,10}(?:验证码|校验码|动态码|确认码)""",
     )
 
-    fun detect(raw: String): Hit? {
+    /** 返回检测到的码：取件码会返回全部（可能多个），验证码只取一个。 */
+    fun detectAll(raw: String): Hit? {
         if (raw.isBlank()) return null
         val text = raw.replace('\u3000', ' ').replace(Regex("\\s+"), " ").trim()
 
-        val pickup = if (text.contains("码") && PICKUP_AFTER.containsMatchIn(text)) {
-            PICKUP_AFTER.find(text)?.let { sanitizePickup(it.groupValues[1]) }
-        } else null
+        fun pickFrom(pattern: Regex): List<String>? =
+            pattern.find(text)?.groupValues?.get(1)
+                ?.let { CODE_RE.findAll(it).map { m -> sanitizePickup(m.value) }.filterNotNull().distinct().toList() }
+                ?.filter { it.isNotEmpty() }
+
+        // 先匹配「取件码A」关键词式；没有再试「凭A取货」倒装句
+        val pickupCodes = when {
+            text.contains("码") && PICKUP_AFTER.containsMatchIn(text) -> pickFrom(PICKUP_AFTER)
+            PICKUP_BEFORE.containsMatchIn(text) -> pickFrom(PICKUP_BEFORE)
+            else -> null
+        }
 
         val verifyAfter = if (VERIFY_AFTER.containsMatchIn(text)) {
             VERIFY_AFTER.find(text)?.groupValues?.get(1)?.replace(" ", "")
@@ -52,16 +86,20 @@ object CodeParser {
 
         // 两种都有时取在原文里更靠前的那个
         return when {
-            pickup != null && verify != null -> {
-                val pIdx = text.indexOf(pickup)
+            !pickupCodes.isNullOrEmpty() && verify != null -> {
+                val pIdx = text.indexOf(pickupCodes[0])
                 val vIdx = text.indexOf(verify)
-                if (pIdx in 0..<vIdx || vIdx < 0) Hit(pickup, true) else Hit(verify, false)
+                if (pIdx in 0..<vIdx || vIdx < 0) Hit(pickupCodes[0], true, pickupCodes)
+                else Hit(verify, false)
             }
-            pickup != null -> Hit(pickup, true)
+            !pickupCodes.isNullOrEmpty() -> Hit(pickupCodes[0], true, pickupCodes)
             verify != null -> Hit(verify, false)
             else -> null
         }
     }
+
+    /** 兼容旧调用：只返回第一个码。 */
+    fun detect(raw: String): Hit? = detectAll(raw)
 
     private fun sanitizePickup(raw: String): String? {
         val s = raw.trim().trim('-')

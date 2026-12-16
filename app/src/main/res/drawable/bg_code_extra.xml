@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 多取件码时「其余码」标签行的浅色磨砂底：浅色模式显淡灰、深色模式近乎透明，文字颜色由代码按明暗切换 -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android">
+    <solid android:color="#12000000" />
+    <corners android:radius="8dp" />
+</shape>

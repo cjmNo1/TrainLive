@@ -51,6 +51,7 @@ object CodeLiveManager {
     private var capsule: ExtraLiveCapsule? = null
     private var currentCode = ""
     private var currentLabel = ""
+    private var currentCodes: List<String> = emptyList()
     private var currentPickup = false
     private var lastSig: String? = null
     private var hideTask: Runnable? = null
@@ -64,7 +65,7 @@ object CodeLiveManager {
         if (n.flags and Notification.FLAG_GROUP_SUMMARY != 0) return
         val text = FlymeLive.fullText(n)
         if (text.isBlank()) return
-        val hit = CodeParser.detect(text) ?: return
+        val hit = CodeParser.detectAll(text) ?: return
         val source = FlymeLive.appLabel(context, pkg)
         show(context, hit, source)
     }
@@ -83,10 +84,12 @@ object CodeLiveManager {
             accent,
         ).also { capsule = it }
 
-        currentCode = hit.code
+        // 复制时把所有码一并写入剪贴板，多个用换行分隔，方便逐条取件。
+        currentCode = hit.codes.joinToString("\n")
+        currentCodes = hit.codes
         currentLabel = hit.label
         currentPickup = hit.pickup
-        val sig = "${hit.code}|${hit.label}|$source"
+        val sig = "${hit.codes.joinToString(",")}|${hit.label}|$source"
         if (sig == lastSig && cap != null) return
         lastSig = sig
 
@@ -98,8 +101,8 @@ object CodeLiveManager {
         )
         val iconRes = if (hit.pickup) R.drawable.ic_code_box else R.drawable.ic_code_lock
         val validityText = if (hit.pickup) "30 分钟内有效" else "5 分钟内有效"
-        val hintTail = if (hit.pickup) "复制取件码" else "复制验证码"
-        val labelText = "${hit.label} · 来自 $source"
+        val hintTail = if (hit.count > 1) "复制全部${hit.label}" else if (hit.pickup) "复制取件码" else "复制验证码"
+        val labelText = if (hit.count > 1) "${hit.label} ×${hit.count} · 来自 $source" else "${hit.label} · 来自 $source"
 
         cap.show(
             signature = sig,
@@ -142,6 +145,16 @@ object CodeLiveManager {
                 R.id.code_copy,
                 ExtraIcons.renderBoxed(c, R.drawable.ic_code_copy, copyIcon, soft, FlymeLive.dp(c, 42), FlymeLive.dp(c, 12).toFloat(), 0.48f),
             )
+            // 其余取件码：主码之外的码在磨砂标签里逐行列出（如菜鸟驿站一次多个包裹）
+            if (hit.count > 1) {
+                val extras = hit.codes.drop(1)
+                val extraText = extras.joinToString("　　") { "· $it" }
+                rv.setViewVisibility(R.id.code_extra_row, android.view.View.VISIBLE)
+                rv.setTextViewText(R.id.code_extra_tag, extraText)
+                rv.setTextColor(R.id.code_extra_tag, boldBottom)
+            } else {
+                rv.setViewVisibility(R.id.code_extra_row, android.view.View.GONE)
+            }
             // 底栏细线 +「点按任意位置 复制验证码/取件码」
             rv.setInt(R.id.code_divider, "setBackgroundColor", line)
             rv.setTextViewText(R.id.code_hint_tap, "点按任意位置")
@@ -157,8 +170,8 @@ object CodeLiveManager {
         }
         hideTask = task
         main.postDelayed(task, ttl)
-        Diag.log("实况", "验证码/取件码：${hit.label} ${hit.code} 来自 $source")
-        Log.d(TAG, "识别到 ${hit.label} ${hit.code} 来自 $source")
+        Diag.log("实况", "验证码/取件码：${hit.label} ${hit.codes.joinToString(",")} 来自 $source")
+        Log.d(TAG, "识别到 ${hit.label} ${hit.codes.joinToString(",")} 来自 $source")
     }
 
     /** 点按卡片：把当前码写到剪贴板。Android 10+ 后台写剪贴板可能被系统拦，失败就提示用户。 */
@@ -170,9 +183,10 @@ object CodeLiveManager {
             val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
             cm.setPrimaryClip(ClipData.newPlainText(label, code))
         }.isSuccess
+        val what = if (currentCodes.size > 1) "${currentCodes.size} 个$label" else "$label $code"
         Toast.makeText(
             context,
-            if (ok) "已复制$label $code" else "复制失败，请手动记下 $code",
+            if (ok) "已复制$what" else "复制失败，请手动记下 $code",
             Toast.LENGTH_SHORT,
         ).show()
     }
@@ -188,5 +202,6 @@ object CodeLiveManager {
         lastSig = null
         currentCode = ""
         currentLabel = ""
+        currentCodes = emptyList()
     }
 }
