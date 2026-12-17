@@ -4,7 +4,7 @@
 > 精确闹钟唤醒 + 三源融合（日历 · 识屏 · 通知），自动生成带状态变色的实况胶囊。
 > 零 API Key、零 root、无广告，没有行程时完全不运行。
 
-![version](https://img.shields.io/badge/version-2.3.4-2E7BF6)
+![version](https://img.shields.io/badge/version-2.3.5-2E7BF6)
 ![platform](https://img.shields.io/badge/Android-8.0%2B-3DDC84)
 ![license](https://img.shields.io/badge/license-MIT-blue)
 [![gitee](https://img.shields.io/badge/Gitee-cjmNO1%2Ftrain--live-C71D23)](https://gitee.com/cjmNO1/train-live)
@@ -215,6 +215,7 @@
 | [BryceWG/Pinme](https://github.com/BryceWG/Pinme) | 核对 `notification.live.*` 胶囊键名与 `capsuleStatus` 语义 | Apache-2.0 |
 | [Ruyue-Kinsenka/Flyme-Live-Notification-Demo](https://github.com/Ruyue-Kinsenka/Flyme-Live-Notification-Demo) | 确认必需字段的最小可运行示例 | 仓库未声明 |
 | [lingion/sleepy · 实况卡片复用清单](https://github.com/lingion/sleepy/blob/main/docs/vendors/live-cards/meizu/REUSE.md) | 各厂商实况实现索引 | 文档 |
+| [shenymo/FlymeStatusBarSizer](https://github.com/shenymo/FlymeStatusBarSizer) | v2.3.5 借鉴通知归档 / 配置备份 / 版本号推断的**设计思路**，Kotlin 独立重写，未复制代码；仅取其中免 Root 的纯应用层部分（原项目为 LSPosed 模块需 Root） | MIT |
 | [12306 车次检索 / 时刻表](https://search.12306.cn/) | 到达时刻补全 | 公开接口 |
 | [Android RemoteViews](https://developer.android.com/reference/android/widget/RemoteViews) | 自绘卡片可用控件与 `setInt` 能力 | 官方文档 |
 
@@ -226,6 +227,7 @@
 
 | 版本 | 内容 |
 |---|---|
+| 2.3.5 | **数据工具 + 砍掉无效功能**：①移除滴滴打车实况——实测滴滴通知只有「正努力赶来 / 行程已结束」两句，无分钟距离、车牌还打码成 `**`，做不出有实时价值的卡片，故下架；②新增**通知归档**（诊断页入口）：所有通知原文自动留底本机（SQLite），按 App / 日期 / 关键词筛选查看与导出 JSON，调解析规则时不再靠 adb 抓日志，保留 14 天；③新增**配置备份与恢复**（诊断页入口）：行程 / 取件 / 各类开关按分组导出 JSON、可勾选恢复，换机迁移一步到位；④取件记录存储从分隔字符串改为 JSON，根治历史上「分隔符误替换导致多码粘连」的 bug，旧数据自动兼容；⑤检查更新改为优先从 APK 产物名推断版本，tag 打错也不误判。通知归档 / 配置备份 / 版本推断的设计思路参考 [FlymeStatusBarSizer](https://github.com/shenymo/FlymeStatusBarSizer)（MIT），Kotlin 独立重写，详见 `THIRD_PARTY_NOTICES.md`。 |
 | 2.3.4 | **取件码常驻 + 取件记录**：取件码不再 30 分钟消失，改为常驻通知（锁屏可见），点「已取件」才逐批归档，全部取完自动收卡；同天多条短信按批次聚合在一张卡（最新一批大字 + 其余批次紧凑行），进程重启后自动恢复。行程页底部新增「取件记录」账本：待取橙码 + 一键全部已取，历史灰色保留 7 天。验证码仍为 5 分钟一次性卡片，不受影响。 |
 | 2.3.3 | **取件码实况增强**：多个取件码排版优化（主码大字 + 其余码磨砂标签分行展示，附项目符号）；修复两个解析 bug——①倒装句（如「凭B-1941取货」「请凭57-58-2964到店取件」）识别不到，覆盖申通/韵达/中通/极兔/邮政等句式；②8 位纯数字码（如熊猫柜 `97798167`）被截断。基于手机 2709 条真实短信回归验证，识别率 100→179 条、误伤 0 条；点按卡片一次复制全部取件码。 |
 | 2.3.2 | **底栏回归三页签**：把中间凸起的「启用」动作按钮去掉，底栏恢复为「行程 / 状态 / 关于」三个平齐、各自可切换的页签，解决第三个位置看起来和「关于」页重复、点了没反应的问题；「启用行程提醒」仍保留在首页。 |

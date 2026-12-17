@@ -23,6 +23,8 @@ import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.FileProvider
 import com.xiaoyu.trainlive.R
+import com.xiaoyu.trainlive.archive.ArchiveActivity
+import com.xiaoyu.trainlive.backup.BackupActivity
 import com.xiaoyu.trainlive.capture.ScreenReaderService
 import com.xiaoyu.trainlive.capture.TripNotificationListener
 import com.xiaoyu.trainlive.data.SceneSwitch
@@ -65,6 +67,8 @@ class DiagnosticsActivity : AppCompatActivity() {
         findViewById<Button>(R.id.diag_save).setOnClickListener { saveLog() }
         findViewById<Button>(R.id.diag_share).setOnClickListener { shareLog() }
         findViewById<Button>(R.id.diag_github).setOnClickListener { submitIssue() }
+        findViewById<Button>(R.id.diag_archive).setOnClickListener { ArchiveActivity.start(this) }
+        findViewById<Button>(R.id.diag_backup).setOnClickListener { BackupActivity.start(this) }
         findViewById<TextView>(R.id.diag_clear).setOnClickListener {
             Diag.clear()
             render()

@@ -169,7 +169,6 @@ class MainActivity : AppCompatActivity() {
         navSwitch = findViewById(R.id.switch_nav)
         extraSwitches = mapOf(
             ExtraFeature.CODE to findViewById(R.id.switch_code),
-            ExtraFeature.DIDI to findViewById(R.id.switch_didi),
             ExtraFeature.FLASH to findViewById(R.id.switch_flash),
             ExtraFeature.JD to findViewById(R.id.switch_jd),
         )

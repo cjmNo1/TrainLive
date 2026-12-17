@@ -166,6 +166,28 @@
                         android:textColor="#FFFFFFFF"
                         android:textSize="13.5sp" />
                 </LinearLayout>
+
+                <Button
+                    android:id="@+id/diag_archive"
+                    android:layout_width="match_parent"
+                    android:layout_height="44dp"
+                    android:layout_marginTop="10dp"
+                    android:background="@drawable/bg_chip"
+                    android:text="📦  通知归档（真实文案留底 · 可搜索导出）"
+                    android:textAllCaps="false"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="13.5sp" />
+
+                <Button
+                    android:id="@+id/diag_backup"
+                    android:layout_width="match_parent"
+                    android:layout_height="44dp"
+                    android:layout_marginTop="10dp"
+                    android:background="@drawable/bg_chip"
+                    android:text="💾  配置备份与恢复（换机迁移）"
+                    android:textAllCaps="false"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="13.5sp" />
             </LinearLayout>
 
             <!-- ===== 抓取记录 ===== -->

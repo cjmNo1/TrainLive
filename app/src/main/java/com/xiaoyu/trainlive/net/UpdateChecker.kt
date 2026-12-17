@@ -16,8 +16,14 @@ import java.util.Locale
  *   GET https://gitee.com/api/v5/repos/cjmNO1/train-live/releases?per_page=100
  *
  * Gitee 没有 releases/latest，且列表按时间正序返回，这里自己从正式版里挑版本号最大的。
- * 未登录有限流，只有手动点按钮才会触发，正常用不到。
+ * 未登录有限限流，只有手动点按钮才会触发，正常用不到。
  * 全程失败都收敛成 [Result.Failed]，由界面提示「检查失败」，不影响其它功能。
+ *
+ * 「从 APK 产物文件名推断版本」这一思路参考开源项目 FlymeStatusBarSizer
+ * （作者 shenymo，MIT License，Copyright (c) 2026 shenymo）：
+ *   https://github.com/shenymo/FlymeStatusBarSizer
+ * 作用：tag 可能被打错或格式不规范，APK 文件名（TrainLive-2.3.4.apk）才是真实产物版本。
+ * 本实现为独立 Kotlin 重写，详见 THIRD_PARTY_NOTICES.md。
  */
 object UpdateChecker {
 
@@ -95,11 +101,11 @@ object UpdateChecker {
             }
         }
         if (best == null) return Result.Failed("还没有发布过版本")
-        if (compare(bestVer, localVersion) <= 0) return Result.UpToDate
 
         // 资产里挑第一个 apk（Gitee 自动附带的源码 zip/tar.gz 不算）
         var apkUrl: String? = null
         var apkSize = 0L
+        var apkVersion: String? = null
         val assets = best.optJSONArray("assets")
         if (assets != null) {
             for (i in 0 until assets.length()) {
@@ -108,14 +114,20 @@ object UpdateChecker {
                 if (!name.endsWith(".apk", ignoreCase = true)) continue
                 apkUrl = a.optString("browser_download_url").takeIf { it.isNotBlank() }
                 apkSize = a.optLong("size")
+                // 从产物名推断版本：TrainLive-2.3.4.apk → 2.3.4
+                apkVersion = versionFromApkName(name)
                 break
             }
         }
 
+        // 优先用 APK 产物名里的版本（更可信），拿不到再退回 tag
+        val effectiveVersion = apkVersion?.takeIf { it.isNotBlank() } ?: bestVer
+        if (compare(effectiveVersion, localVersion) <= 0) return Result.UpToDate
+
         val tag = best.optString("tag_name").trim()
         return Result.Newer(
             UpdateInfo(
-                version = bestVer,
+                version = effectiveVersion,
                 tag = tag,
                 notes = best.optString("body").trim(),
                 pageUrl = tagPage(tag),
@@ -124,6 +136,17 @@ object UpdateChecker {
                 publishedAt = formatDate(best.optString("created_at")),
             )
         )
+    }
+
+    /**
+     * 从 APK 文件名里抠版本号：TrainLive-2.3.4.apk → 2.3.4。
+     * 只认「点分隔的纯数字段」，避免把 test/beta 后缀或哈希当版本。
+     * 抠不到返回 null，调用方退回 tag 版本。
+     */
+    private fun versionFromApkName(name: String): String? {
+        val base = name.substringBeforeLast('.') // 去掉 .apk
+        val m = Regex("(\\d+(?:\\.\\d+){1,3})").find(base) ?: return null
+        return m.groupValues[1]
     }
 
     /**

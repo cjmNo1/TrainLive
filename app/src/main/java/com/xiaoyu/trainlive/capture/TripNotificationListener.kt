@@ -8,6 +8,7 @@ import android.os.SystemClock
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import android.util.Log
+import com.xiaoyu.trainlive.archive.NotificationArchive
 import com.xiaoyu.trainlive.data.SceneSwitch
 import com.xiaoyu.trainlive.data.Trip
 import com.xiaoyu.trainlive.data.TripPrefs
@@ -48,6 +49,21 @@ class TripNotificationListener : NotificationListenerService() {
         // 所有包名都记一份（不含日志行）：别的 ROM 上 12306 可能不是 com.MobileTicket，
         // 白名单就会静默落空，得靠这份清单反查真实包名
         Diag.seenPackage(pkg)
+
+        // 本地通知归档：无条件记一份原文（带开关），供 App 内按 App/日期/关键词查真实文案。
+        // 放在所有解析之前，任何通知都留底；失败在内部吞掉，不影响下面的抓取链路。
+        runCatching {
+            val n = sbn.notification
+            val ex = n?.extras
+            val title = ex?.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty()
+            val text = ex?.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString()
+                ?.takeIf { it.isNotBlank() }
+                ?: ex?.getCharSequence(Notification.EXTRA_TEXT)?.toString().orEmpty()
+            val label = runCatching {
+                packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString()
+            }.getOrDefault(pkg)
+            NotificationArchive.onPosted(sbn, label, title, text)
+        }
 
         // 扩展实况（验证码/取件码、消息）先过一遍；它们各自带开关，不命中就静默
         ExtraLiveRouter.onPosted(this, sbn)
@@ -137,6 +153,7 @@ class TripNotificationListener : NotificationListenerService() {
      */
     override fun onNotificationRemoved(sbn: StatusBarNotification?) {
         if (sbn == null) return
+        runCatching { NotificationArchive.onRemoved(sbn) }
         if (sbn.packageName != AmapLink.MAP_PKG) return
         if (!NavLiveManager.isRunning()) return
         main.postDelayed({
@@ -174,6 +191,7 @@ class TripNotificationListener : NotificationListenerService() {
         connected = true
         Diag.init(applicationContext)
         TripStore.init(applicationContext)
+        NotificationArchive.init(applicationContext)
         val active = runCatching { activeNotifications }.getOrNull()
             ?.map { it.packageName }?.distinct()?.take(12).orEmpty()
         Diag.log("服务", "通知监听已连接；当前通知来自：${active.joinToString(",").ifBlank { "（无）" }}")
