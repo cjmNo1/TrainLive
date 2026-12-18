@@ -1,0 +1,131 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  4×2 农历时钟插件：
+  左侧白卡 = 温度 / 天气 / 城市 + Flyme 气球；右侧上下 = 蓝色时钟卡 + 白色农历条。
+  时钟/日期/星期/农历实时计算，天气为 Open-Meteo 真实数据。
+-->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/lc_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="horizontal"
+    android:padding="4dp">
+
+    <!-- 左：天气白卡（FrameLayout：文字在左上，气球固定在右下，二者层叠不互相挤压）
+         宽比：左 : 右栏 ≈ 1 : 1.15（右栏略宽） -->
+    <FrameLayout
+        android:id="@+id/lc_weather_card"
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_marginEnd="9dp"
+        android:layout_weight="1"
+        android:background="@drawable/wcw_white_card">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:padding="13dp">
+
+            <TextView
+                android:id="@+id/lc_temp"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:includeFontPadding="false"
+                android:text="18°C"
+                android:textColor="#FF1E2329"
+                android:textSize="30sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/lc_cond"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="3dp"
+                android:text="阴"
+                android:textColor="#FF3A414C"
+                android:textSize="15sp" />
+
+            <TextView
+                android:id="@+id/lc_city"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="1dp"
+                android:text="柯城区"
+                android:textColor="#FF3A414C"
+                android:textSize="12.5sp" />
+        </LinearLayout>
+
+        <ImageView
+            android:id="@+id/lc_cactus"
+            android:layout_width="68dp"
+            android:layout_height="68dp"
+            android:layout_gravity="bottom|end"
+            android:layout_marginEnd="4dp"
+            android:layout_marginBottom="2dp"
+            android:contentDescription="@null"
+            android:src="@drawable/wx_balloons" />
+    </FrameLayout>
+
+    <!-- 右：时钟 + 农历（右栏比左卡略宽 → weight 1.15） -->
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="1.15"
+        android:orientation="vertical">
+
+        <!-- 蓝色时钟卡：高 : 农历条 ≈ 2 : 1 -->
+        <LinearLayout
+            android:id="@+id/lc_clock_card"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="2"
+            android:layout_marginBottom="9dp"
+            android:background="@drawable/wcw_blue_card"
+            android:gravity="center"
+            android:orientation="vertical"
+            android:paddingTop="10dp"
+            android:paddingBottom="10dp">
+
+            <TextView
+                android:id="@+id/lc_time"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:includeFontPadding="false"
+                android:text="10:18"
+                android:textColor="#FFFFFFFF"
+                android:textSize="33sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/lc_date"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:text="9月20日  周日"
+                android:textColor="#FFFFFFFF"
+                android:textSize="12.5sp" />
+        </LinearLayout>
+
+        <!-- 白色农历条 -->
+        <LinearLayout
+            android:id="@+id/lc_lunar_card"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:background="@drawable/wcw_white_card"
+            android:gravity="center"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/lc_lunar"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:maxLines="1"
+                android:text="庚子年八月初四"
+                android:textColor="#FF1E2329"
+                android:textSize="17sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+    </LinearLayout>
+</LinearLayout>

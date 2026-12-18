@@ -21,13 +21,14 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
- * 首次启动的功能引导（4 页）。
+ * 首次启动的功能引导（5 页，按当前真实功能排布）：
+   ① 行程实况卡　② 高德导航实况　③ 取件码常驻　④ 桌面插件库（四款）　⑤ 权限开启
  *
- * 视觉参考「环形电量」：淡紫蓝 → 淡青绿渐变、白色圆角卡、三分钟上手那套说明语气。
+ * 视觉与 App 整体一致：智行蓝渐变 + 白色圆角卡 + 悬浮胶囊按钮；
  * 动画全部用原生 View 动画/属性动画做，不引入任何新依赖：
  *  - 背景两枚光斑缓慢漂浮
  *  - 页面滑到眼前时，标题、说明、卡片依次上浮
- *  - 卡片里的示意图各有动效：轨道进度生长、导航箭头弹出、绿橙码卡交替弹入、权限行依次弹出
+ *  - 卡片示意各有动效：轨道进度生长、导航箭头弹入、绿橙码卡交替弹入、四款插件缩略图弹入、权限行依次弹入
  *  - 底部页码点随滑动平滑缩放
  *
  * 看过一次就写 SharedPreferences，之后启动直接进主界面；
@@ -49,8 +50,8 @@ class WelcomeActivity : AppCompatActivity() {
     }
 
     companion object {
-        private const val PAGE_COUNT = 4
-        private const val SEEN_KEY = "seen_v2_0"
+        private const val PAGE_COUNT = 5
+        private const val SEEN_KEY = "seen_v2_4"
         private const val DOT_ON = 0xFF2E7BF6.toInt()
         private const val DOT_OFF = 0xFFC9CED8.toInt()
     }
@@ -187,7 +188,8 @@ class WelcomeActivity : AppCompatActivity() {
             0 -> animateTrack()
             1 -> animateArrow()
             2 -> animateCodes()
-            3 -> animatePermissions()
+            3 -> animateWidgets()
+            4 -> animatePermissions()
         }
     }
 
@@ -240,6 +242,26 @@ class WelcomeActivity : AppCompatActivity() {
             .setDuration(620)
             .setInterpolator(OvershootInterpolator(1.4f))
             .start()
+    }
+
+    /** 第 4 页：四款插件缩略图依次弹入 */
+    private fun animateWidgets() {
+        val items = listOf(
+            findViewById<View>(R.id.welcome_widget_0),
+            findViewById<View>(R.id.welcome_widget_1),
+            findViewById<View>(R.id.welcome_widget_2),
+            findViewById<View>(R.id.welcome_widget_3),
+        )
+        items.forEachIndexed { i, v ->
+            v.alpha = 0f
+            v.translationY = 40f
+            v.animate()
+                .alpha(1f).translationY(0f)
+                .setStartDelay((300 + 140 * i).toLong())
+                .setDuration(520)
+                .setInterpolator(OvershootInterpolator(0.9f))
+                .start()
+        }
     }
 
     /** 第 3 页：绿色验证码卡、橙色取件码卡交替弹入 */

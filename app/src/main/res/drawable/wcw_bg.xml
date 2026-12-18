@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 图2 时钟天气卡：纯色雾蓝灰（去掉渐变；透明会让今日白字在浅色壁纸上不可读，故用纯色） -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="#FF8CA2C6" />
+    <corners android:radius="18dp" />
+</shape>

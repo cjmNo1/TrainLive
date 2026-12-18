@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 中雨：云 + 雨滴 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="40dp" android:height="40dp"
+    android:viewportWidth="40" android:viewportHeight="40">
+    <path android:fillColor="#FFB9C3D4" android:pathData="M10,25 A6,6 0 0,1 11,13.1 A8,8 0 0,1 26,14 A5.5,5.5 0 1,1 27,25 Z" />
+    <path android:strokeColor="#FF5AA9F0" android:strokeWidth="2.4" android:strokeLineCap="round"
+        android:pathData="M14,29 L12,34 M21,29 L19,34 M28,29 L26,34" />
+</vector>

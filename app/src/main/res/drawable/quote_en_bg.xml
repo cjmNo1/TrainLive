@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 每日一句英语：深蓝渐变，原创绘制 -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <gradient
+        android:startColor="#FF1F3A5F"
+        android:centerColor="#FF274C77"
+        android:endColor="#FF2E5B8C"
+        android:angle="315" />
+    <corners android:radius="16dp" />
+</shape>

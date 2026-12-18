@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 图3 仙人掌盆栽 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="72dp" android:height="72dp"
+    android:viewportWidth="72" android:viewportHeight="72">
+    <!-- 花盆 -->
+    <path android:fillColor="#FFF2F3F5" android:pathData="M22,50 L50,50 L47,66 Q46.5,68 44,68 L28,68 Q25.5,68 25,66 Z" />
+    <path android:fillColor="#FFE4E7EB" android:pathData="M20,48 L52,48 Q54,48 54,50 L54,53 Q54,55 52,55 L20,55 Q18,55 18,53 L18,50 Q18,48 20,48 Z" />
+    <!-- 土 -->
+    <path android:fillColor="#FF4A3B32" android:pathData="M24,47 L48,47 L47,50 L25,50 Z" />
+    <!-- 仙人掌主体 -->
+    <path android:fillColor="#FF2FA88A" android:pathData="M33,46 L33,22 A6,6 0 0,1 45,22 L45,46 Z" />
+    <!-- 左臂 -->
+    <path android:fillColor="#FF35B795" android:pathData="M33,38 L28,38 A5,5 0 0,1 23,33 L23,28 A3.2,3.2 0 0,1 29.4,28 L29.4,31.8 L33,31.8 Z" />
+    <!-- 右臂 -->
+    <path android:fillColor="#FF2FA88A" android:pathData="M45,34 L50,34 A5,5 0 0,0 55,29 L55,25 A3.2,3.2 0 0,0 48.6,25 L48.6,28.2 L45,28.2 Z" />
+    <!-- 高光 -->
+    <path android:fillColor="#FFFFFFFF" android:fillAlpha="0.28" android:pathData="M37,24 L39.2,24 L39.2,43 L37,43 Z" />
+</vector>

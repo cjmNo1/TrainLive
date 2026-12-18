@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 风格 1：摆烂人生。RemoteViews 仅用 LinearLayout / TextView。 -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/q_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:background="@drawable/quote_slack_bg"
+    android:padding="12dp"
+    android:gravity="center_vertical">
+
+    <TextView
+        android:id="@+id/q_kicker"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="摆烂人生 · 今日签"
+        android:textColor="#FF7A6A55"
+        android:textSize="9sp"
+        android:textStyle="bold"
+        android:letterSpacing="0.08" />
+
+    <TextView
+        android:id="@+id/q_main"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:fontFamily="serif"
+        android:lineSpacingExtra="1dp"
+        android:maxLines="3"
+        android:ellipsize="end"
+        android:textColor="#FF3B3833"
+        android:textSize="16.5sp" />
+
+    <TextView
+        android:id="@+id/q_sub"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="3dp"
+        android:textColor="#FF6B6155"
+        android:textSize="11sp"
+        android:visibility="gone" />
+
+    <TextView
+        android:id="@+id/q_meta"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="5dp"
+        android:textColor="#FF8A7B66"
+        android:textSize="9sp" />
+</LinearLayout>

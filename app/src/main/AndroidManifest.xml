@@ -8,6 +8,9 @@
     <!-- 联网查询 12306 时刻表（补真实到达时刻），失败即回落本地数据 -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- 时钟天气插件：取当前位置拿真实天气（仅粗定位即可，失败回落上次城市） -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <!-- 读取系统日历（订票 App「添加到日历」写入的行程） -->
     <uses-permission android:name="android.permission.READ_CALENDAR" />
     <!-- 开机自启 -->
@@ -29,8 +32,6 @@
         <package android:name="ctrip.android.view" />
         <package android:name="com.Qunar" />
         <package android:name="com.autonavi.minimap" />
-        <package android:name="me.ele" />
-        <package android:name="com.jd.waimai" />
         <!-- 扩展实况要显示来源 App 的名字与图标（音乐/验证码/消息/下载/通话） -->
         <intent>
             <action android:name="android.intent.action.MAIN" />
@@ -186,6 +187,61 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/widget_trip_info" />
+        </receiver>
+
+        <!-- 4×2 时钟天气插件：大时钟 + 一周日期 + 天气 -->
+        <receiver
+            android:name=".widget.ClockWeatherWidgetProvider"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_clock_weather_info" />
+        </receiver>
+
+        <!-- 4×2 农历时钟插件：白卡天气 + 蓝时钟 + 农历 -->
+        <receiver
+            android:name=".widget.LunarClockWidgetProvider"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_lunar_clock_info" />
+        </receiver>
+
+        <!-- 4×2 每日一句插件：五款原创风格点按切换，短句每日一换，不跳转外部 App -->
+        <receiver
+            android:name=".widget.DailyQuoteWidgetProvider"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.xiaoyu.trainlive.QUOTE_SWITCH_THEME" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_daily_quote_info" />
+        </receiver>
+
+        <!-- 插件点击中转页：全透明，先落本 App 前台再拉起天气/日历/时钟，规避 Flyme 关联启动确认 -->
+        <activity
+            android:name=".widget.WidgetLaunchActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:theme="@style/Theme.TrainLive.Translucent" />
+
+        <!-- 时钟插件分钟级刷新：整分 TICK + 开机 / 时间变更后重排 -->
+        <receiver android:name=".widget.ClockTickReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="com.xiaoyu.trainlive.CLOCK_TICK" />
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
         </receiver>
 
     </application>

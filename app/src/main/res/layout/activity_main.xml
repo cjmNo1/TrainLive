@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  主界面 v2.2.0 —— 底部三页签（行程 / 状态 / 关于）。
+  主界面 v2.3.7 —— 底部四页签（行程 / 状态 / 插件 / 关于）。
 
   为什么要分页：这一版之前所有东西都堆在一条长滚动里，行程一多就得一路滑到底，
   权限、开关、列表混在一起，没有主次。现在按「看什么」拆成三页：
@@ -11,18 +11,17 @@
 
   每一页自己滚动，底部页签固定不动，切页不丢滚动位置。
 -->
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@drawable/bg_app_gradient"
-    android:orientation="vertical">
+    android:background="@drawable/bg_app_gradient">
 
-    <!-- ==================== 页面容器 ==================== -->
+    <!-- ==================== 页面容器（铺满，底栏悬浮其上） ==================== -->
     <FrameLayout
         android:id="@+id/page_container"
         android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_weight="1">
+        android:layout_height="match_parent">
 
         <!-- ==================== 页一：行程 ==================== -->
         <ScrollView
@@ -30,7 +29,9 @@
             android:layout_width="match_parent"
             android:layout_height="match_parent"
             android:fillViewport="true"
-            android:scrollbars="none">
+            android:scrollbars="none"
+            android:clipToPadding="false"
+            android:paddingBottom="70dp">
 
             <LinearLayout
                 android:layout_width="match_parent"
@@ -227,6 +228,8 @@
             android:layout_height="match_parent"
             android:fillViewport="true"
             android:scrollbars="none"
+            android:clipToPadding="false"
+            android:paddingBottom="70dp"
             android:visibility="gone">
 
             <LinearLayout
@@ -326,6 +329,29 @@
                         android:paddingStart="12dp"
                         android:paddingEnd="12dp"
                         android:text="开启动态 · 通知使用权"
+                        android:textAllCaps="false"
+                        android:textColor="@color/text_primary"
+                        android:textSize="14sp" />
+
+                    <View
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp"
+                        android:layout_marginStart="46dp"
+                        android:background="@color/divider" />
+
+                    <androidx.appcompat.widget.AppCompatButton
+                        android:id="@+id/btn_location"
+                        android:layout_width="match_parent"
+                        android:layout_height="54dp"
+                        android:background="@android:color/transparent"
+                        android:backgroundTint="@null"
+                        android:drawableStart="@drawable/ic_calendar"
+                        android:drawablePadding="12dp"
+                        android:drawableTint="#FF3E82E8"
+                        android:gravity="start|center_vertical"
+                        android:paddingStart="12dp"
+                        android:paddingEnd="12dp"
+                        android:text="授权定位 · 天气插件显示当地天气"
                         android:textAllCaps="false"
                         android:textColor="@color/text_primary"
                         android:textSize="14sp" />
@@ -435,56 +461,6 @@
                         android:textColor="@color/text_primary"
                         android:textSize="15sp" />
 
-                    <View
-                        android:layout_width="match_parent"
-                        android:layout_height="1dp"
-                        android:background="@color/divider" />
-
-                    <Switch
-                        android:thumb="@drawable/switch_thumb"
-                        android:track="@drawable/switch_track"
-                        android:id="@+id/switch_flash"
-                        android:layout_width="match_parent"
-                        android:layout_height="54dp"
-                        android:text="⚡  淘宝闪购"
-                        android:textColor="@color/text_primary"
-                        android:textSize="15sp" />
-
-                    <TextView
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="-10dp"
-                        android:layout_marginBottom="10dp"
-                        android:lineSpacingExtra="3dp"
-                        android:text="读饿了么 / 淘宝闪购配送通知，显示预计送达与骑手距离；需开启通知使用权"
-                        android:textColor="@color/text_secondary"
-                        android:textSize="11.5sp" />
-
-                    <View
-                        android:layout_width="match_parent"
-                        android:layout_height="1dp"
-                        android:background="@color/divider" />
-
-                    <Switch
-                        android:thumb="@drawable/switch_thumb"
-                        android:track="@drawable/switch_track"
-                        android:id="@+id/switch_jd"
-                        android:layout_width="match_parent"
-                        android:layout_height="54dp"
-                        android:text="🛍  京东外卖"
-                        android:textColor="@color/text_primary"
-                        android:textSize="15sp" />
-
-                    <TextView
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="-10dp"
-                        android:layout_marginBottom="10dp"
-                        android:lineSpacingExtra="3dp"
-                        android:text="读京东外卖配送通知，显示预计送达与骑手距离；需开启通知使用权"
-                        android:textColor="@color/text_secondary"
-                        android:textSize="11.5sp" />
-
                 </LinearLayout>
 
                 <!-- ===== 运行状态明细 ===== -->
@@ -542,13 +518,72 @@
             </LinearLayout>
         </ScrollView>
 
-        <!-- ==================== 页三：关于 ==================== -->
+        <!-- ==================== 页三：插件库 ==================== -->
+        <ScrollView
+            android:id="@+id/page_widgets"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:fillViewport="true"
+            android:scrollbars="none"
+            android:clipToPadding="false"
+            android:paddingBottom="70dp"
+            android:visibility="gone">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:paddingStart="20dp"
+                android:paddingTop="24dp"
+                android:paddingEnd="20dp"
+                android:paddingBottom="24dp">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:letterSpacing="0.01"
+                    android:text="插件库"
+                    android:textColor="@color/text_primary"
+                    android:textSize="27sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:text="按分类挑组件，点「添加」送到桌面"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="13sp" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:background="@drawable/bg_card"
+                    android:lineSpacingExtra="3dp"
+                    android:padding="12dp"
+                    android:text="点「添加到桌面」即可；若系统不弹确认，请长按桌面 → 小组件手动添加。"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="11sp" />
+
+                <LinearLayout
+                    android:id="@+id/widget_catalog_list"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="18dp"
+                    android:orientation="vertical" />
+            </LinearLayout>
+        </ScrollView>
+
+        <!-- ==================== 页四：关于 ==================== -->
         <ScrollView
             android:id="@+id/page_about"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
             android:fillViewport="true"
             android:scrollbars="none"
+            android:clipToPadding="false"
+            android:paddingBottom="70dp"
             android:visibility="gone">
 
             <LinearLayout
@@ -1120,19 +1155,20 @@
         </ScrollView>
     </FrameLayout>
 
-    <!-- ==================== 底部悬浮操作条（高德式） ==================== -->
+    <!-- ==================== 底部悬浮操作条（高德式，叠加在内容之上） ==================== -->
     <FrameLayout
         android:id="@+id/tab_bar"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:layout_gravity="bottom"
         android:paddingStart="14dp"
-        android:paddingTop="10dp"
+        android:paddingTop="6dp"
         android:paddingEnd="14dp"
-        android:paddingBottom="18dp">
+        android:paddingBottom="12dp">
 
         <LinearLayout
             android:layout_width="match_parent"
-            android:layout_height="64dp"
+            android:layout_height="46dp"
             android:background="@drawable/bg_tabbar_glass"
             android:elevation="12dp"
             android:gravity="center_vertical"
@@ -1148,20 +1184,22 @@
                 android:background="?attr/selectableItemBackgroundBorderless"
                 android:gravity="center"
                 android:orientation="vertical"
-                android:paddingTop="6dp"
-                android:paddingBottom="6dp">
+                android:paddingTop="3dp"
+                android:paddingBottom="3dp">
 
                 <ImageView
-                    android:layout_width="20dp"
-                    android:layout_height="20dp"
+                    android:layout_width="30dp"
+                    android:layout_height="22dp"
+                    android:padding="3dp"
                     android:contentDescription="@null"
+                    android:background="@drawable/tab_icon_bg"
                     android:src="@drawable/ic_train_card"
                     android:tint="@color/tab_tint" />
 
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="2dp"
+                    android:layout_marginTop="0dp"
                     android:text="行程"
                     android:textColor="@color/tab_tint"
                     android:textSize="10sp" />
@@ -1175,21 +1213,52 @@
                 android:background="?attr/selectableItemBackgroundBorderless"
                 android:gravity="center"
                 android:orientation="vertical"
-                android:paddingTop="6dp"
-                android:paddingBottom="6dp">
+                android:paddingTop="3dp"
+                android:paddingBottom="3dp">
 
                 <ImageView
-                    android:layout_width="20dp"
-                    android:layout_height="20dp"
+                    android:layout_width="30dp"
+                    android:layout_height="22dp"
+                    android:padding="3dp"
                     android:contentDescription="@null"
+                    android:background="@drawable/tab_icon_bg"
                     android:src="@drawable/ic_bell"
                     android:tint="@color/tab_tint" />
 
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="2dp"
+                    android:layout_marginTop="0dp"
                     android:text="状态"
+                    android:textColor="@color/tab_tint"
+                    android:textSize="10sp" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/tab_widgets"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:gravity="center"
+                android:orientation="vertical"
+                android:paddingTop="3dp"
+                android:paddingBottom="3dp">
+
+                <ImageView
+                    android:layout_width="30dp"
+                    android:layout_height="22dp"
+                    android:padding="3dp"
+                    android:contentDescription="@null"
+                    android:background="@drawable/tab_icon_bg"
+                    android:src="@drawable/ic_widgets"
+                    android:tint="@color/tab_tint" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="0dp"
+                    android:text="插件"
                     android:textColor="@color/tab_tint"
                     android:textSize="10sp" />
             </LinearLayout>
@@ -1202,24 +1271,26 @@
                 android:background="?attr/selectableItemBackgroundBorderless"
                 android:gravity="center"
                 android:orientation="vertical"
-                android:paddingTop="6dp"
-                android:paddingBottom="6dp">
+                android:paddingTop="3dp"
+                android:paddingBottom="3dp">
 
                 <ImageView
-                    android:layout_width="20dp"
-                    android:layout_height="20dp"
+                    android:layout_width="30dp"
+                    android:layout_height="22dp"
+                    android:padding="3dp"
                     android:contentDescription="@null"
+                    android:background="@drawable/tab_icon_bg"
                     android:src="@drawable/ic_info"
                     android:tint="@color/tab_tint" />
 
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="2dp"
+                    android:layout_marginTop="0dp"
                     android:text="关于"
                     android:textColor="@color/tab_tint"
                     android:textSize="10sp" />
             </LinearLayout>
         </LinearLayout>
     </FrameLayout>
-</LinearLayout>
+</FrameLayout>

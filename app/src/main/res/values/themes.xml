@@ -23,4 +23,21 @@
         <item name="android:textColorPrimary">@color/text_primary</item>
         <item name="android:textColorSecondary">@color/text_secondary</item>
     </style>
+
+    <!--
+      桌面插件点击中转页：全透明、不进最近任务。
+      从 AppWidget（后台进程）直接拉起第三方 App 时，Flyme 会弹「是否打开 XX」确认；
+      先落到本 Activity（瞬间可见的前台），再由它 startActivity 目标 App，
+      属于前台正常启动，不再触发关联启动拦截。用完即 finish。
+    -->
+    <style name="Theme.TrainLive.Translucent" parent="Theme.MaterialComponents.DayNight.NoActionBar">
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowAnimationStyle">@null</item>
+        <item name="android:backgroundDimEnabled">false</item>
+        <item name="android:windowIsFloating">true</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
 </resources>

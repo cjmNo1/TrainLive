@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 阴：灰白云 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="40dp" android:height="40dp"
+    android:viewportWidth="40" android:viewportHeight="40">
+    <path android:fillColor="#FFD8DEE9" android:pathData="M10,29 A6,6 0 0,1 11,17.1 A8,8 0 0,1 26,18 A5.5,5.5 0 1,1 27,29 Z" />
+</vector>

@@ -125,7 +125,38 @@ class PermissionGuideActivity : AppCompatActivity() {
                     .onFailure { enterMain() }
             },
         )
+
+        list += Step(
+            title = "定位权限",
+            rowId = R.id.guide_row_location,
+            stateId = R.id.guide_state_location,
+            numId = R.id.guide_num_location,
+            granted = {
+                has(Manifest.permission.ACCESS_FINE_LOCATION) ||
+                    has(Manifest.permission.ACCESS_COARSE_LOCATION)
+            },
+            launch = {
+                ActivityCompat.requestPermissions(
+                    this,
+                    arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION),
+                    43,
+                )
+            },
+        )
         return list
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray,
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        // 定位授权 dialog 关闭后 onResume 会走 granted() 判定并自动进入下一项；
+        // 这里只负责在全部结束时立刻拉一次真实天气（不阻塞向导流程）。
+        if (requestCode == 43 && grantResults.any { it == PackageManager.PERMISSION_GRANTED }) {
+            (application as TrainLiveApp).refreshClockWeather()
+        }
     }
 
     private fun has(permission: String): Boolean =

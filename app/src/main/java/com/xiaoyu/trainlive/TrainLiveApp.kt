@@ -26,6 +26,23 @@ class TrainLiveApp : Application() {
         // 诊断缓冲先初始化：后面任何进程内组件写日志都要能落盘
         com.xiaoyu.trainlive.diag.Diag.init(this)
         installCrashHandler()
+        // 时钟天气插件：冷启动时拉一次真实天气（过期才联网），并起分钟闹钟。
+        // 权限未授予 / 无网络时 WeatherRepo 会静默跳过，完全不影响启动。
+        refreshClockWeather()
+    }
+
+    /** 冷启动 / 定位授权后调用：天气过期就拉，并重画插件 */
+    fun refreshClockWeather() {
+        try {
+            if (com.xiaoyu.trainlive.widget.WeatherRepo.isStale(this)) {
+                com.xiaoyu.trainlive.widget.WeatherRepo.refresh(this) { _ ->
+                    com.xiaoyu.trainlive.widget.ClockWidgets.refreshAll(this)
+                }
+            }
+            com.xiaoyu.trainlive.widget.ClockWidgets.scheduleNextTick(this)
+        } catch (t: Throwable) {
+            android.util.Log.w("TrainLiveApp", "天气初始化失败: ${t.message}")
+        }
     }
 
     private fun installCrashHandler() {

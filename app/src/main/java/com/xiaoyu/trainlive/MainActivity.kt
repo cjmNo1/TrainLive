@@ -4,6 +4,8 @@ import android.Manifest
 import android.accessibilityservice.AccessibilityServiceInfo
 import android.app.AlertDialog
 import android.app.DownloadManager
+import android.app.PendingIntent
+import android.appwidget.AppWidgetManager
 import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
@@ -13,6 +15,8 @@ import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.content.res.ColorStateList
 import android.graphics.Color
+import android.graphics.Outline
+import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
@@ -24,7 +28,9 @@ import android.text.SpannableStringBuilder
 import android.text.format.DateFormat
 import android.text.style.ForegroundColorSpan
 import android.util.Log
+import android.view.Gravity
 import android.view.View
+import android.view.ViewOutlineProvider
 import android.view.accessibility.AccessibilityManager
 import android.widget.Button
 import android.widget.DatePicker
@@ -67,6 +73,19 @@ import com.xiaoyu.trainlive.nav.NavLiveManager
 import com.xiaoyu.trainlive.nav.NavSwitch
 import com.xiaoyu.trainlive.scheduler.TripAlarmScheduler
 import com.xiaoyu.trainlive.util.TripParser
+import com.xiaoyu.trainlive.widget.ClockWeatherWidgetProvider
+import com.xiaoyu.trainlive.widget.DailyQuoteWidgetProvider
+import com.xiaoyu.trainlive.widget.LunarClockWidgetProvider
+import com.xiaoyu.trainlive.widget.TripWidgetProvider
+
+/** 插件库条目：只列已实现的组件，preview 为原创绘制的大概样式预览图。 */
+private data class WidgetCatalogEntry(
+    val category: String,
+    val title: String,
+    val desc: String,
+    val preview: Int,
+    val component: ComponentName,
+)
 
 class MainActivity : AppCompatActivity() {
 
@@ -78,6 +97,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var a11yButton: Button
     private lateinit var notifListenerButton: Button
     private lateinit var exactAlarmButton: Button
+    private lateinit var locationButton: Button
     private lateinit var sceneSwitches: Map<TripKind, Switch>
     private lateinit var navSwitch: Switch
     private lateinit var extraSwitches: Map<ExtraFeature, Switch>
@@ -102,10 +122,13 @@ class MainActivity : AppCompatActivity() {
     // —— 底部页签 ——
     private lateinit var pageTrips: ScrollView
     private lateinit var pageStatus: ScrollView
+    private lateinit var pageWidgets: ScrollView
     private lateinit var pageAbout: ScrollView
     private lateinit var tabTrips: LinearLayout
     private lateinit var tabStatus: LinearLayout
+    private lateinit var tabWidgets: LinearLayout
     private lateinit var tabAbout: LinearLayout
+    private lateinit var widgetCatalogList: LinearLayout
 
     // —— 首页「当前行程」轮播 ——
     // 一张卡一趟行程，左右滑动切换；卡片由 item_hero_card 动态 inflate，
@@ -160,6 +183,7 @@ class MainActivity : AppCompatActivity() {
         a11yButton = findViewById(R.id.btn_a11y)
         notifListenerButton = findViewById(R.id.btn_notif_listener)
         exactAlarmButton = findViewById(R.id.btn_exact_alarm)
+        locationButton = findViewById(R.id.btn_location)
 
         sceneSwitches = mapOf(
             TripKind.TRAIN to findViewById(R.id.switch_train),
@@ -169,28 +193,33 @@ class MainActivity : AppCompatActivity() {
         navSwitch = findViewById(R.id.switch_nav)
         extraSwitches = mapOf(
             ExtraFeature.CODE to findViewById(R.id.switch_code),
-            ExtraFeature.FLASH to findViewById(R.id.switch_flash),
-            ExtraFeature.JD to findViewById(R.id.switch_jd),
         )
-        // 三页签 + 轮播容器
+        // 四页签 + 轮播容器
         pageTrips = findViewById(R.id.page_trips)
         pageStatus = findViewById(R.id.page_status)
+        pageWidgets = findViewById(R.id.page_widgets)
         pageAbout = findViewById(R.id.page_about)
         tabTrips = findViewById(R.id.tab_trips)
         tabStatus = findViewById(R.id.tab_status)
+        tabWidgets = findViewById(R.id.tab_widgets)
         tabAbout = findViewById(R.id.tab_about)
+        widgetCatalogList = findViewById(R.id.widget_catalog_list)
         heroPager = findViewById(R.id.hero_pager)
         heroRow = findViewById(R.id.hero_row)
         heroDots = findViewById(R.id.hero_dots)
 
         tabTrips.setOnClickListener { switchTab(0) }
         tabStatus.setOnClickListener { switchTab(1) }
-        tabAbout.setOnClickListener { switchTab(2) }
+        tabWidgets.setOnClickListener { switchTab(2) }
+        tabAbout.setOnClickListener { switchTab(3) }
         setupHeroPager()
+        renderWidgetCatalog()
         applyTabBarInsets()
         switchTab(0)
         // 引导页看完后直接落到状态页，方便顺手把三项权限开了
         if (intent.getBooleanExtra("open_status", false)) switchTab(1)
+        // 桌面添加成功后的回调落回插件库，方便继续挑下一个
+        if (intent.getBooleanExtra("open_widgets", false)) switchTab(2)
 
         // 关于页：版本号取自 PackageInfo，不依赖 buildConfig（AGP 8 默认关掉了它）
         val ver = runCatching {
@@ -263,6 +292,8 @@ class MainActivity : AppCompatActivity() {
             startActivity(intent)
         }
         exactAlarmButton.setOnClickListener { onExactAlarmClicked() }
+        // 天气插件定位：单独申请，授权后立刻拉真实天气；已授权则直接刷新一次
+        locationButton.setOnClickListener { onLocationClicked() }
         // 诊断入口隐藏：关于页双击版本号才打开（普通用户不会看到「诊断」按钮）
         val aboutVersion = findViewById<TextView>(R.id.about_version)
         val diagTap = android.view.GestureDetector(this, object : android.view.GestureDetector.SimpleOnGestureListener() {
@@ -303,14 +334,138 @@ class MainActivity : AppCompatActivity() {
     private fun switchTab(index: Int) {
         pageTrips.visibility = if (index == 0) View.VISIBLE else View.GONE
         pageStatus.visibility = if (index == 1) View.VISIBLE else View.GONE
-        pageAbout.visibility = if (index == 2) View.VISIBLE else View.GONE
+        pageWidgets.visibility = if (index == 2) View.VISIBLE else View.GONE
+        pageAbout.visibility = if (index == 3) View.VISIBLE else View.GONE
         // 选中态交给 selector（res/color/tab_tint）：ViewGroup 会把 selected 分发给子 View，
         // 图标和文字一起变色，不用逐个 setTextColor / setImageTintList
         tabTrips.isSelected = index == 0
         tabStatus.isSelected = index == 1
-        tabAbout.isSelected = index == 2
+        tabWidgets.isSelected = index == 2
+        tabAbout.isSelected = index == 3
         // 权限可能在系统设置里刚改过，切到状态页时重新判一次，别显示上次的旧结论
         if (index == 1) refreshStatus()
+    }
+
+    // ==================== 插件库 ====================
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
+    /** 只列已实现的组件，每张卡片带一张大概样式的预览图。 */
+    private fun renderWidgetCatalog() {
+        widgetCatalogList.removeAllViews()
+        val entries = listOf(
+            WidgetCatalogEntry("出行", "行程实况卡", "下一趟车次 / 航班、进度与到站倒计时，随行程自动更新", R.drawable.preview_trip, ComponentName(this, TripWidgetProvider::class.java)),
+            WidgetCatalogEntry("工具", "时钟天气", "大时钟 + 农历 + 7 列日期天气，真实定位与 Open-Meteo", R.drawable.preview_clock_weather, ComponentName(this, ClockWeatherWidgetProvider::class.java)),
+            WidgetCatalogEntry("工具", "农历时钟", "白卡天气 + 蓝时钟 + 农历条，原创矢量气球插画", R.drawable.preview_lunar_clock, ComponentName(this, LunarClockWidgetProvider::class.java)),
+            WidgetCatalogEntry("美化", "每日一句", "摆烂 / 励志 / 双语 / 极简 / 赛博五款原创风格，点按切换", R.drawable.preview_daily_quote, ComponentName(this, DailyQuoteWidgetProvider::class.java)),
+        )
+
+        var lastCategory: String? = null
+        entries.forEach { entry ->
+            if (entry.category != lastCategory) {
+                val header = TextView(this).apply {
+                    text = entry.category
+                    textSize = 13f
+                    setTypeface(null, Typeface.BOLD)
+                    setTextColor(ContextCompat.getColor(this@MainActivity, R.color.accent))
+                    setPadding(dp(2), if (lastCategory == null) dp(2) else dp(18), dp(2), dp(2))
+                }
+                widgetCatalogList.addView(header)
+                lastCategory = entry.category
+            }
+            widgetCatalogList.addView(buildWidgetCard(entry))
+        }
+    }
+
+    /** 横向卡片：左侧预览缩略图，右侧标题 / 描述 / 添加，留白更松。 */
+    private fun buildWidgetCard(entry: WidgetCatalogEntry): View {
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            background = ContextCompat.getDrawable(this@MainActivity, R.drawable.bg_card)
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ).apply { topMargin = dp(10) }
+        }
+        // 左：预览缩略图（固定 160×80，2:1；PNG 与框同比例，CENTER_CROP 等比例铺满不裁内容；
+        // 用 outline 把整张缩略图裁成圆角，像真机插件卡一样四角圆润）。
+        card.addView(ImageView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(160), dp(80))
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            contentDescription = null
+            setImageResource(entry.preview)
+            clipToOutline = true
+            outlineProvider = object : ViewOutlineProvider() {
+                override fun getOutline(view: View, outline: Outline) {
+                    outline.setRoundRect(0, 0, view.width, view.height, dp(14).toFloat())
+                }
+            }
+        })
+        // 右：标题 + 描述 + 添加
+        card.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f,
+            ).apply { marginStart = dp(14) }
+            addView(TextView(this@MainActivity).apply {
+                text = entry.title
+                textSize = 15f
+                setTypeface(null, Typeface.BOLD)
+                setTextColor(ContextCompat.getColor(this@MainActivity, R.color.text_primary))
+            })
+            addView(TextView(this@MainActivity).apply {
+                text = entry.desc
+                textSize = 11.5f
+                maxLines = 2
+                ellipsize = android.text.TextUtils.TruncateAt.END
+                setTextColor(ContextCompat.getColor(this@MainActivity, R.color.text_secondary))
+                setPadding(0, dp(5), 0, 0)
+            })
+            addView(TextView(this@MainActivity).apply {
+                text = "添加到桌面"
+                textSize = 12f
+                setTypeface(null, Typeface.BOLD)
+                gravity = Gravity.CENTER
+                setPadding(dp(12), dp(6), dp(12), dp(6))
+                background = ContextCompat.getDrawable(this@MainActivity, R.drawable.bg_demo_chip)
+                setTextColor(ContextCompat.getColor(this@MainActivity, R.color.accent))
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                ).apply { topMargin = dp(9) }
+                setOnClickListener { pinWidget(entry.component, entry.title) }
+            })
+        })
+        return card
+    }
+
+    /** 系统支持就直接请求桌面添加；不支持时给出长按桌面的路径。 */
+    private fun pinWidget(component: ComponentName, label: String) {
+        val mgr = AppWidgetManager.getInstance(this)
+        if (!mgr.isRequestPinAppWidgetSupported()) {
+            showWidgetGuide(label)
+            return
+        }
+        val callback = PendingIntent.getActivity(
+            this, 9300,
+            Intent(this, MainActivity::class.java).putExtra("open_widgets", true),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val ok = runCatching { mgr.requestPinAppWidget(component, null, callback) }.getOrDefault(false)
+        if (ok) {
+            Toast.makeText(this, "已请求桌面添加「$label」，请在桌面确认", Toast.LENGTH_LONG).show()
+        } else {
+            showWidgetGuide(label)
+        }
+    }
+
+    private fun showWidgetGuide(label: String) {
+        AlertDialog.Builder(this)
+            .setTitle("把「$label」放到桌面")
+            .setMessage("1. 长按桌面空白处\n2. 选「小组件 / 窗口小部件」\n3. 找到「行程实况」并拖入「$label」")
+            .setPositiveButton("知道了", null)
+            .show()
     }
 
     /**
@@ -326,13 +481,16 @@ class MainActivity : AppCompatActivity() {
             val systemBottom = insets.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom
             // 在原 12dp 基础上再留 18dp：Flyme 的 navigationBars inset 常为 0，
             // 直接 setPadding(bottom) 会把底栏的自身余量抹掉，看起来贴着屏幕底边。
-            val extraBottom = (18 * resources.displayMetrics.density).toInt()
+            val extraBottom = (12 * resources.displayMetrics.density).toInt()
             v.setPadding(v.paddingLeft, v.paddingTop, v.paddingRight, systemBottom + extraBottom)
             insets
         }
         val pages = findViewById<android.widget.FrameLayout>(R.id.page_container)
         ViewCompat.setOnApplyWindowInsetsListener(pages) { v, insets ->
             val top = insets.getInsets(WindowInsetsCompat.Type.statusBars()).top
+            // 底栏真正悬浮：内容铺满到屏幕底，滚动时从半透明胶囊下方穿过；
+            // 底部让位交给各 ScrollView 的 paddingBottom + clipToPadding=false 处理，
+            // 这里只让开状态栏顶部。
             v.setPadding(0, top, 0, 0)
             insets
         }
@@ -734,6 +892,24 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    /** 天气插件定位授权：粗定位即可，授权后立即拉真实天气 */
+    private fun onLocationClicked() {
+        val granted = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) ==
+            PackageManager.PERMISSION_GRANTED ||
+            ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) ==
+            PackageManager.PERMISSION_GRANTED
+        if (granted) {
+            (application as TrainLiveApp).refreshClockWeather()
+            Toast.makeText(this, "已授权，正在刷新天气", Toast.LENGTH_SHORT).show()
+        } else {
+            ActivityCompat.requestPermissions(
+                this,
+                arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION),
+                REQ_LOCATION,
+            )
+        }
+    }
+
     private fun onStartClicked() {
         val perms = mutableListOf<String>()
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_CALENDAR)
@@ -793,6 +969,15 @@ class MainActivity : AppCompatActivity() {
             actuallyStart()
         } else if (requestCode == REQ_PERMS) {
             Toast.makeText(this, "权限被拒绝，无法读取日历行程", Toast.LENGTH_LONG).show()
+        } else if (requestCode == REQ_LOCATION) {
+            val ok = grantResults.isNotEmpty() && grantResults.any { it == PackageManager.PERMISSION_GRANTED }
+            if (ok) {
+                Toast.makeText(this, "定位已授权，正在刷新天气", Toast.LENGTH_SHORT).show()
+                (application as TrainLiveApp).refreshClockWeather()
+                refreshStatus()
+            } else {
+                Toast.makeText(this, "未授权定位，天气将显示上次结果", Toast.LENGTH_LONG).show()
+            }
         }
     }
 
@@ -1322,6 +1507,11 @@ class MainActivity : AppCompatActivity() {
         a11yButton.text = if (a11yOk) "识屏读屏　已开启" else "开启识屏 · 无障碍读屏"
         notifListenerButton.text =
             if (notifOk) "通知使用权　已开启" else "开启动态 · 通知使用权"
+        val locOk = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) ==
+            PackageManager.PERMISSION_GRANTED ||
+            ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) ==
+            PackageManager.PERMISSION_GRANTED
+        locationButton.text = if (locOk) "天气定位　已授权" else "授权定位 · 天气插件显示当地天气"
 
         buildHeroCarousel()
         if (hasCalendar) {
@@ -1615,6 +1805,7 @@ class MainActivity : AppCompatActivity() {
 
     companion object {
         private const val REQ_PERMS = 1001
+        private const val REQ_LOCATION = 1002
         /** 历史出行一次展开多少条；再多就只提示剩余条数，避免一屏滚不完 */
         private const val HISTORY_PAGE = 20
         /** 关于页的开源地址 */

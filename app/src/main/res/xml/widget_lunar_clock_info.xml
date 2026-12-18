@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 4×2 农历时钟插件：白卡天气 + 蓝色时钟 + 农历 -->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:description="@string/widget_lunar_clock_desc"
+    android:initialLayout="@layout/widget_lunar_clock"
+    android:previewLayout="@layout/widget_lunar_clock"
+    android:minWidth="250dp"
+    android:minHeight="130dp"
+    android:minResizeWidth="200dp"
+    android:minResizeHeight="120dp"
+    android:resizeMode="horizontal|vertical"
+    android:targetCellWidth="4"
+    android:targetCellHeight="2"
+    android:updatePeriodMillis="0"
+    android:widgetCategory="home_screen" />

@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 启动引导背景：淡紫蓝 → 淡青绿，和参考项目的设置页同一路配色 -->
+<!-- 启动引导背景：与 App 整体一致的淡蓝渐变（智行蓝液态玻璃），紫青旧配色已弃用 -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android">
     <gradient
-        android:angle="135"
-        android:startColor="#FFE9EEFF"
-        android:centerColor="#FFF2F0FF"
-        android:endColor="#FFE4F7EE" />
+        android:angle="315"
+        android:startColor="#FFEAF3FF"
+        android:centerColor="#FFF1F6FF"
+        android:endColor="#FFDCE9FF" />
 </shape>

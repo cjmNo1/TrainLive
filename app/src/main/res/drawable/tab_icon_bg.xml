@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 底栏图标选中态：高德式浅蓝椭圆高亮底 + 柔和外圈，未选中透明。selected 由父容器分发下来。 -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_selected="true">
+        <shape android:shape="oval">
+            <solid android:color="#332E7BF6" />
+            <stroke android:width="1dp" android:color="#1A2E7BF6" />
+        </shape>
+    </item>
+    <item>
+        <shape android:shape="oval">
+            <solid android:color="@android:color/transparent" />
+        </shape>
+    </item>
+</selector>
