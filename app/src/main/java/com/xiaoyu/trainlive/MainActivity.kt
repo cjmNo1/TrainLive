@@ -1551,7 +1551,7 @@ class MainActivity : AppCompatActivity() {
         val (all, rawById) = loadTrips()
 
         if (all.isEmpty()) {
-            showTripHint("未识别到行程。\n用智行 / 12306 / 航旅纵横「添加到日历」，或打开订单页自动抓拍。")
+            showTripHint("未识别到行程。\n用智行 / 12306 / 航旅纵横把行程「添加到日历」，或等 12306 出票短信即可自动生成。")
             return
         }
 

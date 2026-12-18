@@ -28,6 +28,7 @@ import com.xiaoyu.trainlive.backup.BackupActivity
 import com.xiaoyu.trainlive.capture.ScreenReaderService
 import com.xiaoyu.trainlive.capture.TripNotificationListener
 import com.xiaoyu.trainlive.data.SceneSwitch
+import com.xiaoyu.trainlive.data.TripPrefs
 import com.xiaoyu.trainlive.nav.AmapLink
 import com.xiaoyu.trainlive.nav.NavLiveManager
 import com.xiaoyu.trainlive.nav.NavSwitch
@@ -69,6 +70,8 @@ class DiagnosticsActivity : AppCompatActivity() {
         findViewById<Button>(R.id.diag_github).setOnClickListener { submitIssue() }
         findViewById<Button>(R.id.diag_archive).setOnClickListener { ArchiveActivity.start(this) }
         findViewById<Button>(R.id.diag_backup).setOnClickListener { BackupActivity.start(this) }
+        findViewById<Button>(R.id.diag_purge).setOnClickListener { confirmPurge() }
+        findViewById<Button>(R.id.diag_restore).setOnClickListener { doRestore() }
         findViewById<TextView>(R.id.diag_clear).setOnClickListener {
             Diag.clear()
             render()
@@ -117,7 +120,7 @@ class DiagnosticsActivity : AppCompatActivity() {
         val cal = checkSelfPermission(Manifest.permission.READ_CALENDAR) ==
             PackageManager.PERMISSION_GRANTED
         sb.append(if (cal) "● " else "○ ").append("日历权限　")
-            .append(if (cal) "已授权" else "未授权（不影响识屏抓拍）").append('\n')
+            .append(if (cal) "已授权" else "未授权（日历票/建卡会缺失）").append('\n')
 
         val kinds = SceneSwitch.all(this).filter { it.value }.keys.map { it.label }
         sb.append(if (kinds.isNotEmpty()) "● " else "○ ").append("提醒场景　")
@@ -352,6 +355,44 @@ class DiagnosticsActivity : AppCompatActivity() {
             ?: return false
         val cn = ComponentName(this, TripNotificationListener::class.java)
         return flat.split(":").any { it.contains(cn.className) }
+    }
+
+    /** 手动清理识屏误抓行程：先弹确认，说明保护范围，结果可见、可还原 */
+    private fun confirmPurge() {
+        val count = TripPrefs.loadCapturedTrips(this).count { t ->
+            t.kind.name == "TRAIN" && !t.rawTitle.contains("12306") &&
+                kotlin.math.abs(t.eventId) < 100_000_000_000L
+        }
+        if (count == 0) {
+            toast("没有可清理的识屏误抓行程")
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle("清理识屏误抓行程")
+            .setMessage(
+                "将清理约 $count 条【火车票 + 无12306短信签名 + 非演示】的抓拍行程。\n\n" +
+                    "保留：日历票、12306短信票、航班票、你手动改过的票。\n" +
+                    "被清的可在下方「还原」按钮恢复。"
+            )
+            .setPositiveButton("确认清理") { _, _ ->
+                val n = TripPrefs.purgeScreenCaptured(this)
+                Diag.log("迁移", "手动清理识屏误抓行程 $n 条")
+                toast("已清理 $n 条，可点「还原」撤销")
+                render()
+            }
+            .setNegativeButton("取消", null)
+            .show()
+    }
+
+    private fun doRestore() {
+        if (!TripPrefs.hasPurgedBackup(this)) {
+            toast("没有可还原的备份")
+            return
+        }
+        val n = TripPrefs.restorePurged(this)
+        Diag.log("迁移", "还原识屏误抓行程 $n 条")
+        toast("已还原 $n 条")
+        render()
     }
 
     private fun toast(msg: String) = Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()

@@ -15,6 +15,10 @@ object TripPrefs {
     private const val KEY_NEXT_ALARM = "next_alarm_at"
     private const val KEY_ARRIVE_AUTO = "arrive_auto"
     private const val KEY_EDITS = "trip_edits"
+    /** 识屏误抓行程的恢复备份（清理时先把被删的存这里，可一键还原） */
+    private const val KEY_PURGED = "purged_screen_trips"
+    /** 一次性迁移标记：v2.4.5 只自动清一次，之后不再动用户数据 */
+    private const val KEY_PURGE_DONE = "screen_purge_done_v245"
     private const val SEP = "\u001f" // 单元分隔符，正常文本不会出现
 
     private fun sp(context: Context): SharedPreferences =
@@ -165,6 +169,82 @@ object TripPrefs {
         }
         saveCapturedTrips(kept, context)
     }
+
+    // ---------- 识屏误抓行程清理（v2.4.5） ----------
+
+    /**
+     * 一次性迁移入口：仅首次（v2.4.5 升级后）自动清理，之后幂等返回 0。
+     * 被清的行程存入 [KEY_PURGED] 备份，用户可在诊断页一键还原。
+     */
+    fun purgeOnceIfNeeded(context: Context): Int {
+        val sp = sp(context)
+        if (sp.getBoolean(KEY_PURGE_DONE, false)) return 0
+        val removed = purgeScreenCaptured(context)
+        sp.edit().putBoolean(KEY_PURGE_DONE, true).apply()
+        return removed
+    }
+
+    /**
+     * 清理当前所有「疑似识屏误抓」的火车行程，返回清理条数。
+     * 同时把被清的写入备份（覆盖式：只保留最近一次清理，避免备份无限膨胀）。
+     *
+     * 命中条件（必须全中）：火车票 + 正文无 12306 签名 + 非演示票 + 未被手动改过。
+     * 刻意保护：
+     *  - 短信兜底票：rawTitle 含 12306（captureTripFromSms 的硬性前提）
+     *  - 航班票：kind == FLIGHT（走航班通知解析，不是识屏建卡）
+     *  - 演示票：eventId = -当前毫秒，绝对值 > 1e11
+     *  - 手动改过的票：eventId 在 trip_edits 里（用户显然在意这趟）
+     *  - 日历票：压根不在这个存储里，天然安全（联程/中转若来自日历也不受影响）
+     */
+    fun purgeScreenCaptured(context: Context): Int {
+        val all = loadCapturedTrips(context)
+        val editedIds = (sp(context).getStringSet(KEY_EDITS, emptySet()) ?: emptySet())
+            .mapNotNull { it.substringBefore(SEP).toLongOrNull() }.toSet()
+        val (suspicious, kept) = all.partition { t ->
+            t.kind == TripKind.TRAIN &&
+                !t.rawTitle.contains("12306") &&
+                kotlin.math.abs(t.eventId) < 100_000_000_000L && // 排除演示票 -now
+                t.eventId !in editedIds
+        }
+        if (suspicious.isEmpty()) return 0
+        // 备份被清的（编码格式同 captured_trips）
+        sp(context).edit().putStringSet(
+            KEY_PURGED,
+            suspicious.map {
+                enc(it.eventId, it.trainNo, it.fromStation, it.toStation, it.departAt,
+                    it.arriveAt, it.seat, it.gate, it.rawTitle, it.kind.name)
+            }.toSet(),
+        ).apply()
+        saveCapturedTrips(kept, context)
+        return suspicious.size
+    }
+
+    /** 还原上一次清理的行程；返回还原条数 */
+    fun restorePurged(context: Context): Int {
+        val sp = sp(context)
+        val backup = sp.getStringSet(KEY_PURGED, emptySet()) ?: emptySet()
+        if (backup.isEmpty()) return 0
+        val restored = backup.mapNotNull { raw ->
+            val p = raw.split(SEP)
+            if (p.size < 9) null else try {
+                Trip(
+                    eventId = p[0].toLong(), trainNo = p[1], fromStation = p[2], toStation = p[3],
+                    departAt = p[4].toLong(), arriveAt = p[5].toLong(), seat = p[6],
+                    gate = cleanGate(p[7]), rawTitle = p[8],
+                    kind = if (p.size >= 10) TripKind.from(p[9]) else TripKind.TRAIN,
+                )
+            } catch (e: Throwable) { null }
+        }
+        val current = loadCapturedTrips(context).toMutableList()
+        current.addAll(restored.filter { t -> current.none { it.trainNo == t.trainNo && it.departAt == t.departAt } })
+        saveCapturedTrips(current.distinctBy { it.trainNo to it.departAt }, context)
+        sp.edit().remove(KEY_PURGED).apply()
+        return restored.size
+    }
+
+    /** 当前是否还有可还原的备份 */
+    fun hasPurgedBackup(context: Context): Boolean =
+        !(sp(context).getStringSet(KEY_PURGED, emptySet())?.isNullOrEmpty() ?: true)
 
     // ---------- 12306 自动查到的到达时间 ----------
 

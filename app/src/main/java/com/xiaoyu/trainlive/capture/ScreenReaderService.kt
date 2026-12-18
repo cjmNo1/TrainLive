@@ -7,10 +7,8 @@ import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
 import com.xiaoyu.trainlive.data.SceneSwitch
 import com.xiaoyu.trainlive.data.TripLiveState
-import com.xiaoyu.trainlive.data.TripPrefs
 import com.xiaoyu.trainlive.data.TripStore
 import com.xiaoyu.trainlive.diag.Diag
-import com.xiaoyu.trainlive.scheduler.TripAlarmScheduler
 import com.xiaoyu.trainlive.util.LiveTextParser
 
 /**
@@ -20,9 +18,14 @@ import com.xiaoyu.trainlive.util.LiveTextParser
  * 直接读订票 App（智行/12306/高铁管家等）界面上的文字节点，
  * 配置里已用 packageNames 限定只监听这些 App。
  *
- * 两类输出：
- *  1. 动态状态（检票口/晚点/状态）→ TripStore
- *  2. 订单页的完整行程（车次+时间+站名）→ 存本地，并重排闹钟
+ * 唯一输出：动态状态（检票口/晚点/状态）→ TripStore。
+ *
+ * ⚠️ 不再从读屏内容自动建卡（v2.4.5 起）：
+ *   智行「抢票/候补」页一屏几十趟候选车次，旧版 parseFullTrip 会把每一趟都当成
+ *   「完整行程」存下来（去重键是 车次+发车时刻，候选车彼此不同 → 全存），
+ *   用户只是打开抢票页就凭空多出几十趟行程。
+ *   现在建卡只认三个可靠来源：日历「添加到日历」+ 12306 短信 + 航班通知；
+ *   读屏只负责给【已存在的行程】补动态状态，绝不产生新行程。
  *
  * 每个失败点都写一条 [Diag]：别的机器上「没反应」时，只能靠这些记录定位。
  */
@@ -132,7 +135,7 @@ class ScreenReaderService : AccessibilityService() {
         // 旧票里的「已出站」会把还没发车的 G2482 判成已发车，座位/检票口也会串到别的车次上。
         val codes = LiveTextParser.distinctCodes(content)
         if (codes.size > 1) {
-            Diag.log("读屏", "列表页（${codes.size} 个号：${codes.take(6).joinToString("/")}），只抓行程不判状态")
+            Diag.log("读屏", "列表页（${codes.size} 个号：${codes.take(6).joinToString("/")}），不判状态也不建卡")
         } else {
             val state: TripLiveState? = LiveTextParser.parse(content, SOURCE)
             if (state != null) {
@@ -148,28 +151,13 @@ class ScreenReaderService : AccessibilityService() {
             }
         }
 
-        // 2) 完整行程抓拍：订单页有车次+时间就存本地，并触发重排闹钟
-        val trip = LiveTextParser.parseFullTrip(content, SOURCE)
-        if (trip == null) {
-            Diag.log("读屏", "行程解析：没拼出完整行程（缺车次/时间/站名）")
-            return
-        }
-        if (!SceneSwitch.isEnabled(trip.kind, this)) {
-            Diag.log("读屏", "行程被拦：场景 ${trip.kind.label} 已关闭")
-            return
-        }
-        val added = TripPrefs.addCapturedTrip(trip, this)
-        Diag.log(
-            "读屏",
-            if (added) {
-                "行程→新增 ${trip.kind} ${trip.trainNo} ${trip.fromStation}→${trip.toStation} @${fmtTime(trip.departAt)} seat=${trip.seat}"
-            } else {
-                "行程→已存在（同车次同时刻），跳过 ${trip.trainNo} @${fmtTime(trip.departAt)}"
-            },
-        )
-        if (added) {
-            Log.d(TAG, "抓拍新行程 ${trip.kind} ${trip.trainNo} @${trip.departAt}，重排闹钟")
-            TripAlarmScheduler.rescheduleAll(applicationContext)
+        // 2) 不建卡（v2.4.5 起）：读屏只补动态状态，行程一律不在这里新建。
+        //    抢票/候补/查询页满屏候选车次，parseFullTrip 会把每趟都拼成「完整行程」存下来
+        //    （去重键是 车次+发车时刻，候选车彼此不同 → 全存），这是「打开智行就多出几十趟」的根因。
+        //    建卡交给日历「添加到日历」+ 12306 短信 + 航班通知三个可靠源；这里只留诊断，
+        //    确认读屏确实读到了但按设计没有建卡。
+        if (codes.isNotEmpty()) {
+            Diag.log("读屏", "识别到 ${codes.size} 个车次（${codes.take(6).joinToString("/")}），按设计不自动建卡")
         }
     }
 
@@ -178,9 +166,6 @@ class ScreenReaderService : AccessibilityService() {
         AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED -> "内容变化"
         else -> type.toString()
     }
-
-    private fun fmtTime(ms: Long): String =
-        java.text.SimpleDateFormat("MM-dd HH:mm", java.util.Locale.CHINA).format(java.util.Date(ms))
 
     /** 递归收集节点文字（含 contentDescription，覆盖图片按钮上的文字），限制深度防卡 */
     private fun collectText(node: AccessibilityNodeInfo?, sb: StringBuilder, depth: Int) {

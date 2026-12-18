@@ -131,7 +131,7 @@
             android:name=".scheduler.AlarmTriggerReceiver"
             android:exported="false" />
 
-        <!-- 无障碍读屏：识别智行/12306/高铁管家界面上的检票口/晚点/行程 -->
+        <!-- 无障碍读屏：为已有行程补检票口/晚点/状态；不自动建卡（建卡靠日历/短信/航班通知） -->
         <service
             android:name=".capture.ScreenReaderService"
             android:exported="true"

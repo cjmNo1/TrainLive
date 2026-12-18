@@ -188,6 +188,28 @@
                     android:textAllCaps="false"
                     android:textColor="@color/text_secondary"
                     android:textSize="13.5sp" />
+
+                <Button
+                    android:id="@+id/diag_purge"
+                    android:layout_width="match_parent"
+                    android:layout_height="44dp"
+                    android:layout_marginTop="10dp"
+                    android:background="@drawable/bg_chip"
+                    android:text="🧹  清理识屏误抓的火车行程（可还原）"
+                    android:textAllCaps="false"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="13.5sp" />
+
+                <Button
+                    android:id="@+id/diag_restore"
+                    android:layout_width="match_parent"
+                    android:layout_height="44dp"
+                    android:layout_marginTop="10dp"
+                    android:background="@drawable/bg_chip"
+                    android:text="↩️  还原上次清理的行程"
+                    android:textAllCaps="false"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="13.5sp" />
             </LinearLayout>
 
             <!-- ===== 抓取记录 ===== -->

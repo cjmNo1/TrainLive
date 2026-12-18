@@ -25,6 +25,16 @@ class TrainLiveApp : Application() {
         AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM)
         // 诊断缓冲先初始化：后面任何进程内组件写日志都要能落盘
         com.xiaoyu.trainlive.diag.Diag.init(this)
+        // v2.4.5 一次性迁移：清掉旧版识屏在抢票页误抓的候选车次。
+        // 只跑一次；短信/航班/演示/手动改过/日历行程都保留，被清的存备份可还原。
+        try {
+            val purged = com.xiaoyu.trainlive.data.TripPrefs.purgeOnceIfNeeded(this)
+            if (purged > 0) {
+                com.xiaoyu.trainlive.diag.Diag.log("迁移", "已清理 $purged 条识屏误抓行程（可在诊断页还原）")
+            }
+        } catch (e: Throwable) {
+            android.util.Log.w("TrainLiveApp", "识屏误抓清理失败: ${e.message}")
+        }
         installCrashHandler()
         // 时钟天气插件：冷启动时拉一次真实天气（过期才联网），并起分钟闹钟。
         // 权限未授予 / 无网络时 WeatherRepo 会静默跳过，完全不影响启动。
