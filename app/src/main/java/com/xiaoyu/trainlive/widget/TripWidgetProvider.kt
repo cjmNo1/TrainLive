@@ -54,7 +54,7 @@ class TripWidgetProvider : AppWidgetProvider() {
 
     /** 首次添加：立刻画一次，避免出现空白卡片 */
     override fun onEnabled(context: Context) {
-        renderAll(context)
+        refreshAll(context)
     }
 
     /** 小组件要画的内容：已经从 [LiveCard] 拍平成 RemoteViews 能吃的字段 */
@@ -120,7 +120,7 @@ class TripWidgetProvider : AppWidgetProvider() {
                 .putBoolean(K_FLIGHT, card.isFlight)
                 .putLong(K_AT, System.currentTimeMillis())
                 .apply()
-            renderAll(context)
+            refreshAll(context)
         }
 
         /** 行程结束：清掉快照，回到空态（负一屏上不该留着已经到站的票） */
@@ -128,10 +128,18 @@ class TripWidgetProvider : AppWidgetProvider() {
             context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
                 .putLong(K_AT, 0L)
                 .apply()
-            renderAll(context)
+            refreshAll(context)
         }
 
-        private fun renderAll(context: Context) {
+        /**
+         * 重画所有行程卡实例。
+         *
+         * 公开给 Application 冷启动调用：App 一更新，资源 id 会整体重排，而桌面进程
+         * 仍缓存着旧版的 widget 视图层级 —— 表现就是「票头在、下半截空白」。
+         * 时钟天气那几款在冷启动已经重画过，行程卡以前要等服务下一拍刷新才恢复，
+         * 这中间桌面一直显示旧视图。开机即重画一次即可消除这个错位。
+         */
+        fun refreshAll(context: Context) {
             val mgr = AppWidgetManager.getInstance(context)
             val ids = mgr.getAppWidgetIds(
                 ComponentName(context, TripWidgetProvider::class.java),

@@ -29,6 +29,14 @@ class TrainLiveApp : Application() {
         // 时钟天气插件：冷启动时拉一次真实天气（过期才联网），并起分钟闹钟。
         // 权限未授予 / 无网络时 WeatherRepo 会静默跳过，完全不影响启动。
         refreshClockWeather()
+        // 行程卡：开机即重画一次。App 更新后资源 id 重排， Flyme 桌面若仍缓存
+        // 旧版 widget 视图，会显示「票头在、下半截空白」；这里主动推一版新视图。
+        // 用 try 兜底，widget 重画失败绝不影响 App 启动。
+        try {
+            com.xiaoyu.trainlive.widget.TripWidgetProvider.refreshAll(this)
+        } catch (t: Throwable) {
+            android.util.Log.w("TrainLiveApp", "行程卡重画失败: ${t.message}")
+        }
     }
 
     /** 冷启动 / 定位授权后调用：天气过期就拉，并重画插件 */
