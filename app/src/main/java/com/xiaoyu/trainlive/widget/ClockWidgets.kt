@@ -217,8 +217,16 @@ object ClockWidgets {
             val forecast = WeatherRepo.forecast(context) // List<(文案, 温度, 图标档位 0晴1云2雨3雪)>
             for (i in 0..3) {
                 val f = forecast.getOrNull(i)
-                v.setImageViewResource(fcIcon[i], drawables.getOrNull(f?.third ?: 1) ?: R.drawable.wx_cloudy)
-                v.setTextViewText(fcCond[i], f?.first ?: "—")
+                if (i == 0) {
+                    // 今日格用 current 此刻天气，和地点行口径一致。
+                    // 不能用 daily[0]：它是「全天代表」天气，Open-Meteo 会把凌晨那场雾
+                    // 算成全天代表，导致白天顶部仍显示「雾」（例：current=阴、daily[0]=雾）。
+                    v.setTextViewText(fcCond[0], w.cond)
+                    v.setImageViewResource(fcIcon[0], iconFor(w.cond))
+                } else {
+                    v.setTextViewText(fcCond[i], f?.first ?: "—")
+                    v.setImageViewResource(fcIcon[i], drawables.getOrNull(f?.third ?: 1) ?: R.drawable.wx_cloudy)
+                }
                 v.setTextViewText(fcTemp[i], f?.second ?: "—")
                 // 天气列点进去也是天气 App
                 v.setOnClickPendingIntent(fcIcon[i], clickWeather(context, 6600 + i))
