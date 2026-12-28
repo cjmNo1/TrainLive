@@ -140,9 +140,32 @@ object TripParser {
         """(加?[0-9]{1,2})\s*车(?:厢)?\s*([0-9]{1,3})\s*号?\s*(上铺|中铺|下铺|上|中|下)""",
     )
 
-    // 检票口：检票口A12 / A12检票口 / 检票口: 12
+    /**
+     * 纯数字座位号：16车厢059号 / 16车059号（普速硬座、无座车的具体座位号）。
+     * 智行「行程提醒」写成「16车厢059号」，座位是纯数字而非 05F 这种字母座号；
+     * 旧版只认 [A-F] 字母座号，导致 V691 这类普速票整段座位解析不出、卡片显示「待确认」。
+     * 分组：1=车厢号，2=座位数字
+     */
+    private val CAR_SEAT_NUM_REGEX = rx(
+        """(加?[0-9]{1,2})\s*车(?:厢)?\s*([0-9]{1,3})\s*号""",
+    )
+
+    // 检票口：检票口A12 / A12检票口 / 检票口: 12 / 6检票口
     private val GATE_REGEX = rx(
         """(?:检票口|登机口|登机门)(?::|：)?\s*([A-Za-z0-9]{1,4})|([A-Za-z0-9]{1,4})\s*(?:检票口|登机口)""",
+        RegexOption.IGNORE_CASE,
+    )
+
+    /**
+     * 夹带楼层 / 候车室描述的中文检票口（智行「行程提醒」常见写法）：
+     *   「检票口一层候车室12号口」→ 12
+     *   「检票口一层1号检票口」→ 1
+     *   「检票口: 一层1号检票口」→ 1
+     * 用 [^0-9A-Za-z]{0,8} 跳过「一层 / 候车室 / 冒号」这类占位中文，
+     * 抓紧邻「号口 / 号检票口 / 检票口」的编号。作为 [GATE_REGEX] 之后的兜底，不覆盖原有行为。
+     */
+    private val GATE_ZH_REGEX = rx(
+        """(?:检票口|登机口|登机门)[^0-9A-Za-z]{0,8}([0-9]{1,3})\s*号?\s*(?:检票口|登机口|口)""",
         RegexOption.IGNORE_CASE,
     )
 
@@ -256,7 +279,8 @@ object TripParser {
         val seat = extractSeat(allText)
         val gateMatch = GATE_REGEX.find(allText)
         val gate = (gateMatch?.groupValues?.get(1)?.takeIf { it.isNotBlank() }
-            ?: gateMatch?.groupValues?.get(2)?.takeIf { it.isNotBlank() })?.trim().orEmpty()
+            ?: gateMatch?.groupValues?.get(2)?.takeIf { it.isNotBlank() }
+            ?: GATE_ZH_REGEX.find(allText)?.groupValues?.get(1)?.takeIf { it.isNotBlank() })?.trim().orEmpty()
 
         if (seat.isBlank()) {
             // 方便排查：把原文打出来（截断），确认日历里到底写没写座位
@@ -500,6 +524,13 @@ object TripParser {
             val row = m.groupValues[2].trim()
             val berth = m.groupValues[3].trim()
             return "${car}车${row}号${berth}"
+        }
+
+        // 纯数字座位号（普速硬座，如智行的「16车厢059号」）
+        CAR_SEAT_NUM_REGEX.find(text)?.let { m ->
+            val car = m.groupValues[1].trim().removePrefix("加").padStart(2, '0')
+            val row = m.groupValues[2].trim()
+            return "${car}车${row}号"
         }
 
         SEAT_LABEL_REGEX.find(text)?.let { m ->

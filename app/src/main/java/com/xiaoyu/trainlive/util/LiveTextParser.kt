@@ -76,6 +76,14 @@ object LiveTextParser {
         """(?<![0-9:：])([A-Za-z0-9]{1,5})\s*(?:检票口|登机口)""",
         RegexOption.IGNORE_CASE,
     )
+    /**
+     * 智行「行程提醒」中文检票口：「检票口一层候车室12号口」「检票口一层1号检票口」。
+     * 跳过「一层/候车室」这类占位中文，抓紧邻「号口 / 号检票口 / 检票口」的数字。
+     */
+    private val GATE_ZH_REGEX = rx(
+        """(?:检票口|登机口|登机门)[^0-9A-Za-z]{0,8}([0-9]{1,3})\s*号?\s*(?:检票口|登机口|口)""",
+        RegexOption.IGNORE_CASE,
+    )
     private val COUNTER_REGEX = rx("""(?:值机柜台|柜台)(?::|：)?\s*([A-Za-z0-9]{1,6})""")
     private val BAGGAGE_REGEX = rx("""(?:行李转盘|转盘)(?::|：)?\s*([A-Za-z0-9]{1,4})""")
     private val DELAY_REGEX = rx("""(?:晚点|延误|推迟)\s*约?\s*([0-9]{1,3})\s*(?:分|分钟)""")
@@ -115,7 +123,7 @@ object LiveTextParser {
     private val TIME_REGEX = rx("""([0-9]{1,2})(?::|：)([0-9]{2})|([0-9]{1,2})点([0-9]{2})分?""")
     private val DATE_REGEX = rx("""([0-9]{1,2})[月/-]([0-9]{1,2})[日]?""")
     private val SEAT_REGEX = rx(
-        """([0-9]{1,2}\s*车\s*[0-9]{1,3}\s*[A-F]?\s*号?|[0-9]{1,3}\s*[A-F]\s*座|座位(?:号)?(?::|：)?\s*[^\s,，;；]{2,12})""",
+        """([0-9]{1,2}\s*车(?:厢)?\s*[0-9]{1,3}\s*[A-F]?\s*号?|[0-9]{1,3}\s*[A-F]\s*座|座位(?:号)?(?::|：)?\s*[^\s,，;；]{2,12})""",
         RegexOption.IGNORE_CASE,
     )
 
@@ -242,7 +250,8 @@ object LiveTextParser {
     private fun findGate(compact: String): String =
         (GATE_COLON_REGEX.find(compact)?.groupValues?.get(1)?.takeIf { it.isNotBlank() }
             ?: GATE_LABEL_REGEX.find(compact)?.groupValues?.get(1)
-            ?: GATE_SUFFIX_REGEX.find(compact)?.groupValues?.get(1))
+            ?: GATE_SUFFIX_REGEX.find(compact)?.groupValues?.get(1)
+            ?: GATE_ZH_REGEX.find(compact)?.groupValues?.get(1))
             ?.trim()
             ?.takeUnless { GATE_PLACEHOLDER_REGEX.containsMatchIn(it) }
             ?.uppercase().orEmpty()
