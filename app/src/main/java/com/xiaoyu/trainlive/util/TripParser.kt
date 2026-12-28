@@ -33,16 +33,24 @@ object TripParser {
         NEVER_MATCH
     }
 
-    // 车次号：G/D/C/Z/T/K/S/L/Y/N/A + 1~4 位数字（火车）
+    // 车次号：G/D/C/Z/T/K/S/L/Y/N/A/V/X + 1~4 位数字（火车）
     //
     // 1.17.1 补上 N / L / Y / A：12306 的管内、临客、旅游、按需车次都在这几个字头里，
-    // 「N398次列车」以前一条正则都吃不到，整趟行程直接被丢掉。纯数字的普快（1461 次）
-    // 另走 TRAIN_NO_CN_REGEX —— 裸 4 位数字太容易误伤日期，必须靠「次」字锚定。
-    private val TRAIN_NO_REGEX = rx("""\b([GDCZTSKYLNA][0-9]{1,4})\b""", RegexOption.IGNORE_CASE)
+    // 「N398次列车」以前一条正则都吃不到，整趟行程直接被丢掉。
+    // 2.4.6 按 2026 版《列车车次编排规定》补上 V / X：
+    //   11-25 第一批普速改革（原 T→N、原 K / 无字头数字→V，如 K285→V25、1461→V6061，
+    //   呼和浩特-包头 V691 即属此类），12-28 第二批动车改革并新增 X 字头（350km/h 以上复兴号）。
+    //   缺 V 会导致改革后的新车次整条日历事件被跳过 —— 日历里有票、App 却识别不出。
+    // 纯数字的普快（1461 次）另走 TRAIN_NO_CN_REGEX —— 裸 4 位数字太容易误伤日期，必须靠「次」字锚定。
+    // 边界不用 \b：JVM 把汉字也算单词字符，「…的V691次列车」这种中文紧贴写法 \b 匹配不上，
+    // 改成「前后不是字母数字」的显式边界，与 LiveTextParser 一致。
+    private val TRAIN_NO_REGEX =
+        rx("""(?<![A-Za-z0-9])([GDCZTSKYLNAVX][0-9]{1,4})(?![0-9])""", RegexOption.IGNORE_CASE)
     // 「1461次」「1462次列车」这种不带字母的普快
-    private val TRAIN_NO_CN_REGEX = rx("""(?:^|[^0-9A-Za-z])([GDCZTSKYLNA]?[0-9]{4})\s*次""")
+    private val TRAIN_NO_CN_REGEX = rx("""(?:^|[^0-9A-Za-z])([GDCZTSKYLNAVX]?[0-9]{4})\s*次""")
     // 航班号：2 位字母航司代码 + 2~4 位数字（CA1234 / MU5678 / CZ3101）
-    private val FLIGHT_NO_REGEX = rx("""\b([A-Z]{2}[0-9]{2,4})\b""", RegexOption.IGNORE_CASE)
+    private val FLIGHT_NO_REGEX =
+        rx("""(?<![A-Za-z0-9])([A-Z]{2}[0-9]{2,4})(?![0-9])""", RegexOption.IGNORE_CASE)
     /** 航班专属字眼：用来分辨「T2」到底是航站楼还是 T 字头车次 */
     private val FLIGHT_HINT_REGEX = rx(
         """航班|机场|航站楼|登机|值机|起飞|落地|航空|承运""", RegexOption.IGNORE_CASE,

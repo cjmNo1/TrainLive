@@ -45,9 +45,11 @@ object LiveTextParser {
     // 边界不用 \b：JVM 的 \b 把汉字也算作单词字符，
     // "…的N398次列车" / "G2561次" 这种中文紧贴车次的写法 \b 根本匹配不上。
     // 改成「前后不是字母数字」的显式边界，中文紧邻也能认。
-    // 前缀补齐 N（管内临客）/ L（临客）/ Y（旅游列车）—— 深圳的城际、临客大量用这几个字头。
+    // 前缀补齐 N（管内临客）/ L（临客）/ Y（旅游列车）/ A（按需）—— 深圳的城际、临客大量用这几个字头。
+    // 2.4.6 按 2026 版《列车车次编排规定》补上 V / X：11-25 起原 T→N、原 K / 无字头数字→V
+    // （如呼和浩特-包头 V691），12-28 起新增 X 字头；通知/识屏里漏掉 V 会导致动态状态也认不出。
     private val TRAIN_NO_REGEX =
-        rx("""(?<![A-Za-z0-9])([GDCZTSKYNL][0-9]{1,4})(?![0-9])""", RegexOption.IGNORE_CASE)
+        rx("""(?<![A-Za-z0-9])([GDCZTSKYNLAVX][0-9]{1,4})(?![0-9])""", RegexOption.IGNORE_CASE)
     private val FLIGHT_NO_REGEX =
         rx("""(?<![A-Za-z0-9])([A-Z]{2}[0-9]{2,4})(?![0-9])""", RegexOption.IGNORE_CASE)
 
