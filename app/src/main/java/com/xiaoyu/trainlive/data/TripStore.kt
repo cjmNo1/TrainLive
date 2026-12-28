@@ -33,7 +33,32 @@ object TripStore {
                 saved.forEach { liveStates[it.trainNo] = it }
             }
             Log.d(TAG, "从磁盘恢复 ${saved.size} 条动态状态")
+            purgeStaleScreenGatesOnce()
         }
+    }
+
+    /**
+     * v2.4.8 一次性清理：旧版识屏窗口会串到隔壁车次，把别趟的检票口存进动态缓存
+     * （如 K6732 被存成 G793 的 12 号口）。只清「识屏来源」的 gate，通知来源不动
+     * （通知文本短、绑定明确，不会串台）；状态/晚点/座位等其余字段保留。
+     */
+    private fun purgeStaleScreenGatesOnce() {
+        val ctx = appContext ?: return
+        val sp = ctx.getSharedPreferences("trainlive_prefs", android.content.Context.MODE_PRIVATE)
+        val key = "screen_gate_purge_done_v248"
+        if (sp.getBoolean(key, false)) return
+        var cleared = 0
+        synchronized(lock) {
+            for ((no, st) in liveStates) {
+                if (st.source == "screen" && st.gate.isNotBlank()) {
+                    liveStates[no] = st.copy(gate = "")
+                    cleared++
+                }
+            }
+            if (cleared > 0) TripPrefs.saveLiveStates(liveStates.values, ctx)
+        }
+        sp.edit().putBoolean(key, true).apply()
+        Log.d(TAG, "一次性清理识屏串台 gate $cleared 条")
     }
 
     /** 读屏/通知写入动态状态（只保留同一车次的最新一条，且新数据必须更新鲜） */
@@ -207,7 +232,9 @@ object TripStore {
             // 无新鲜状态时，按场景 + 时间推断基础状态；检票口/座位仍用留存的票面事实
             return MergedTrip(
                 trip = trip,
-                gate = facts?.gate?.ifBlank { trip.gate } ?: trip.gate,
+                // 日历原文已写明检票口时以票面为准：识屏窗口可能把相邻行程的检票口串过来
+                // （如 K6732 被串成 G793 的「12号口」），动态只用来补日历没写的空档。
+                gate = trip.gate.ifBlank { facts?.gate.orEmpty() },
                 seat = facts?.let { richerText(it.seat, trip.seat) } ?: trip.seat,
                 status = inferred,
                 delayMinutes = 0,
@@ -238,7 +265,8 @@ object TripStore {
         }
         return MergedTrip(
             trip = trip,
-            gate = live.gate.ifBlank { trip.gate },
+            // 同上：静态日历票面优先，动态识屏只补日历未写的检票口，避免串台覆盖
+            gate = trip.gate.ifBlank { live.gate },
             // 座位不能简单「非空覆盖」：识屏抓到的「06B」会把日历里的「03车06B号」冲掉
             seat = richerText(live.seat, trip.seat),
             status = status,

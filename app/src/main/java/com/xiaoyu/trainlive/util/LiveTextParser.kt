@@ -81,7 +81,7 @@ object LiveTextParser {
      * 跳过「一层/候车室」这类占位中文，抓紧邻「号口 / 号检票口 / 检票口」的数字。
      */
     private val GATE_ZH_REGEX = rx(
-        """(?:检票口|登机口|登机门)[^0-9A-Za-z]{0,8}([0-9]{1,3})\s*号?\s*(?:检票口|登机口|口)""",
+        """(?:检票口|登机口|登机门)[^0-9A-Za-z]{0,8}([0-9]{1,3})\s*号\s*(?:检票口|登机口|口)""",
         RegexOption.IGNORE_CASE,
     )
     private val COUNTER_REGEX = rx("""(?:值机柜台|柜台)(?::|：)?\s*([A-Za-z0-9]{1,6})""")
@@ -181,8 +181,19 @@ object LiveTextParser {
 
         // 整页 H5 里满是新闻/广告（「列车晚点」「已取消」），不能整页拿去判状态；
         // 和 parseFullTrip 一样只取车次附近这一段（通知/短信很短，取完仍是全文）
-        val winStart = (code.index - STATUS_BEFORE).coerceAtLeast(0)
-        val winEnd = (code.index + STATUS_AFTER).coerceAtMost(compact.length)
+        //
+        // 一屏多趟车时，每趟的内容落在「本车次号 → 下一车次号」之间：
+        // 不截断会把隔壁趟的「检票口一层候车室12号口」扫进来，串到当前车次上
+        // （K6732 就被串成 G793 的 12 号口）。左界就取本车次号，右界截到下一车次号，
+        // 窗口只含当前这一趟的上下文；单趟车（通知/短信）仍保留原前后窗口，
+        // 以兼容「检票口 A12，G793 开始检票」这类检票口写在车次前的句式。
+        val allCodes = TRAIN_NO_REGEX.findAll(compact).toList()
+        val curIdx = allCodes.indexOfFirst { it.range.first == code.index }
+        val multi = allCodes.size > 1 && curIdx >= 0
+        val rightBound = if (curIdx >= 0 && curIdx < allCodes.lastIndex)
+            allCodes[curIdx + 1].range.first else compact.length
+        val winStart = if (multi) code.index else (code.index - STATUS_BEFORE).coerceAtLeast(0)
+        val winEnd = minOf(code.index + STATUS_AFTER, rightBound, compact.length)
         val seg = compact.substring(winStart, winEnd)
 
         val (status, gate, seat, delay, note) = parseTransport(seg, code)
@@ -246,12 +257,16 @@ object LiveTextParser {
     /** 占位文案：12306 没放检票口时写「检票口: 暂无检票口信息」，不能当检票口 */
     private val GATE_PLACEHOLDER_REGEX = rx("""暂无|未公布|未分配|待定|未知|候定|^无$""")
 
-    /** 检票口 / 登机口：带冒号的最优先（可为中文名），再看前缀英文数字，最后看后缀式 */
+    /**
+     * 检票口 / 登机口：带冒号的最优先（可为中文名），再认中文楼层描述
+     * （「检票口一层1号检票口」——必须早于宽松的 [GATE_LABEL_REGEX]，否则会抓到
+     * 句尾「检票口」后面紧跟的座位数字「05」），最后才是前缀英文数字与后缀式。
+     */
     private fun findGate(compact: String): String =
         (GATE_COLON_REGEX.find(compact)?.groupValues?.get(1)?.takeIf { it.isNotBlank() }
+            ?: GATE_ZH_REGEX.find(compact)?.groupValues?.get(1)
             ?: GATE_LABEL_REGEX.find(compact)?.groupValues?.get(1)
-            ?: GATE_SUFFIX_REGEX.find(compact)?.groupValues?.get(1)
-            ?: GATE_ZH_REGEX.find(compact)?.groupValues?.get(1))
+            ?: GATE_SUFFIX_REGEX.find(compact)?.groupValues?.get(1))
             ?.trim()
             ?.takeUnless { GATE_PLACEHOLDER_REGEX.containsMatchIn(it) }
             ?.uppercase().orEmpty()
